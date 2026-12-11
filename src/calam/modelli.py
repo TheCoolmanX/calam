@@ -10,9 +10,14 @@ import os
 from pathlib import Path
 
 COHERE = "CohereLabs/cohere-transcribe-2.0"
-# Per la lingua il grande prima: il piccolo scambia l'inglese con accento italiano per latino (prova del 12/12:
-# Large V3 9 file su 9, small 2 su 9). Large V3 costa 2 s a file sulla scheda video, 34 s sul processore.
-WHISPER_LINGUA = ("Systran/faster-whisper-large-v3", "Systran/faster-whisper-small", "Systran/faster-whisper-base")
+# Per la lingua, Large V3 Turbo: prova del 12/12 su 9 file con inglese dall'accento italiano, Turbo 9 giusti su 9
+# (sicuro al 97-100%), Large V3 9 su 9 (73-94%), small 2 su 9 (lo scambia per latino). Turbo e Large V3 hanno lo
+# stesso codificatore, quindi la stessa velocità (2 s a file sulla scheda video, 35 s sul processore), ma Turbo pesa
+# la metà (1,6 GB). Il repository di Turbo è passato da mobiuslabsgmbh a dropbox-dash: valgono entrambi i nomi.
+WHISPER_TURBO = ("dropbox-dash/faster-whisper-large-v3-turbo", "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+                 "deepdml/faster-whisper-large-v3-turbo-ct2")
+WHISPER_LINGUA = WHISPER_TURBO + ("Systran/faster-whisper-large-v3", "Systran/faster-whisper-small",
+                                  "Systran/faster-whisper-base")
 WHISPER_TRASCRIZIONE = ("Systran/faster-whisper-large-v3",)
 PARAKEET = "istupakov/parakeet-tdt-0.6b-v3-onnx"
 

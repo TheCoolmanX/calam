@@ -1,7 +1,7 @@
 """La coda: trascrive una lista di file uno alla volta, e se uno si rompe passa al successivo.
 
 Lavora in due giri, per tenere nella scheda video un solo modello alla volta:
-1. riconosce la lingua di tutti i file (piccolo Whisper), poi lo chiude;
+1. riconosce la lingua di tutti i file (Whisper Large V3 Turbo), poi lo chiude;
 2. per ogni motore che serve (Cohere per le sue lingue, Whisper per le altre) lo carica, trascrive i suoi file
    uno dopo l'altro e lo chiude.
 Chi usa la coda (riga di comando, finestra) decide cosa fare con le lingue incerte e come mostrare l'avanzamento.

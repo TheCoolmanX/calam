@@ -1,4 +1,4 @@
-"""Riconosce la lingua di un file ascoltando un piccolo Whisper su tre tratti: inizio, metà e fine.
+"""Riconosce la lingua di un file ascoltando Whisper (Large V3 Turbo) su tre tratti: inizio, metà e fine.
 
 Cohere non dice quale lingua ha riconosciuto, quindi Calam la trova prima e gliela passa.
 In un audio misto vince la lingua prevalente; se la sicurezza è bassa, chi usa Calam deve confermarla.
