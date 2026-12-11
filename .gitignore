@@ -1,0 +1,31 @@
+# Ambiente Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# Modelli e audio: mai nel repository
+*.safetensors
+*.bin
+*.onnx
+*.mp3
+*.m4a
+*.wav
+*.flac
+*.ogg
+*.opus
+*.mp4
+*.mkv
+*.mov
+*.webm
+
+# Prove personali (percorsi e nomi di registrazioni personali)
+prove/
+
+# File generati e strumenti locali
+Gantt Calam.html
+.impeccable/
+.claude/settings.local.json

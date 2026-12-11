@@ -1,0 +1,133 @@
+"""Cohere Transcribe 2.0: il modello principale per le sue 14 lingue.
+
+Cose imparate nelle prove (docs/progetto.md):
+- su Windows, caricare il modello direttamente nella scheda video con il caricamento in parallelo fallisce
+  («file di paging troppo piccolo») quando la RAM è occupata: si carica in RAM un pezzo alla volta e poi si sposta;
+- il processore taglia l'audio nelle pause in pezzi da circa 35 s, che vanno mandati alla scheda video a gruppi;
+- ogni pezzo in più nel gruppo costa circa 0,11 GB di scheda video: il gruppo si sceglie dalla memoria libera
+  (altre app, come Chrome, ne usano una parte), e se la memoria finisce lo stesso si riprova con metà dei pezzi.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Callable
+from pathlib import Path
+
+import numpy as np
+
+LINGUE = frozenset({"ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"})
+NOME = "Cohere Transcribe 2.0"
+GRUPPO = 16  # pezzi per volta al massimo
+MEMORIA_PEZZO = 0.13 * 2**30  # misurato 0,11 GB a pezzo su RTX 4060, più un po' di scorta
+MARGINE = 1.0 * 2**30  # memoria da lasciare libera per cuBLAS e il resto del sistema
+
+
+def gruppo_per_memoria(libera: float, massimo: int = GRUPPO) -> int:
+    """Quanti pezzi mandare insieme con `libera` byte di scheda video liberi (modello già caricato)."""
+    return max(1, min(massimo, int((libera - MARGINE) // MEMORIA_PEZZO)))
+
+
+def memoria_finita(e: BaseException) -> bool:
+    """Errori che vogliono dire «scheda video piena», qualunque sia il nome con cui arrivano."""
+    testo = str(e)
+    return (type(e).__name__ == "OutOfMemoryError" or "out of memory" in testo.lower()
+            or "CUBLAS_STATUS_ALLOC_FAILED" in testo)
+
+
+class MemoriaEsaurita(Exception):
+    """La scheda video non ha memoria nemmeno per un pezzo alla volta."""
+
+
+def a_gruppi(
+    n: int,
+    gruppo: int,
+    esegui: Callable[[int, int], list[str]],
+    e_memoria: Callable[[BaseException], bool] = memoria_finita,
+    libera: Callable[[], None] = lambda: None,
+    avanzamento: Callable[[int, int], None] | None = None,
+) -> list[str]:
+    """Esegue `esegui(inizio, fine)` su n pezzi a gruppi; se la memoria finisce, dimezza il gruppo e riprova."""
+    testi: list[str] = []
+    inizio = 0
+    while inizio < n:
+        fine = min(inizio + gruppo, n)
+        try:
+            testi += esegui(inizio, fine)
+        except Exception as e:
+            if not e_memoria(e):
+                raise
+            libera()
+            if gruppo == 1:
+                raise MemoriaEsaurita("La scheda video non ha abbastanza memoria libera.") from None
+            gruppo = max(1, gruppo // 2)
+            continue
+        inizio = fine
+        if avanzamento:
+            avanzamento(inizio, n)
+    return testi
+
+
+class MotoreCohere:
+    nome = NOME
+    lingue = LINGUE
+
+    def __init__(self, cartella_modello: Path, dispositivo: str = "cuda", gruppo: int = GRUPPO):
+        os.environ.setdefault("HF_ENABLE_PARALLEL_LOADING", "false")
+        os.environ.setdefault("HF_HUB_OFFLINE", "1")
+        os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+        import torch
+        from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
+        from transformers.utils import logging as hf_logging
+
+        hf_logging.set_verbosity_error()
+        hf_logging.disable_progress_bar()
+        self._torch = torch
+        self.dispositivo = dispositivo
+        self.gruppo = gruppo
+        self.ultimo_gruppo = gruppo  # quanti pezzi per volta nell'ultimo file, scelti dalla memoria libera
+        tipo = torch.bfloat16 if dispositivo == "cuda" else torch.float32
+        self._processore = AutoProcessor.from_pretrained(str(cartella_modello))
+        # prima in RAM, poi nella scheda video (vedi sopra)
+        self._modello = AutoModelForSpeechSeq2Seq.from_pretrained(str(cartella_modello), dtype=tipo).to(dispositivo).eval()
+
+    def trascrivi(
+        self,
+        audio: np.ndarray,
+        lingua: str,
+        pulita: bool = True,
+        avanzamento: Callable[[int, int], None] | None = None,
+    ) -> list[str]:
+        """Testo di ogni pezzo (circa 35 s, tagliato nelle pause), nell'ordine dell'audio."""
+        torch = self._torch
+        ingressi = self._processore.apply_transcription_request(
+            audio, language=lingua, transcript_mode="clean" if pulita else "verbatim"
+        )
+        n = ingressi["input_features"].shape[0]
+        tensori = {k: v for k, v in ingressi.items() if k != "audio_chunk_index"}
+
+        def esegui(inizio: int, fine: int) -> list[str]:
+            gruppo = {
+                k: v[inizio:fine].to(self.dispositivo, dtype=self._modello.dtype) if v.is_floating_point()
+                else v[inizio:fine].to(self.dispositivo)
+                for k, v in tensori.items()
+            }
+            with torch.inference_mode():
+                uscita = self._modello.generate(**gruppo)
+            return self._processore.decode(uscita, skip_special_tokens=True)
+
+        def libera() -> None:
+            if self.dispositivo == "cuda":
+                torch.cuda.empty_cache()
+
+        gruppo = self.gruppo
+        if self.dispositivo == "cuda":
+            libera()
+            gruppo = gruppo_per_memoria(torch.cuda.mem_get_info()[0], self.gruppo)
+        self.ultimo_gruppo = gruppo
+        return a_gruppi(n, gruppo, esegui, memoria_finita, libera, avanzamento)
+
+    def chiudi(self) -> None:
+        del self._modello
+        if self.dispositivo == "cuda":
+            self._torch.cuda.empty_cache()

@@ -1,0 +1,36 @@
+[project]
+name = "calam"
+version = "0.1.0"
+description = "Trascrizione locale di lezioni e riunioni lunghe, sulla scheda video, con il modello migliore per ogni lingua."
+readme = "README.md"
+license = "GPL-3.0-only"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2",
+    "torch>=2.11",
+    "transformers>=5.27",
+    "accelerate>=1.16",
+    "sentencepiece>=0.2",
+    "huggingface-hub>=1",
+    "faster-whisper>=1.2.1",
+]
+
+[project.scripts]
+calam = "calam.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/calam"]
+
+# PyTorch per schede NVIDIA (CUDA 12.8). L'installer sceglierà la versione per processore sui PC senza scheda video.
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
