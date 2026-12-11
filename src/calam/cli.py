@@ -1,6 +1,7 @@
 """Riga di comando di Calam.
 
-    calam trascrivi <file o cartelle> [--lingua it] [--parola-per-parola] [--intestazione] [--uscita CARTELLA]
+    calam trascrivi <file o cartelle> [--lingua it] [--formati txt,orari,srt] [--modello cohere|whisper]
+                    [--parola-per-parola] [--intestazione] [--uscita CARTELLA]
     calam lingua <file o cartelle>
 """
 
@@ -11,7 +12,7 @@ import sys
 import time
 from pathlib import Path
 
-from calam import __version__, audio, cohere, modelli
+from calam import __version__, audio, cohere, modelli, scelta, uscite
 from calam.coda import Coda, Opzioni, Stato, Voce
 from calam.lingua import RiconoscitoreLingua
 
@@ -71,7 +72,9 @@ class Stampa:
     def fine(self, v: Voce) -> None:
         if v.stato is Stato.FATTO:
             velocita = v.durata / v.secondi if v.secondi else 0
-            print(f"      fatto in {_durata_leggibile(v.secondi)} ({velocita:.0f} volte il tempo reale): {v.uscita}")
+            print(f"      fatto con {v.motore} in {_durata_leggibile(v.secondi)} ({velocita:.0f} volte il tempo reale):")
+            for u in v.uscite:
+                print(f"        {u}")
         elif v.stato is Stato.ERRORE:
             print(f"      ERRORE · {v.file.name}: {v.messaggio}", file=sys.stderr)
         else:
@@ -84,10 +87,27 @@ def _riconoscitore(dispositivo: str) -> RiconoscitoreLingua:
     return RiconoscitoreLingua(cartella, dispositivo)
 
 
-def _trascrittore(dispositivo: str) -> cohere.MotoreCohere:
+def _cohere(dispositivo: str) -> cohere.MotoreCohere:
     cartella = modelli.trova(modelli.COHERE)
     print(f"Carico {cohere.NOME}…", flush=True)
     return cohere.MotoreCohere(cartella, dispositivo)
+
+
+def _whisper(dispositivo: str):
+    from calam.whisper import MotoreWhisper
+
+    repo, cartella = modelli.trova_primo(modelli.WHISPER_TRASCRIZIONE)
+    nome = repo.split("/")[-1].replace("faster-whisper-", "Whisper ")
+    print(f"Carico {nome}…", flush=True)
+    return MotoreWhisper(cartella, nome, dispositivo)
+
+
+def _formati(testo: str) -> tuple[str, ...]:
+    formati = tuple(dict.fromkeys(f.strip().lower() for f in testo.split(",") if f.strip()))
+    sconosciuti = [f for f in formati if f not in uscite.FORMATI]
+    if sconosciuti or not formati:
+        raise argparse.ArgumentTypeError(f"formati possibili: {', '.join(uscite.FORMATI)}")
+    return formati
 
 
 def _file(percorsi: list[str]) -> list[Path]:
@@ -104,9 +124,11 @@ def trascrivi(arg: argparse.Namespace) -> int:
         print("Nessun file audio o video da trascrivere.", file=sys.stderr)
         return 2
     dispositivo = _dispositivo(arg.cpu)
-    coda = Coda(lambda: _riconoscitore(dispositivo), lambda: _trascrittore(dispositivo), cohere.LINGUE)
+    motori = {scelta.COHERE: lambda: _cohere(dispositivo), scelta.WHISPER: lambda: _whisper(dispositivo)}
+    coda = Coda(lambda: _riconoscitore(dispositivo), motori,
+                lambda lingua: scelta.motore_per(lingua, dispositivo, arg.modello))
     opzioni = Opzioni(lingua=arg.lingua, pulita=not arg.parola_per_parola, intestazione=arg.intestazione,
-                      cartella_uscita=Path(arg.uscita) if arg.uscita else None)
+                      cartella_uscita=Path(arg.uscita) if arg.uscita else None, formati=arg.formati)
     print(f"{len(file)} file da trascrivere.")
     inizio = time.monotonic()
     voci = coda.esegui(file, opzioni, Stampa(interattivo=sys.stdin.isatty()))
@@ -148,6 +170,10 @@ def main(argv: list[str] | None = None) -> int:
     t = comandi.add_parser("trascrivi", help="trascrive file audio o video, o tutti quelli di una cartella")
     t.add_argument("percorsi", nargs="+", help="file o cartelle")
     t.add_argument("--lingua", help="codice della lingua (it, en, …): salta il riconoscimento")
+    t.add_argument("--formati", type=_formati, default=("txt",), metavar="txt,orari,srt",
+                   help="txt = testo semplice, orari = testo con un orario per blocco, srt = sottotitoli (di base txt)")
+    t.add_argument("--modello", choices=scelta.MOTORI,
+                   help="motore da usare per tutti i file (di base: Cohere per le sue lingue, Whisper per le altre)")
     t.add_argument("--parola-per-parola", action="store_true",
                    help="tiene esitazioni e ripetizioni (di base la trascrizione è pulita)")
     t.add_argument("--intestazione", action="store_true", help="aggiunge modello, lingua, data e ora in cima")

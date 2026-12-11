@@ -11,18 +11,23 @@ modello migliore per ogni lingua e non manda niente su internet.
 - Trascrive file audio e video (mp3, m4a, wav, mp4, mkv, …), uno alla volta, anche intere cartelle.
 - Riconosce la lingua ascoltando inizio, metà e fine del file; se non è chiara la chiede.
 - Usa **Cohere Transcribe 2.0** per le sue 14 lingue (italiano, inglese, francese, tedesco, spagnolo, portoghese,
-  greco, olandese, polacco, cinese, giapponese, coreano, vietnamita, arabo).
-- Salva il testo accanto all'audio con lo stesso nome (`lezione.txt`, oppure `lezione (2).txt` se esiste già).
+  greco, olandese, polacco, cinese, giapponese, coreano, vietnamita, arabo) e **Whisper Large V3** per le altre
+  (circa 100). Senza scheda video usa Whisper.
+- Salva accanto all'audio, con lo stesso nome, il testo semplice (`lezione.txt`), il testo con un orario per ogni
+  blocco di parlato (`lezione - orari.txt`) e i sottotitoli (`lezione.srt`). Se un file esiste già: `lezione (2).txt`.
 - Si adatta alla memoria libera della scheda video; se un file è rovinato lo segnala e passa al successivo.
 
-Su una RTX 4060 (8 GB) un'ora di audio si trascrive in circa un minuto.
+Su una RTX 4060 (8 GB) con Cohere un'ora di audio si trascrive in meno di un minuto, orari compresi
+(una lezione di 2h33 in 1 minuto e 40 secondi). Whisper Large V3 è circa dieci volte più lento.
 
 ## Uso
 
 ```
 calam trascrivi "C:\Registrazioni\lezione.mp4"
 calam trascrivi "C:\Registrazioni"                 # tutti i file della cartella
+calam trascrivi lezione.mp4 --formati txt,orari,srt  # testo, testo con orari, sottotitoli
 calam trascrivi lezione.mp4 --lingua en            # lingua scelta, niente riconoscimento
+calam trascrivi lezione.mp4 --modello whisper      # Whisper anche per le lingue di Cohere
 calam trascrivi lezione.mp4 --parola-per-parola    # tiene esitazioni e ripetizioni
 calam trascrivi lezione.mp4 --intestazione         # modello, lingua, data e ora in cima al testo
 calam lingua "C:\Registrazioni"                    # dice solo la lingua di ogni file

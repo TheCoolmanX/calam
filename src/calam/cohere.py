@@ -16,6 +16,8 @@ from pathlib import Path
 
 import numpy as np
 
+from calam.segmenti import Parola, Segmento
+
 LINGUE = frozenset({"ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"})
 NOME = "Cohere Transcribe 2.0"
 GRUPPO = 16  # pezzi per volta al massimo
@@ -39,16 +41,25 @@ class MemoriaEsaurita(Exception):
     """La scheda video non ha memoria nemmeno per un pezzo alla volta."""
 
 
-def a_gruppi(
+def _parole(allineato: dict, inizio: float) -> tuple[Parola, ...]:
+    """Parole con l'orario dall'inizio del file. Se l'allineamento ha lasciato fuori parole, nessun orario:
+    le uscite li stimeranno sul pezzo intero, meglio che orari sbagliati."""
+    if allineato.get("unaligned_words") or allineato.get("alignment_error"):
+        return ()
+    return tuple(Parola(round(inizio + a, 2), round(inizio + b, 2), w["text"])
+                 for w in allineato["chunks"] for a, b in [w["timestamp"]])
+
+
+def a_gruppi[T](
     n: int,
     gruppo: int,
-    esegui: Callable[[int, int], list[str]],
+    esegui: Callable[[int, int], list[T]],
     e_memoria: Callable[[BaseException], bool] = memoria_finita,
     libera: Callable[[], None] = lambda: None,
     avanzamento: Callable[[int, int], None] | None = None,
-) -> list[str]:
+) -> list[T]:
     """Esegue `esegui(inizio, fine)` su n pezzi a gruppi; se la memoria finisce, dimezza il gruppo e riprova."""
-    testi: list[str] = []
+    testi: list[T] = []
     inizio = 0
     while inizio < n:
         fine = min(inizio + gruppo, n)
@@ -96,25 +107,38 @@ class MotoreCohere:
         audio: np.ndarray,
         lingua: str,
         pulita: bool = True,
+        orari: bool = False,
         avanzamento: Callable[[int, int], None] | None = None,
-    ) -> list[str]:
-        """Testo di ogni pezzo (circa 35 s, tagliato nelle pause), nell'ordine dell'audio."""
+    ) -> list[Segmento]:
+        """Un segmento per pezzo (circa 35 s, tagliato nelle pause); con `orari`, anche l'orario di ogni parola."""
         torch = self._torch
-        ingressi = self._processore.apply_transcription_request(
+        p = self._processore
+        ingressi = p.apply_transcription_request(
             audio, language=lingua, transcript_mode="clean" if pulita else "verbatim"
         )
         n = ingressi["input_features"].shape[0]
+        maschera = ingressi["attention_mask"]
+        passo = p.feature_extractor.hop_length / p.feature_extractor.sampling_rate
+        durate = (maschera.sum(-1) * passo).tolist()  # i pezzi sono contigui: l'inizio è la somma dei precedenti
+        inizi = [sum(durate[:i]) for i in range(n)]
         tensori = {k: v for k, v in ingressi.items() if k != "audio_chunk_index"}
 
-        def esegui(inizio: int, fine: int) -> list[str]:
+        def esegui(da: int, a: int) -> list[Segmento]:
             gruppo = {
-                k: v[inizio:fine].to(self.dispositivo, dtype=self._modello.dtype) if v.is_floating_point()
-                else v[inizio:fine].to(self.dispositivo)
+                k: v[da:a].to(self.dispositivo, dtype=self._modello.dtype) if v.is_floating_point()
+                else v[da:a].to(self.dispositivo)
                 for k, v in tensori.items()
             }
             with torch.inference_mode():
-                uscita = self._modello.generate(**gruppo)
-            return self._processore.decode(uscita, skip_special_tokens=True)
+                uscita = self._modello.generate(**gruppo, return_alignment_logits=orari)
+            sequenze = uscita.sequences if orari else uscita
+            testi = p.decode(sequenze, skip_special_tokens=True)
+            parole: list[tuple[Parola, ...]] = [()] * len(testi)
+            if orari:
+                allineati = p.align_word_timestamps(testi, uscita.alignment_logits, maschera[da:a], language=lingua)
+                parole = [_parole(x, inizi[da + k]) for k, x in enumerate(allineati)]
+            return [Segmento(round(inizi[da + k], 2), round(inizi[da + k] + durate[da + k], 2), t.strip(), parole[k])
+                    for k, t in enumerate(testi)]
 
         def libera() -> None:
             if self.dispositivo == "cuda":

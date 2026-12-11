@@ -7,6 +7,7 @@ import numpy as np
 from calam.audio import AudioIllegibile
 from calam.coda import AscoltatoreMuto, Coda, Opzioni, Stato
 from calam.lingua import Lingua
+from calam.segmenti import Segmento
 
 
 class FintoRiconoscitore:
@@ -21,21 +22,19 @@ class FintoRiconoscitore:
 
 
 class FintoTrascrittore:
-    nome = "Finto"
-    lingue = frozenset({"it", "en"})
+    def __init__(self, nome, registro):
+        self.nome, self.registro, self.chiuso = nome, registro, False
 
-    def __init__(self, registro):
-        self.registro, self.chiuso = registro, False
-
-    def trascrivi(self, audio, lingua, pulita=True, avanzamento=None):
+    def trascrivi(self, audio, lingua, pulita=True, orari=False, avanzamento=None):
         if audio[0] < 0:
             raise RuntimeError("pezzo rovinato")
-        self.registro.append(("trascrivi", lingua, pulita))
+        self.registro.append(("trascrivi", self.nome, lingua, pulita, orari))
         if avanzamento:
             avanzamento(1, 1)
-        return [f"testo in {lingua}"]
+        return [Segmento(0, 2, f"testo in {lingua}")]
 
     def chiudi(self):
+        self.registro.append(("chiudi", self.nome))
         self.chiuso = True
 
 
@@ -45,9 +44,10 @@ class CodaTest(unittest.TestCase):
         self.dir = Path(self._tmp.name)
         self.registro = []
         self.lingue = {"a.mp4": Lingua("it", 0.95), "b.mp4": Lingua("en", 0.9),
-                       "c.mp4": Lingua("de", 0.99), "d.mp4": Lingua("it", 0.3), "rotto.mp4": None}
+                       "c.mp4": Lingua("xx", 0.99), "g.mp4": Lingua("de", 0.99), "d.mp4": Lingua("it", 0.3), "rotto.mp4": None}
         self.riconoscitore = FintoRiconoscitore(self.lingue)
-        self.trascrittore = FintoTrascrittore(self.registro)
+        self.trascrittore = FintoTrascrittore("Finto", self.registro)
+        self.whisper = FintoTrascrittore("FintoWhisper", self.registro)
 
     def tearDown(self):
         self._tmp.cleanup()
@@ -72,7 +72,14 @@ class CodaTest(unittest.TestCase):
                 self.assertTrue(self.riconoscitore.chiuso, "un solo modello alla volta nella scheda video")
             return self.trascrittore
 
-        return Coda(crea_riconoscitore, crea_trascrittore, frozenset({"it", "en"}), durata, carica)
+        def crea_whisper():
+            self.registro.append(("whisper",))
+            return self.whisper
+
+        def scegli(lingua):
+            return {"it": "finto", "en": "finto", "de": "whisper"}.get(lingua)
+
+        return Coda(crea_riconoscitore, {"finto": crea_trascrittore, "whisper": crea_whisper}, scegli, durata, carica)
 
     def file(self, *nomi):
         return [self.dir / n for n in nomi]
@@ -86,6 +93,23 @@ class CodaTest(unittest.TestCase):
         self.assertEqual((self.dir / "b.txt").read_text(encoding="utf-8"), "testo in en\n")
         self.assertFalse((self.dir / "e.txt").exists())
         self.assertTrue(self.trascrittore.chiuso)
+
+    def test_lingua_di_whisper(self):
+        voci = self.coda().esegui(self.file("a.mp4", "g.mp4", "b.mp4"))
+        self.assertEqual([v.motore for v in voci], ["finto", "whisper", "finto"])
+        self.assertTrue(all(v.stato is Stato.FATTO for v in voci))
+        # un motore alla volta: Finto per a e b, poi Whisper per g
+        ordine = [r for r in self.registro if r[0] in ("trascrittore", "whisper", "chiudi")]
+        self.assertEqual(ordine, [("trascrittore",), ("chiudi", "Finto"), ("whisper",), ("chiudi", "FintoWhisper")])
+
+    def test_tutti_i_formati(self):
+        voce = self.coda().esegui(self.file("a.mp4"), Opzioni(formati=("txt", "orari", "srt")))[0]
+        self.assertEqual([u.name for u in voce.uscite], ["a.txt", "a - orari.txt", "a.srt"])
+        self.assertIn(("trascrivi", "Finto", "it", True, True), self.registro)
+
+    def test_solo_testo_niente_orari(self):
+        self.coda().esegui(self.file("a.mp4"))
+        self.assertIn(("trascrivi", "Finto", "it", True, False), self.registro)
 
     def test_lingua_non_supportata_saltata(self):
         voci = self.coda().esegui(self.file("c.mp4"))
@@ -109,13 +133,13 @@ class CodaTest(unittest.TestCase):
         voci = self.coda().esegui(self.file("c.mp4"), Opzioni(lingua="en", pulita=False))
         self.assertEqual(voci[0].stato, Stato.FATTO)
         self.assertNotIn(("riconoscitore",), self.registro)
-        self.assertIn(("trascrivi", "en", False), self.registro)
+        self.assertIn(("trascrivi", "Finto", "en", False, False), self.registro)
 
     def test_intestazione_e_cartella_di_uscita(self):
         uscita = self.dir / "testi"
         voce = self.coda().esegui(self.file("a.mp4"), Opzioni(intestazione=True, cartella_uscita=uscita))[0]
-        self.assertEqual(voce.uscita, uscita / "a.txt")
-        self.assertTrue(voce.uscita.read_text(encoding="utf-8").startswith("Trascritto con Calam · Finto · lingua it"))
+        self.assertEqual(voce.uscite, [uscita / "a.txt"])
+        self.assertTrue(voce.uscite[0].read_text(encoding="utf-8").startswith("Trascritto con Calam · Finto · lingua it"))
 
 
 if __name__ == "__main__":

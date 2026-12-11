@@ -4,6 +4,7 @@ from datetime import datetime
 from pathlib import Path
 
 from calam import uscite
+from calam.segmenti import Parola, Segmento
 
 
 class PercorsoLibero(unittest.TestCase):
@@ -33,12 +34,28 @@ class PercorsoLibero(unittest.TestCase):
 
 
 class Testo(unittest.TestCase):
-    def test_un_paragrafo_per_pezzo_senza_vuoti(self):
-        self.assertEqual(uscite.testo_semplice([" Ciao. ", "", "  ", "Come va?"]), "Ciao.\n\nCome va?\n")
+    SEGMENTI = [Segmento(0, 3, " Ciao. "), Segmento(3, 5, ""), Segmento(65, 68, "Come va?")]
+
+    def test_un_paragrafo_per_blocco_senza_vuoti(self):
+        self.assertEqual(uscite.testo_semplice(self.SEGMENTI), "Ciao.\n\nCome va?\n")
+
+    def test_orari(self):
+        self.assertEqual(uscite.testo_orari(self.SEGMENTI), "[00:00:00] Ciao.\n\n[00:01:05] Come va?\n")
+
+    def test_srt(self):
+        s = Segmento(3661.5, 3663, "Ciao a tutti.", (Parola(3661.5, 3662, "Ciao"), Parola(3662, 3662.4, "a"),
+                                                   Parola(3662.4, 3663, "tutti.")))
+        self.assertEqual(uscite.testo_srt([s]), "1\n01:01:01,500 --> 01:01:03,000\nCiao a tutti.\n")
+
+    def test_nome_del_file_con_orari(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = uscite.FORMATI["orari"]
+            p = uscite.percorso_libero(Path(d) / "a.mp4", f.estensione, None, f.suffisso)
+            self.assertEqual(p.name, "a - orari.txt")
 
     def test_intestazione_solo_se_chiesta(self):
         i = uscite.Intestazione("Cohere Transcribe 2.0", "it", datetime(2026, 12, 11, 23, 5), "a.mp4")
-        testo = uscite.testo_semplice(["Ciao."], i)
+        testo = uscite.testo_semplice([Segmento(0, 1, "Ciao.")], "it", i)
         self.assertTrue(testo.startswith("Trascritto con Calam · Cohere Transcribe 2.0 · lingua it · 11/12/2026 23:05"))
         self.assertTrue(testo.endswith("\n\nCiao.\n"))
 

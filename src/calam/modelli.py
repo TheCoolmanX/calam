@@ -11,6 +11,7 @@ from pathlib import Path
 
 COHERE = "CohereLabs/cohere-transcribe-2.0"
 WHISPER_LINGUA = ("Systran/faster-whisper-small", "Systran/faster-whisper-base", "Systran/faster-whisper-large-v3")
+WHISPER_TRASCRIZIONE = ("Systran/faster-whisper-large-v3",)
 
 
 class ModelloMancante(Exception):
