@@ -30,7 +30,7 @@ def _dispositivo(forza_cpu: bool) -> str:
 
     if torch.cuda.is_available():
         return "cuda"
-    print("Nessuna scheda video NVIDIA: uso il processore. Sarà molto più lento.", file=sys.stderr)
+    print("Nessuna scheda video NVIDIA: uso il processore. Sarà più lento e un po' meno preciso.", file=sys.stderr)
     return "cpu"
 
 
@@ -102,6 +102,14 @@ def _whisper(dispositivo: str):
     return MotoreWhisper(cartella, nome, dispositivo)
 
 
+def _parakeet(dispositivo: str):
+    from calam.parakeet import NOME, MotoreParakeet
+
+    cartella = modelli.trova(modelli.PARAKEET)
+    print(f"Carico {NOME} (compresso)…", flush=True)
+    return MotoreParakeet(cartella, dispositivo)
+
+
 def _formati(testo: str) -> tuple[str, ...]:
     formati = tuple(dict.fromkeys(f.strip().lower() for f in testo.split(",") if f.strip()))
     sconosciuti = [f for f in formati if f not in uscite.FORMATI]
@@ -124,7 +132,8 @@ def trascrivi(arg: argparse.Namespace) -> int:
         print("Nessun file audio o video da trascrivere.", file=sys.stderr)
         return 2
     dispositivo = _dispositivo(arg.cpu)
-    motori = {scelta.COHERE: lambda: _cohere(dispositivo), scelta.WHISPER: lambda: _whisper(dispositivo)}
+    motori = {scelta.COHERE: lambda: _cohere(dispositivo), scelta.WHISPER: lambda: _whisper(dispositivo),
+              scelta.PARAKEET: lambda: _parakeet(dispositivo)}
     coda = Coda(lambda: _riconoscitore(dispositivo), motori,
                 lambda lingua: scelta.motore_per(lingua, dispositivo, arg.modello))
     opzioni = Opzioni(lingua=arg.lingua, pulita=not arg.parola_per_parola, intestazione=arg.intestazione,
@@ -173,7 +182,8 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("--formati", type=_formati, default=("txt",), metavar="txt,orari,srt",
                    help="txt = testo semplice, orari = testo con un orario per blocco, srt = sottotitoli (di base txt)")
     t.add_argument("--modello", choices=scelta.MOTORI,
-                   help="motore da usare per tutti i file (di base: Cohere per le sue lingue, Whisper per le altre)")
+                   help="motore da usare per tutti i file (di base con la scheda video Cohere, poi Whisper; "
+                        "senza, Parakeet, poi Whisper)")
     t.add_argument("--parola-per-parola", action="store_true",
                    help="tiene esitazioni e ripetizioni (di base la trascrizione è pulita)")
     t.add_argument("--intestazione", action="store_true", help="aggiunge modello, lingua, data e ora in cima")

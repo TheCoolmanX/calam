@@ -62,12 +62,13 @@ def carica(file: Path, inizio: float = 0.0, lunghezza: float | None = None) -> n
 
 
 def raccogli(percorsi: list[Path]) -> list[Path]:
-    """File audio e video da trascrivere: i file indicati più quelli dentro le cartelle indicate (senza sottocartelle)."""
+    """File audio e video da trascrivere: i file indicati più quelli dentro le cartelle indicate (senza sottocartelle).
+    I file che non sono audio o video (per esempio le trascrizioni già fatte) restano fuori."""
     trovati: list[Path] = []
     for p in percorsi:
         if p.is_dir():
             trovati += sorted(f for f in p.iterdir() if f.is_file() and f.suffix.lower() in ESTENSIONI)
-        else:
+        elif p.suffix.lower() in ESTENSIONI or not p.exists():
             trovati.append(p)
     visti: set[Path] = set()
     unici = []

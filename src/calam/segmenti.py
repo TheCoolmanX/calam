@@ -50,6 +50,22 @@ def separatore(lingua: str) -> str:
     return "" if lingua in SENZA_SPAZI else " "
 
 
+def unisci_pezzi(pezzi: list[tuple[float, float, str]], scarto: float = 0.0) -> tuple[Parola, ...]:
+    """Le parole di Whisper cominciano con uno spazio; un pezzo senza spazio continua la parola prima
+    (per esempio « l» + «'esperto» = «l'esperto»).
+    Vale per Whisper e Parakeet; `scarto` sposta gli orari (inizio del pezzo nel file)."""
+    parole: list[Parola] = []
+    for inizio, fine, testo in pezzi:
+        if not testo.strip():
+            continue
+        if parole and not testo[:1].isspace():
+            ultima = parole[-1]
+            parole[-1] = Parola(ultima.inizio, round(scarto + fine, 2), ultima.testo + testo.strip())
+        else:
+            parole.append(Parola(round(scarto + inizio, 2), round(scarto + fine, 2), testo.strip()))
+    return tuple(parole)
+
+
 def parole_stimate(s: Segmento, lingua: str = "") -> tuple[Parola, ...]:
     """Parole con orari stimati in proporzione alla loro lunghezza, quando il motore non li ha dati."""
     if s.parole:

@@ -10,8 +10,11 @@ import os
 from pathlib import Path
 
 COHERE = "CohereLabs/cohere-transcribe-2.0"
-WHISPER_LINGUA = ("Systran/faster-whisper-small", "Systran/faster-whisper-base", "Systran/faster-whisper-large-v3")
+# Per la lingua il grande prima: il piccolo scambia l'inglese con accento italiano per latino (prova del 12/12:
+# Large V3 9 file su 9, small 2 su 9). Large V3 costa 2 s a file sulla scheda video, 34 s sul processore.
+WHISPER_LINGUA = ("Systran/faster-whisper-large-v3", "Systran/faster-whisper-small", "Systran/faster-whisper-base")
 WHISPER_TRASCRIZIONE = ("Systran/faster-whisper-large-v3",)
+PARAKEET = "istupakov/parakeet-tdt-0.6b-v3-onnx"
 
 
 class ModelloMancante(Exception):
@@ -71,4 +74,4 @@ def _snapshot(cartella: Path) -> Path | None:
 
 
 def _ha_pesi(cartella: Path) -> bool:
-    return any(cartella.glob("*.safetensors")) or (cartella / "model.bin").is_file()
+    return any(cartella.glob("*.safetensors")) or (cartella / "model.bin").is_file() or any(cartella.glob("*.onnx"))

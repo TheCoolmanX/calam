@@ -1,7 +1,7 @@
 import unittest
 
 from calam.segmenti import Parola
-from calam.whisper import unisci_pezzi
+from calam.segmenti import unisci_pezzi
 
 
 class UnisciPezzi(unittest.TestCase):
@@ -12,6 +12,9 @@ class UnisciPezzi(unittest.TestCase):
 
     def test_prima_parola_senza_spazio(self):
         self.assertEqual([p.testo for p in unisci_pezzi([(0, 1, "Ciao"), (1, 2, " a"), (2, 3, " ")])], ["Ciao", "a"])
+
+    def test_scarto(self):
+        self.assertEqual(unisci_pezzi([(1.0, 2.0, " Ciao")], scarto=60), (Parola(61.0, 62.0, "Ciao"),))
 
 
 if __name__ == "__main__":

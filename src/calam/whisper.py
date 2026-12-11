@@ -12,28 +12,13 @@ from pathlib import Path
 
 import numpy as np
 
-from calam.segmenti import Parola, Segmento
+from calam.segmenti import Segmento, unisci_pezzi
 
 
 def _lingue() -> frozenset[str]:
     from faster_whisper.tokenizer import _LANGUAGE_CODES
 
     return frozenset(_LANGUAGE_CODES)
-
-
-def unisci_pezzi(pezzi: list[tuple[float, float, str]]) -> tuple[Parola, ...]:
-    """Le parole di Whisper cominciano con uno spazio; un pezzo senza spazio continua la parola prima
-    (per esempio « l» + «'esperto» = «l'esperto»)."""
-    parole: list[Parola] = []
-    for inizio, fine, testo in pezzi:
-        if not testo.strip():
-            continue
-        if parole and not testo[:1].isspace():
-            ultima = parole[-1]
-            parole[-1] = Parola(ultima.inizio, round(fine, 2), ultima.testo + testo.strip())
-        else:
-            parole.append(Parola(round(inizio, 2), round(fine, 2), testo.strip()))
-    return tuple(parole)
 
 
 class MotoreWhisper:

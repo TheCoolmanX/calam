@@ -47,7 +47,9 @@ class LeggiAudio(unittest.TestCase):
             suono = cartella / "a.mp3"
             suono.write_bytes(b"0")
             (cartella / "note.txt").write_text("x")
-            self.assertEqual(audio.raccogli([cartella, suono, self.suono]), [suono, self.suono])
+            testo = cartella / "a.txt"
+            testo.write_text("trascrizione")
+            self.assertEqual(audio.raccogli([cartella, suono, self.suono, testo]), [suono, self.suono])
 
 
 if __name__ == "__main__":
