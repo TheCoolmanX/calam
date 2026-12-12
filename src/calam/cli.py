@@ -262,20 +262,29 @@ def _esistente(cartella: Path) -> Path:
 def importa_modelli(arg: argparse.Namespace) -> int:
     cartella = modelli.cartella_calam()
     scelti = _scelti(arg.nomi)
-    copie = [s.altrove[0] for s in gestore.stato() if s.modello in scelti and not s.in_calam and s.altrove]
-    if not copie:
-        print("Niente da importare: i modelli sono già in Calam o non sono sul PC.")
+    porta, doppie = gestore.piano_importazione([s for s in gestore.stato() if s.modello in scelti])
+    if not porta and not doppie:
+        print("Niente da fare: ogni modello è già in un posto solo.")
         return 0
-    for c in copie:
-        print(f"  {c.repo} da {c.fonte} ({_gb(c.byte)})")
-    if any(c.fonte == gestore.BUZZ for c in copie):
+    for c in porta:
+        print(f"  porto in Calam {c.repo} da {c.fonte} ({_gb(c.byte)})")
+    for c in doppie:
+        print(f"  tolgo la copia doppia di {c.repo} da {c.fonte} ({_gb(c.byte)})")
+    if any(c.fonte == gestore.BUZZ for c in porta + doppie):
         print(gestore.AVVISO_BUZZ)
-    if not _conferma(f"Li sposto in {cartella}?", arg.si):
+    if not _conferma("Procedo? Resterà una sola copia di ogni modello, in Calam.", arg.si):
         return 0
-    for c in copie:
-        print(f"Sposto {c.repo}…", flush=True)
+    for c in porta:
+        print(f"Porto {c.repo} in Calam…", flush=True)
         gestore.importa(c, cartella)
-    print("Fatto.")
+    liberati = 0
+    in_calam = {s.modello.nome for s in gestore.stato() if s.in_calam}
+    for c in doppie:
+        modello = next(m for m in catalogo.CATALOGO if c.repo in m.repos)
+        if modello.nome in in_calam:  # la copia di Calam c'è: solo allora si toglie l'altra
+            print(f"Tolgo la copia doppia di {c.repo} da {c.fonte}…", flush=True)
+            liberati += gestore.togli_copia(c)
+    print("Fatto." + (f" Liberati {_gb(liberati)}." if liberati else ""))
     return 0
 
 

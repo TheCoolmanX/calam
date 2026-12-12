@@ -40,7 +40,7 @@ calam lingua "C:\Registrazioni"                    # dice solo la lingua di ogni
 calam pc                                           # scheda video, memoria, spazio e modelli consigliati
 calam modelli                                      # quali modelli ci sono, dove e quanto pesano
 calam modelli scarica cohere whisper-turbo         # mostra quanto pesano e li scarica
-calam modelli importa                              # sposta in Calam quelli già scaricati da Buzz o Hugging Face
+calam modelli importa                              # porta in Calam quelli di Buzz o Hugging Face, toglie i doppioni
 calam modelli verifica                             # controlla che nessun file manchi o sia rovinato
 calam modelli cancella whisper-large               # libera spazio (riscarica per riaverlo)
 calam modelli cartella "D:\Modelli"                 # sposta tutti i modelli in un'altra cartella

@@ -92,6 +92,34 @@ class Importa(Base):
         self.assertIsNone(next(iter(gestore.copie(PROVA, [(gestore.CALAM, self.calam)])), None))
 
 
+class UnaCopiaSola(Base):
+    def _piano(self):
+        with mock.patch.object(gestore, "CATALOGO", (PROVA,)):
+            return gestore.piano_importazione(gestore.stato(self.dove))
+
+    def test_porta_la_prima_e_toglie_le_altre(self):
+        cache_con_collegamenti(self.hf, "X/prova", FILE)
+        cache_con_collegamenti(self.buzz, "Y/vecchio-nome", FILE)
+        porta, doppie = self._piano()
+        self.assertEqual([c.fonte for c in porta], [gestore.HUGGING_FACE])
+        self.assertEqual([c.fonte for c in doppie], [gestore.BUZZ])
+
+    def test_gia_in_calam_le_altre_sono_doppie(self):
+        cache_con_collegamenti(self.calam, "X/prova", FILE)
+        cache_con_collegamenti(self.buzz, "X/prova", FILE)
+        porta, doppie = self._piano()
+        self.assertEqual(porta, [])
+        self.assertEqual(gestore.togli_copia(doppie[0]), sum(len(d) for d in FILE.values()))
+        self.assertFalse((self.buzz / "models--X--prova").exists())
+        self.assertTrue(modelli.trova("X/prova", [self.calam]))
+
+    def test_mai_togliere_da_calam(self):
+        cache_con_collegamenti(self.calam, "X/prova", FILE)
+        [c] = gestore.copie(PROVA, self.dove)
+        with self.assertRaises(gestore.ErroreGestore):
+            gestore.togli_copia(c)
+
+
 class CancellaScarica(Base):
     def test_cancella_solo_da_calam(self):
         cache_con_collegamenti(self.calam, "X/prova", FILE)
@@ -146,6 +174,12 @@ class Verifica(Base):
     def test_file_mancante(self):
         (self.snap / "config.json").unlink()
         self.assertEqual(gestore.verifica(PROVA, self.calam, online=False), ["manca config.json"])
+
+    def test_la_descrizione_non_serve(self):
+        cache_con_collegamenti(self.calam, "X/prova", FILE | {"README.md": b"ciao"}, commit="c2")
+        (self.calam / "models--X--prova" / "refs" / "main").write_text("c2")
+        (self.calam / "models--X--prova" / "snapshots" / "c2" / "README.md").unlink()
+        self.assertEqual(gestore.verifica(PROVA, self.calam, online=False), [])
 
     def test_i_file_saltati_non_servono(self):
         (self.snap / "extra" / "foto.png").unlink()

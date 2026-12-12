@@ -12,6 +12,7 @@ si copiano; poi si toglie il modello dalla cache di partenza.
 
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import json
 import os
@@ -28,6 +29,10 @@ HUGGING_FACE = "cache di Hugging Face"
 BUZZ = "Buzz"
 AVVISO_BUZZ = ("Buzz non lo troverà più nella sua cartella: se lo usi ancora in Buzz, lo riscaricherà. "
                "Calam e Buzz non possono usare la stessa copia.")
+
+
+# File di descrizione che i motori non leggono: altri programmi spesso non li scaricano, e non è un problema.
+SOLO_DESCRIZIONE = (".gitattributes", "*.md", "*.png", "*.jpg")
 
 
 class ErroreGestore(Exception):
@@ -134,6 +139,32 @@ def importa(c: Copia, cartella: Path | None = None) -> Path:
     (repo_dir / "refs" / "main").write_text(commit, encoding="utf-8")
     _togli_dalla_cache(c.base, c.repo)
     return finale
+
+
+def piano_importazione(stati: list[StatoModello]) -> tuple[list[Copia], list[Copia]]:
+    """(copie da portare in Calam, copie doppie da togliere): alla fine resta una sola copia di ogni modello.
+
+    Se il modello è già in Calam, le altre copie sono tutte doppie. Se no, si porta in Calam la prima trovata
+    (prima la cache di Hugging Face, poi Buzz) e le altre sono doppie.
+    """
+    porta, doppie = [], []
+    for s in stati:
+        if not s.altrove:
+            continue
+        if s.in_calam:
+            doppie += s.altrove
+        else:
+            porta.append(s.altrove[0])
+            doppie += s.altrove[1:]
+    return porta, doppie
+
+
+def togli_copia(c: Copia) -> int:
+    """Toglie una copia doppia da un'altra cache (mai dalla cartella di Calam). Restituisce i byte liberati."""
+    if c.fonte == CALAM:
+        raise ErroreGestore("Le copie nella cartella di Calam si tolgono con cancella.")
+    _togli_dalla_cache(c.base, c.repo)
+    return c.byte
 
 
 def _stesso_disco(a: Path, b: Path) -> bool:
@@ -280,7 +311,8 @@ def verifica(m: Modello, cartella: Path | None = None, online: bool = True,
         file = snapshot / nome
         attesa = info.get("lfs_size") or info.get("size")
         if not file.is_file():
-            problemi.append(f"manca {nome}")
+            if not any(fnmatch.fnmatch(nome, f) for f in SOLO_DESCRIZIONE):
+                problemi.append(f"manca {nome}")
         elif attesa is not None and file.stat().st_size != attesa:
             problemi.append(f"{nome} ha una dimensione sbagliata")
         elif info.get("lfs_sha256") and _sha256(file, avanzamento) != info["lfs_sha256"]:
