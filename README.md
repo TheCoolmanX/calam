@@ -16,6 +16,9 @@ modello migliore per ogni lingua e non manda niente su internet.
 - Salva accanto all'audio, con lo stesso nome, il testo semplice (`lezione.txt`), il testo con un orario per ogni
   blocco di parlato (`lezione - orari.txt`) e i sottotitoli (`lezione.srt`). Se un file esiste già: `lezione (2).txt`.
 - Si adatta alla memoria libera della scheda video; se un file è rovinato lo segnala e passa al successivo.
+- Gestisce i modelli: dice quali servono al tuo PC, li scarica (un download interrotto riparte da dove era), li
+  verifica, li cancella. Quelli già scaricati da Buzz o nella cache di Hugging Face li sposta dentro Calam senza
+  riscaricarli.
 
 Su una RTX 4060 (8 GB) con Cohere un'ora di audio si trascrive in meno di un minuto, orari compresi
 (una lezione di 2h33 in 1 minuto e 40 secondi). Whisper Large V3 è circa dieci volte più lento.
@@ -33,6 +36,14 @@ calam trascrivi lezione.mp4 --cpu                  # solo processore, come su un
 calam trascrivi lezione.mp4 --parola-per-parola    # tiene esitazioni e ripetizioni
 calam trascrivi lezione.mp4 --intestazione         # modello, lingua, data e ora in cima al testo
 calam lingua "C:\Registrazioni"                    # dice solo la lingua di ogni file
+
+calam pc                                           # scheda video, memoria, spazio e modelli consigliati
+calam modelli                                      # quali modelli ci sono, dove e quanto pesano
+calam modelli scarica cohere whisper-turbo         # mostra quanto pesano e li scarica
+calam modelli importa                              # sposta in Calam quelli già scaricati da Buzz o Hugging Face
+calam modelli verifica                             # controlla che nessun file manchi o sia rovinato
+calam modelli cancella whisper-large               # libera spazio (riscarica per riaverlo)
+calam modelli cartella "D:\Modelli"                 # sposta tutti i modelli in un'altra cartella
 ```
 
 Senza installazione: `python -m calam …` dalla cartella `src`.
@@ -41,8 +52,9 @@ Senza installazione: `python -m calam …` dalla cartella `src`.
 
 - Windows 10 o 11, Python 3.12 o più recente, [ffmpeg](https://ffmpeg.org) nel PATH.
 - Scheda video NVIDIA con almeno 6 GB per Cohere (senza, funziona sul processore ma molto più lentamente).
-- I modelli devono essere già sul disco: Calam li cerca nella sua cartella (`%USERPROFILE%\.calam\models`), nella
-  cache di Hugging Face e in quella di Buzz. Il gestore dei modelli, che li scarica, arriva con la versione 1.0.
+- Internet solo per scaricare i modelli (da Hugging Face). Calam li tiene in `%USERPROFILE%\.calam\models`, o
+  nella cartella scelta con `calam modelli cartella`; se ne mancano, li cerca anche nella cache di Hugging Face e in
+  quella di Buzz.
 
 ## Sviluppo
 

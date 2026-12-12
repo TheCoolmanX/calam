@@ -3,16 +3,20 @@
     calam trascrivi <file o cartelle> [--lingua it] [--formati txt,orari,srt] [--modello cohere|whisper]
                     [--parola-per-parola] [--intestazione] [--uscita CARTELLA]
     calam lingua <file o cartelle>
+    calam modelli [scarica|importa|cancella|riscarica|verifica] [nomi] · calam modelli cartella [NUOVA]
+    calam pc
 """
 
 from __future__ import annotations
 
 import argparse
+import os
+import shutil
 import sys
 import time
 from pathlib import Path
 
-from calam import __version__, audio, cohere, modelli, scelta, uscite
+from calam import __version__, audio, catalogo, cohere, gestore, modelli, scelta, uscite
 from calam.coda import Coda, Opzioni, Stato, Voce
 from calam.lingua import RiconoscitoreLingua
 
@@ -96,7 +100,10 @@ def _cohere(dispositivo: str) -> cohere.MotoreCohere:
 def _whisper(dispositivo: str):
     from calam.whisper import MotoreWhisper
 
-    repo, cartella = modelli.trova_primo(modelli.WHISPER_TRASCRIZIONE)
+    # Con la scheda video Large V3, sul processore small (più leggero); se manca, il primo degli altri che c'è.
+    ordine = ((modelli.WHISPER_TRASCRIZIONE, modelli.WHISPER_TURBO, modelli.WHISPER_SMALL) if dispositivo == "cuda"
+              else (modelli.WHISPER_SMALL, modelli.WHISPER_TURBO, modelli.WHISPER_TRASCRIZIONE))
+    repo, cartella = modelli.trova_primo(sum(ordine, ()))
     nome = repo.split("/")[-1].replace("faster-whisper-", "Whisper ")
     print(f"Carico {nome}…", flush=True)
     return MotoreWhisper(cartella, nome, dispositivo)
@@ -169,6 +176,190 @@ def lingua(arg: argparse.Namespace) -> int:
     return 0
 
 
+# --- modelli e PC ----------------------------------------------------------------------------------------------------
+
+def _gb(byte: int) -> str:
+    return f"{byte / 1e9:.1f}".replace(".", ",") + " GB"
+
+
+def _conferma(domanda: str, si: bool) -> bool:
+    if si:
+        return True
+    if not sys.stdin.isatty():
+        print(f"{domanda} Rilancia con --si per confermare.")
+        return False
+    try:
+        risposta = input(f"{domanda} [s/N] ")
+    except EOFError:  # su Windows anche NUL sembra un terminale: senza risposta vale no
+        print()
+        return False
+    return risposta.strip().lower() in ("s", "si", "sì", "y", "yes")
+
+
+def _scelti(nomi: list[str]) -> list[catalogo.Modello]:
+    return [catalogo.per_nome(n) for n in nomi] if nomi else list(catalogo.CATALOGO)
+
+
+def elenco_modelli(arg: argparse.Namespace) -> int:
+    cartella = modelli.cartella_calam()
+    print(f"Cartella dei modelli: {cartella}\n")
+    da_importare = False
+    for s in gestore.stato():
+        m = s.modello
+        if s.in_calam:
+            dove = f"in Calam, {_gb(s.in_calam.byte)}"
+        elif s.altrove:
+            c = s.altrove[0]
+            dove = f"già sul PC ({c.fonte}, {_gb(c.byte)}): si può importare"
+            da_importare = True
+        else:
+            dove = f"da scaricare, circa {_gb(m.mega * 1_000_000)}"
+        print(f"  {m.nome:<14} {m.titolo} · {dove}")
+        print(f"  {'':<14} {m.uso} · licenza {m.licenza}")
+    if da_importare:
+        print("\nPer spostarli in Calam senza riscaricarli: calam modelli importa")
+    return 0
+
+
+def scarica_modelli(arg: argparse.Namespace) -> int:
+    cartella = modelli.cartella_calam()
+    scelti = _scelti(arg.nomi)
+    altrove = [s for s in gestore.stato() if s.modello in scelti and not s.in_calam and s.altrove]
+    for s in altrove:
+        print(f"{s.modello.titolo} è già sul PC ({s.altrove[0].fonte}): conviene importarlo con "
+              f"«calam modelli importa {s.modello.nome}».")
+    if altrove and not _conferma("Lo scarico lo stesso?", arg.si):
+        return 0
+    pesi = {m.nome: gestore.da_scaricare(m, cartella) for m in scelti}
+    mancante = sum(p[1] for p in pesi.values())
+    for m in scelti:
+        totale, manca = pesi[m.nome]
+        stato = "già completo" if not manca else f"da scaricare {_gb(manca)}" + (
+            f" di {_gb(totale)}" if manca != totale else "")
+        print(f"  {m.titolo}: {stato}")
+    if not mancante:
+        return 0
+    libero = shutil.disk_usage(_esistente(cartella)).free
+    if libero < mancante * 1.05:
+        print(f"Non c'è abbastanza spazio: servono {_gb(mancante)}, liberi {_gb(libero)}.", file=sys.stderr)
+        return 4
+    if not _conferma(f"Scarico {_gb(mancante)} in {cartella}?", arg.si):
+        return 0
+    for m in scelti:
+        if pesi[m.nome][1]:
+            print(f"Scarico {m.titolo}…", flush=True)
+            gestore.scarica(m, cartella)
+    print("Fatto.")
+    return 0
+
+
+def _esistente(cartella: Path) -> Path:
+    while not cartella.exists() and cartella != cartella.parent:
+        cartella = cartella.parent
+    return cartella
+
+
+def importa_modelli(arg: argparse.Namespace) -> int:
+    cartella = modelli.cartella_calam()
+    scelti = _scelti(arg.nomi)
+    copie = [s.altrove[0] for s in gestore.stato() if s.modello in scelti and not s.in_calam and s.altrove]
+    if not copie:
+        print("Niente da importare: i modelli sono già in Calam o non sono sul PC.")
+        return 0
+    for c in copie:
+        print(f"  {c.repo} da {c.fonte} ({_gb(c.byte)})")
+    if any(c.fonte == gestore.BUZZ for c in copie):
+        print(gestore.AVVISO_BUZZ)
+    if not _conferma(f"Li sposto in {cartella}?", arg.si):
+        return 0
+    for c in copie:
+        print(f"Sposto {c.repo}…", flush=True)
+        gestore.importa(c, cartella)
+    print("Fatto.")
+    return 0
+
+
+def cancella_modelli(arg: argparse.Namespace) -> int:
+    scelti = [s for s in gestore.stato() if s.modello in _scelti(arg.nomi) and s.in_calam]
+    if not scelti:
+        print("Nessuno di questi modelli è nella cartella di Calam.")
+        return 0
+    totale = sum(s.in_calam.byte for s in scelti)
+    nomi = ", ".join(s.modello.titolo for s in scelti)
+    if not _conferma(f"Cancello {nomi} ({_gb(totale)})? Per riaverli andranno riscaricati.", arg.si):
+        return 0
+    for s in scelti:
+        gestore.cancella(s.modello)
+    print(f"Cancellati, liberati {_gb(totale)}.")
+    return 0
+
+
+def riscarica_modelli(arg: argparse.Namespace) -> int:
+    scelti = _scelti(arg.nomi)
+    totale = sum(m.mega for m in scelti) * 1_000_000
+    if not _conferma(f"Cancello e riscarico {', '.join(m.titolo for m in scelti)} (circa {_gb(totale)})?", arg.si):
+        return 0
+    for m in scelti:
+        print(f"Riscarico {m.titolo}…", flush=True)
+        gestore.riscarica(m)
+    print("Fatto.")
+    return 0
+
+
+def verifica_modelli(arg: argparse.Namespace) -> int:
+    presenti = {s.modello.nome for s in gestore.stato() if s.in_calam}
+    scelti = [m for m in _scelti(arg.nomi) if m.nome in presenti or arg.nomi]
+    rovinati = 0
+    for m in scelti:
+        print(f"{m.titolo}: ", end="", flush=True)
+        problemi = gestore.verifica(m)
+        if problemi:
+            rovinati += 1
+            print("da sistemare, " + "; ".join(problemi) + f". Rimedio: calam modelli riscarica {m.nome}")
+        else:
+            print("a posto.")
+    return 1 if rovinati else 0
+
+
+def cartella_modelli(arg: argparse.Namespace) -> int:
+    vecchia = modelli.cartella_calam()
+    if not arg.nuova:
+        print(vecchia)
+        return 0
+    if os.environ.get("CALAM_MODELLI"):
+        print("La cartella è fissata dalla variabile CALAM_MODELLI: toglila per sceglierla qui.", file=sys.stderr)
+        return 4
+    nuova = Path(arg.nuova)
+    peso = gestore.dimensione(vecchia) if vecchia.exists() else 0
+    if not _conferma(f"Sposto i modelli ({_gb(peso)}) da {vecchia} a {nuova}?", arg.si):
+        return 0
+    print(f"Modelli spostati in {gestore.sposta_cartella(nuova)}.")
+    return 0
+
+
+def mostra_pc(arg: argparse.Namespace) -> int:
+    from calam import pc as modulo_pc
+
+    cartella = modelli.cartella_calam()
+    pc = modulo_pc.riconosci(cartella)
+    if pc.scheda:
+        s = pc.scheda
+        print(f"Scheda video: {s.nome}, {s.memoria_mb / 1024:.0f} GB (driver {s.driver})")
+    else:
+        print("Scheda video: nessuna NVIDIA. Calam userà il processore: più lento e un po' meno preciso.")
+    print(f"Memoria (RAM): {pc.ram_mb / 1024:.0f} GB")
+    print(f"Spazio libero dove vanno i modelli ({cartella.anchor}): {pc.libero_mb / 1024:.0f} GB")
+    servono, facoltativi = modulo_pc.consigliati(pc)
+    presenti = {s.modello.nome: s for s in gestore.stato()}
+    print("\nModelli consigliati per questo PC:")
+    for m, tipo in [(m, "serve") for m in servono] + [(m, "facoltativo") for m in facoltativi]:
+        s = presenti[m.nome]
+        dove = "in Calam" if s.in_calam else f"già sul PC ({s.altrove[0].fonte})" if s.altrove else \
+            f"da scaricare, circa {_gb(m.mega * 1_000_000)}"
+        print(f"  {m.titolo} ({tipo}): {m.uso} · {dove}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     for flusso in (sys.stdout, sys.stderr):
         flusso.reconfigure(encoding="utf-8")
@@ -196,13 +387,40 @@ def main(argv: list[str] | None = None) -> int:
     l.add_argument("--cpu", action="store_true", help="usa il processore anche se c'è una scheda video")
     l.set_defaults(esegui=lingua)
 
+    m = comandi.add_parser("modelli", help="mostra i modelli; li scarica, importa, cancella, riscarica, verifica")
+    azioni = m.add_subparsers(dest="azione")
+    m.set_defaults(esegui=elenco_modelli)
+    for nome, funzione, aiuto in (
+            ("scarica", scarica_modelli, "scarica i modelli (riprende un download interrotto)"),
+            ("importa", importa_modelli, "sposta in Calam i modelli già scaricati da Buzz o in Hugging Face"),
+            ("cancella", cancella_modelli, "toglie i modelli dalla cartella di Calam"),
+            ("riscarica", riscarica_modelli, "cancella e scarica di nuovo"),
+            ("verifica", verifica_modelli, "controlla che i file ci siano tutti e non siano rovinati")):
+        a = azioni.add_parser(nome, help=aiuto)
+        a.add_argument("nomi", nargs="*" if nome in ("importa", "verifica") else "+", metavar="nome",
+                       help=f"{', '.join(catalogo.NOMI)}" + (" (di base tutti)" if nome in ("importa", "verifica")
+                                                             else ""))
+        a.add_argument("-s", "--si", "--sì", dest="si", action="store_true", help="non chiede conferma")
+        a.set_defaults(esegui=funzione)
+    c = azioni.add_parser("cartella", help="mostra la cartella dei modelli o li sposta in una nuova")
+    c.add_argument("nuova", nargs="?", help="la nuova cartella (vuota o da creare)")
+    c.add_argument("-s", "--si", "--sì", dest="si", action="store_true", help="non chiede conferma")
+    c.set_defaults(esegui=cartella_modelli)
+
+    p = comandi.add_parser("pc", help="riconosce scheda video, memoria e spazio, e consiglia i modelli")
+    p.set_defaults(esegui=mostra_pc)
+
     arg = parser.parse_args(argv)
     try:
         return arg.esegui(arg)
     except modelli.ModelloMancante as e:
-        print(f"{e} Per ora Calam non scarica i modelli da sola (arriva con il gestore dei modelli).",
-              file=sys.stderr)
+        nomi = [m.nome for m in catalogo.CATALOGO if set(m.repos) & set(e.repos)]
+        consiglio = f"Scaricalo con: calam modelli scarica {nomi[0]}" if nomi else "Guarda: calam modelli"
+        print(f"{e} {consiglio}", file=sys.stderr)
         return 3
+    except (gestore.ErroreGestore, catalogo.ModelloSconosciuto) as e:
+        print(e, file=sys.stderr)
+        return 4
     except KeyboardInterrupt:
         print("\nInterrotto.", file=sys.stderr)
         return 130
