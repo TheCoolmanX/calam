@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="120" viewBox="0 0 1600 120" preserveAspectRatio="none">
+  <filter id="venature" x="0" y="0" width="100%" height="100%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.0009 0.06" numOctaves="3" seed="7"/>
+    <feColorMatrix values="0 0 0 0 0.10  0 0 0 0 0.06  0 0 0 0 0.03  0 0 0 0.6 0"/>
+  </filter>
+  <rect width="1600" height="120" filter="url(#venature)"/>
+</svg>

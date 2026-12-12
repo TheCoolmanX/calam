@@ -3,7 +3,7 @@
 Trascrizione locale di lezioni e riunioni lunghe, per Windows. Lavora sulla scheda video quando c'è, sceglie il
 modello migliore per ogni lingua e non manda niente su internet.
 
-> Stato: primo motore da riga di comando (versione 0.1). L'app con la finestra arriva con la versione 1.0.
+> Stato: motore da riga di comando completo e prima finestra (versione 0.1). L'app per tutti arriva con la 1.0.
 > Le decisioni di progetto sono in [docs/progetto.md](docs/progetto.md).
 
 ## Cosa fa oggi
@@ -30,6 +30,12 @@ Su una RTX 4060 (8 GB) con Cohere un'ora di audio si trascrive in meno di un min
 | Veloce | circa 1 minuto (2) | circa 5 minuti, meno preciso |
 
 ## Uso
+
+La finestra si apre con `calam` (o `calam finestra`): si trascinano dentro audio, video o cartelle e si preme
+Trascrivi. In alto la coda con l'ora in cui finisce e una linea del tempo, sotto i file, a destra il testo.
+Modalità Facile o Esperto (che mostra anche modello e probabilità della lingua), tema chiaro o scuro.
+
+Dalla riga di comando:
 
 ```
 calam trascrivi "C:\Registrazioni\lezione.mp4"
@@ -77,6 +83,10 @@ I test non usano registrazioni personali: solo suoni generati al momento.
 - Calam: [GPL-3.0](LICENSE).
 - [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0): Apache-2.0.
 - [Whisper](https://github.com/openai/whisper) (via [faster-whisper](https://github.com/SYSTRAN/faster-whisper)): MIT.
+- Caratteri inclusi nella finestra, licenza [SIL Open Font License 1.1](src/calam/interfaccia/caratteri):
+  [IM Fell English](https://fonts.google.com/specimen/IM+Fell+English) di Igino Marini (titoli) e
+  [Atkinson Hyperlegible Next](https://fonts.google.com/specimen/Atkinson+Hyperlegible+Next) del Braille Institute
+  (testo). La finestra usa [pywebview](https://pywebview.flowrl.com) (BSD-3-Clause).
 - [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) di NVIDIA: CC-BY-4.0. Versione ONNX
   compressa di [istupakov](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx), con
   [onnx-asr](https://github.com/istupakov/onnx-asr) (MIT).

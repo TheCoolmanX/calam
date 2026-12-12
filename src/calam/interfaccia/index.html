@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="it" data-tema="chiaro" data-modalita="facile">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calam</title>
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-coda" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7M17 15v6m-3-3h6"/></symbol>
+  <symbol id="i-modelli" viewBox="0 0 24 24"><path d="M12 3 3 7.5 12 12l9-4.5L12 3Z"/><path d="M3 12l9 4.5 9-4.5M3 16.5 12 21l9-4.5"/></symbol>
+  <symbol id="i-impostazioni" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+  <symbol id="i-carica" viewBox="0 0 24 24"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+  <symbol id="i-allarga" viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></symbol>
+  <symbol id="i-riduci" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7"/></symbol>
+  <symbol id="i-copia" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+  <symbol id="i-luna" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/></symbol>
+  <symbol id="i-sole" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-avvia" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5-12-7.5Z"/></symbol>
+  <symbol id="i-pausa" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-pennino" viewBox="120 26 44 150"><path d="M142 30C150 30 155 35 155 43L156 84C159 92 160 98 159 106C152 124 146 144 142 168C138 144 132 124 125 106C124 98 125 92 128 84L129 43C129 35 134 30 142 30Z" fill="currentColor"/><path d="M142 110L142 165" stroke="var(--foglio)" stroke-width="3"/></symbol>
+</svg>
+
+<header class="barra">
+  <div class="marchio">
+    <svg viewBox="0 0 200 200" aria-hidden="true"><g fill="#f3ead8"><rect x="22" y="80" width="16" height="40" rx="8"/><rect x="46" y="58" width="16" height="84" rx="8"/><rect x="70" y="72" width="16" height="56" rx="8"/><rect x="94" y="46" width="16" height="108" rx="8"/><path d="M142 30C150 30 155 35 155 43L156 84C159 92 160 98 159 106C152 124 146 144 142 168C138 144 132 124 125 106C124 98 125 92 128 84L129 43C129 35 134 30 142 30Z"/></g><path d="M142 110L142 165" stroke="#3b2619" stroke-width="5"/></svg>
+    Calam
+  </div>
+  <nav class="schede" aria-label="Schermate">
+    <button data-vai="coda" aria-current="page"><svg class="icona"><use href="#i-coda"/></svg>Coda</button>
+    <button data-vai="modelli"><svg class="icona"><use href="#i-modelli"/></svg>Modelli</button>
+    <button data-vai="impostazioni"><svg class="icona"><use href="#i-impostazioni"/></svg>Impostazioni</button>
+  </nav>
+  <div class="destra">
+    <span class="pc" id="pc"></span>
+    <div class="interruttore" role="group" aria-label="Quanto mostrare">
+      <button data-modalita="facile" aria-pressed="true">Facile</button>
+      <button data-modalita="esperto" aria-pressed="false">Esperto</button>
+    </div>
+    <button class="tondo-legno" id="cambia-tema" title="Tema chiaro o scuro" aria-label="Tema chiaro o scuro"><svg class="icona"><use href="#i-luna"/></svg></button>
+  </div>
+</header>
+
+<main>
+  <!-- CODA -->
+  <section class="schermo" id="schermo-coda">
+    <div class="vuota" id="coda-vuota">
+      <div class="trascina" id="trascina-grande">
+        <svg class="icona"><use href="#i-carica"/></svg>
+        <h1>Trascina qui le registrazioni</h1>
+        <p class="tenue">Lezioni, riunioni, interviste: audio o video, anche cartelle intere. Calam scrive il testo sul tuo PC e lo salva accanto a ogni file. Niente va su internet.</p>
+        <button class="btn primario" data-azione="scegli">Scegli i file</button>
+      </div>
+    </div>
+
+    <div class="cima" id="coda-cima" hidden>
+      <div><h1 id="titolo-coda"></h1><p class="sottotitolo" id="riassunto"></p></div>
+      <div class="azioni">
+        <button class="btn" id="torna" hidden><svg class="icona"><use href="#i-riduci"/></svg>Torna alla coda</button>
+        <button class="btn" id="ferma" hidden><svg class="icona"><use href="#i-pausa"/></svg><span>Ferma dopo questo file</span></button>
+        <button class="btn" id="aggiungi" data-azione="scegli"><svg class="icona"><use href="#i-carica"/></svg>Aggiungi file</button>
+        <button class="btn primario" id="avvia"><svg class="icona"><use href="#i-avvia"/></svg>Trascrivi</button>
+      </div>
+    </div>
+
+    <div class="corpo" id="coda-corpo" hidden>
+      <div class="sinistra">
+        <div class="foglio tempo">
+          <div class="tratti" id="tratti"></div>
+          <div class="scala" id="scala"></div>
+          <div class="adesso" id="adesso">
+            <div class="onda" id="onda"></div>
+            <div class="dida" id="dida"></div>
+          </div>
+        </div>
+        <div class="foglio tabella">
+          <table>
+            <colgroup><col><col class="c-lingua"><col class="c-durata"><col class="c-stato"><col class="c-azioni"></colgroup>
+            <thead><tr><th>File</th><th>Lingua</th><th>Durata</th><th>Stato</th><th><span class="nascosto">Azioni</span></th></tr></thead>
+            <tbody id="righe"></tbody>
+          </table>
+        </div>
+        <div class="trascina" id="trascina">
+          <svg class="icona"><use href="#i-carica"/></svg>
+          <div><b>Trascina qui altri audio o video</b><br><span class="tenue">anche cartelle intere · <button class="collegamento" data-azione="scegli">oppure scegli i file</button></span></div>
+        </div>
+      </div>
+
+      <aside class="foglio diretta" aria-label="Testo">
+        <header>
+          <div><h2>Testo</h2><span class="sotto" id="testo-di"></span></div>
+          <div class="bottoni">
+            <button class="tondo" id="copia-testo" title="Copia il testo" aria-label="Copia il testo"><svg class="icona"><use href="#i-copia"/></svg></button>
+            <button class="tondo" id="allarga" title="Allarga" aria-label="Allarga il testo"><svg class="icona"><use href="#i-allarga"/></svg></button>
+          </div>
+        </header>
+        <div class="scritto" id="scritto" tabindex="0"></div>
+        <footer id="piede-testo">Il file .txt viene salvato accanto all'audio, con lo stesso nome.</footer>
+      </aside>
+    </div>
+  </section>
+
+  <!-- MODELLI -->
+  <section class="schermo scorre-schermo" id="schermo-modelli" hidden>
+    <div class="cima"><div><h1>Modelli</h1><p class="sottotitolo" id="modelli-sotto"></p></div></div>
+    <div class="elenco-modelli" id="elenco-modelli"></div>
+  </section>
+
+  <!-- IMPOSTAZIONI -->
+  <section class="schermo scorre-schermo" id="schermo-impostazioni" hidden>
+    <div class="cima"><div><h1>Impostazioni</h1><p class="sottotitolo">Ogni scelta vale subito e resta anche alla prossima apertura.</p></div></div>
+    <div class="impostazioni">
+      <div class="foglio impostazione">
+        <div><h2>Profilo</h2><p>Veloce finisce prima, Preciso sbaglia meno parole. Equilibrato sta in mezzo.</p></div>
+        <div class="scelta" data-imposta="profilo">
+          <button data-valore="veloce">Veloce</button><button data-valore="equilibrato">Equilibrato</button><button data-valore="preciso">Preciso</button>
+        </div>
+      </div>
+      <div class="foglio impostazione">
+        <div><h2>Tema</h2><p>Carta di giorno, legno scuro di sera, oppure come Windows.</p></div>
+        <div class="scelta" data-imposta="tema">
+          <button data-valore="chiaro">Chiaro</button><button data-valore="scuro">Scuro</button><button data-valore="sistema">Come Windows</button>
+        </div>
+      </div>
+      <div class="foglio impostazione">
+        <div><h2>Quanto mostrare</h2><p>Esperto aggiunge il modello usato, la probabilità della lingua e i tempi precisi.</p></div>
+        <div class="scelta" data-imposta="modalita">
+          <button data-valore="facile">Facile</button><button data-valore="esperto">Esperto</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="nascosto" id="annuncio" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

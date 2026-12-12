@@ -18,10 +18,15 @@ dependencies = [
     # ONNX Runtime per la scheda video: la 1.26 è l'ultima per CUDA 12 (dalla 1.27 serve CUDA 13).
     # Sostituisce onnxruntime (per processore), che faster-whisper chiederebbe e che va escluso: vedi sotto.
     "onnxruntime-gpu>=1.21,<1.27",
+    # La finestra: una pagina HTML locale nel motore di Edge (WebView2) che Windows ha già
+    "pywebview>=6.2",
 ]
 
 [project.scripts]
 calam = "calam.cli:main"
+
+[project.gui-scripts]
+calam-finestra = "calam.interfaccia:main"
 
 [build-system]
 requires = ["hatchling"]

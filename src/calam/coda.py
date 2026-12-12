@@ -92,11 +92,13 @@ class Coda:
     carica: Callable[[Path], np.ndarray] = _audio.carica
 
     def esegui(self, file: list[Path], opzioni: Opzioni = Opzioni(),
-               ascoltatore: Ascoltatore | None = None) -> list[Voce]:
+               ascoltatore: Ascoltatore | None = None, ferma: Callable[[], bool] | None = None) -> list[Voce]:
+        """`ferma`, se restituisce True, ferma la coda prima del file successivo: i file non iniziati restano
+        senza stato (None), da rifare."""
         a = ascoltatore or AscoltatoreMuto()
         voci = [Voce(f) for f in file]
         self._riconosci(voci, opzioni, a)
-        self._trascrivi(voci, opzioni, a)
+        self._trascrivi(voci, opzioni, a, ferma or (lambda: False))
         return voci
 
     def _riconosci(self, voci: list[Voce], opzioni: Opzioni, a: Ascoltatore) -> None:
@@ -130,15 +132,19 @@ class Coda:
                 if v.motore is None:
                     _chiudi_voce(v, Stato.SALTATO, f"Nessun modello conosce la lingua «{v.lingua.codice}».", a)
 
-    def _trascrivi(self, voci: list[Voce], opzioni: Opzioni, a: Ascoltatore) -> None:
+    def _trascrivi(self, voci: list[Voce], opzioni: Opzioni, a: Ascoltatore, ferma: Callable[[], bool]) -> None:
         da_fare = [v for v in voci if v.stato is None]
         formati = [uscite.FORMATI[f] for f in opzioni.formati]
         orari = any(f.servono_orari for f in formati)
         indice = 0
         for motore in dict.fromkeys(v.motore for v in da_fare):  # un motore alla volta, nell'ordine della coda
+            if ferma():
+                return
             trascrittore = self.motori[motore]()
             try:
                 for v in (v for v in da_fare if v.motore == motore):
+                    if ferma():
+                        return
                     indice += 1
                     a.inizio(v, indice, len(da_fare))
                     inizio = time.monotonic()

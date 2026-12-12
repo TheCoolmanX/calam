@@ -1,5 +1,6 @@
 """Riga di comando di Calam.
 
+    calam                    (oppure calam finestra) apre la finestra
     calam trascrivi <file o cartelle> [--lingua it] [--formati txt,orari,srt] [--profilo preciso] [--modello cohere]
                     [--parola-per-parola] [--intestazione] [--uscita CARTELLA]
     calam lingua <file o cartelle>
@@ -148,20 +149,25 @@ def _file(percorsi: list[str]) -> list[Path]:
     return [f for f in file if f.is_file()]
 
 
+def crea_coda(dispositivo: str, profilo: str, modello: str | None = None) -> Coda:
+    """La coda con i motori veri: la usano la riga di comando e la finestra."""
+    motori = {scelta.COHERE: lambda: _cohere(dispositivo), scelta.COHERE_NANO: lambda: _cohere(dispositivo, "cohere-nano"),
+              scelta.PARAKEET: lambda: _parakeet(dispositivo)}
+    for quale in scelta.WHISPER_TUTTI:
+        motori[quale] = lambda q=quale: _whisper(q, dispositivo)
+    presenti = frozenset(s.modello.nome for s in gestore.stato() if s.in_calam or s.altrove)
+    return Coda(lambda: _riconoscitore(dispositivo), motori,
+                lambda lingua: scelta.motore_per(lingua, dispositivo, profilo, modello, presenti=presenti))
+
+
 def trascrivi(arg: argparse.Namespace) -> int:
     file = _file(arg.percorsi)
     if not file:
         print("Nessun file audio o video da trascrivere.", file=sys.stderr)
         return 2
     dispositivo = _dispositivo(arg.cpu)
-    motori = {scelta.COHERE: lambda: _cohere(dispositivo), scelta.COHERE_NANO: lambda: _cohere(dispositivo, "cohere-nano"),
-              scelta.PARAKEET: lambda: _parakeet(dispositivo)}
-    for quale in scelta.WHISPER_TUTTI:
-        motori[quale] = lambda q=quale: _whisper(q, dispositivo)
     profilo = arg.profilo or scelta.predefinito(dispositivo)
-    presenti = frozenset(s.modello.nome for s in gestore.stato() if s.in_calam or s.altrove)
-    coda = Coda(lambda: _riconoscitore(dispositivo), motori,
-                lambda lingua: scelta.motore_per(lingua, dispositivo, profilo, arg.modello, presenti=presenti))
+    coda = crea_coda(dispositivo, profilo, arg.modello)
     opzioni = Opzioni(lingua=arg.lingua, pulita=not arg.parola_per_parola, intestazione=arg.intestazione,
                       cartella_uscita=Path(arg.uscita) if arg.uscita else None, formati=arg.formati)
     print(f"{len(file)} file da trascrivere, profilo {profilo}.")
@@ -402,12 +408,23 @@ def mostra_pc(arg: argparse.Namespace) -> int:
     return 0
 
 
+def finestra(arg: argparse.Namespace) -> int:
+    from calam.interfaccia import avvia
+
+    return avvia(debug=getattr(arg, "debug", False))
+
+
 def main(argv: list[str] | None = None) -> int:
     for flusso in (sys.stdout, sys.stderr):
         flusso.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(prog="calam", description="Trascrizione locale di lezioni e riunioni.")
     parser.add_argument("--version", action="version", version=f"Calam {__version__}")
-    comandi = parser.add_subparsers(dest="comando", required=True)
+    comandi = parser.add_subparsers(dest="comando")
+    parser.set_defaults(esegui=finestra)
+
+    f = comandi.add_parser("finestra", help="apre la finestra di Calam (anche senza comando)")
+    f.add_argument("--debug", action="store_true", help="apre gli strumenti per sviluppatori")
+    f.set_defaults(esegui=finestra)
 
     t = comandi.add_parser("trascrivi", help="trascrive file audio o video, o tutti quelli di una cartella")
     t.add_argument("percorsi", nargs="+", help="file o cartelle")

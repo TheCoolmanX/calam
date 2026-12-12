@@ -27,5 +27,6 @@ prove/
 
 # File generati e strumenti locali
 Gantt Calam.html
-.impeccable/
+# Impeccable: si tengono config.json e le note delle schermate; le cartelle di lavoro hanno il loro .gitignore
+.impeccable/hook.cache.json
 .claude/settings.local.json
