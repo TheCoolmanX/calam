@@ -26,8 +26,8 @@ class Consigli(unittest.TestCase):
     def test_scheda_piccola_come_senza(self):
         for p in (self._pc(4096), self._pc()):
             servono, facoltativi = pc.consigliati(p)
-            self.assertEqual(servono, (catalogo.PARAKEET, catalogo.WHISPER_TURBO))
-            self.assertEqual(facoltativi, (catalogo.WHISPER_SMALL,))
+            self.assertEqual(servono, (catalogo.WHISPER_TURBO, catalogo.WHISPER_SMALL))
+            self.assertEqual(facoltativi, (catalogo.PARAKEET,))
 
     def test_ram_letta(self):
         self.assertGreater(pc.ram_mb(), 0)

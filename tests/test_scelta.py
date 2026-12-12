@@ -1,28 +1,63 @@
 import unittest
 
-from calam.scelta import COHERE, PARAKEET, WHISPER, motore_per
+from calam import scelta
+from calam.scelta import (COHERE, EQUILIBRATO, PARAKEET, PRECISO, VELOCE, WHISPER, WHISPER_LARGE, WHISPER_SMALL,
+                          WHISPER_TURBO, motore_per)
 
-WHISPER_LINGUE = frozenset({"it", "en", "fi", "sv"})
+WHISPER_LINGUE = frozenset({"it", "en", "fi", "sv", "sw"})
 
 
-class Scelta(unittest.TestCase):
+def scegli(lingua, dispositivo, profilo=None, forzato=None, presenti=None):
+    return motore_per(lingua, dispositivo, profilo, forzato, whisper=WHISPER_LINGUE, presenti=presenti)
+
+
+class Profili(unittest.TestCase):
+    def test_predefiniti(self):
+        self.assertEqual(scelta.predefinito("cuda"), PRECISO)
+        self.assertEqual(scelta.predefinito("cpu"), EQUILIBRATO)
+
     def test_con_scheda_video(self):
-        self.assertEqual(motore_per("it", "cuda", whisper=WHISPER_LINGUE), COHERE)
-        self.assertEqual(motore_per("fi", "cuda", whisper=WHISPER_LINGUE), WHISPER)
+        self.assertEqual(scegli("it", "cuda"), COHERE)
+        self.assertEqual(scegli("sw", "cuda"), WHISPER_LARGE)
+        self.assertEqual(scegli("sw", "cuda", VELOCE), WHISPER_TURBO)
+        self.assertEqual(scegli("it", "cuda", VELOCE), COHERE)
 
     def test_senza_scheda_video(self):
-        self.assertEqual(motore_per("it", "cpu", whisper=WHISPER_LINGUE), PARAKEET)
-        self.assertEqual(motore_per("ja", "cpu", whisper=WHISPER_LINGUE | {"ja"}), WHISPER)
-        self.assertEqual(motore_per("fi", "cpu", whisper=WHISPER_LINGUE), PARAKEET)
+        self.assertEqual(scegli("it", "cpu"), WHISPER_SMALL)
+        self.assertEqual(scegli("sw", "cpu"), WHISPER_SMALL)
+        self.assertEqual(scegli("it", "cpu", PRECISO), WHISPER_TURBO)
+        self.assertEqual(scegli("it", "cpu", VELOCE), PARAKEET)
+        self.assertEqual(scegli("sw", "cpu", VELOCE), WHISPER_SMALL)
 
-    def test_scelto_da_chi_usa_calam(self):
-        self.assertEqual(motore_per("it", "cuda", WHISPER, whisper=WHISPER_LINGUE), WHISPER)
-        self.assertIsNone(motore_per("fi", "cuda", COHERE, whisper=WHISPER_LINGUE))
-        self.assertEqual(motore_per("it", "cuda", PARAKEET, whisper=WHISPER_LINGUE), PARAKEET)
-        self.assertIsNone(motore_per("ja", "cuda", PARAKEET, whisper=WHISPER_LINGUE))
+    def test_ogni_profilo_ha_tutto(self):
+        for dispositivo in ("cuda", "cpu"):
+            for profilo in scelta.PROFILI_NOMI:
+                for m in scelta.PROFILI[(dispositivo, profilo)]:
+                    self.assertIn(m, scelta.TRASCRITTORI)
+                    self.assertIn((m, dispositivo), scelta.VELOCITA)
+
+    def test_preferisce_i_modelli_sul_disco(self):
+        self.assertEqual(scegli("sw", "cuda", presenti=frozenset({WHISPER_TURBO})), WHISPER_TURBO)
+        self.assertEqual(scegli("it", "cuda", presenti=frozenset({WHISPER_SMALL})), WHISPER_SMALL)
+        self.assertEqual(scegli("it", "cuda", presenti=frozenset()), COHERE)  # niente sul disco: quello del profilo
 
     def test_lingua_sconosciuta(self):
-        self.assertIsNone(motore_per("xx", "cuda", whisper=WHISPER_LINGUE))
+        self.assertIsNone(scegli("xx", "cuda"))
+
+
+class Forzato(unittest.TestCase):
+    def test_scelto_da_chi_usa_calam(self):
+        self.assertEqual(scegli("it", "cuda", forzato=WHISPER), WHISPER_LARGE)
+        self.assertEqual(scegli("it", "cuda", VELOCE, forzato=WHISPER), WHISPER_TURBO)
+        self.assertIsNone(scegli("fi", "cuda", forzato=COHERE))
+        self.assertEqual(scegli("it", "cuda", forzato=PARAKEET), PARAKEET)
+        self.assertIsNone(scegli("ja", "cuda", forzato=PARAKEET))
+
+
+class Stima(unittest.TestCase):
+    def test_un_ora_con_cohere(self):
+        self.assertLess(scelta.stima_secondi(3600, COHERE, "cuda"), 60)
+        self.assertGreater(scelta.stima_secondi(3600, WHISPER_TURBO, "cpu"), 600)
 
 
 if __name__ == "__main__":

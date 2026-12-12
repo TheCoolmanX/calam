@@ -11,8 +11,8 @@ modello migliore per ogni lingua e non manda niente su internet.
 - Trascrive file audio e video (mp3, m4a, wav, mp4, mkv, …), uno alla volta, anche intere cartelle.
 - Riconosce la lingua ascoltando inizio, metà e fine del file; se non è chiara la chiede.
 - Usa **Cohere Transcribe 2.0** per le sue 14 lingue (italiano, inglese, francese, tedesco, spagnolo, portoghese,
-  greco, olandese, polacco, cinese, giapponese, coreano, vietnamita, arabo) e **Whisper Large V3** per le altre
-  (circa 100). Senza scheda video usa **Parakeet** compresso per 25 lingue europee e Whisper per le altre.
+  greco, olandese, polacco, cinese, giapponese, coreano, vietnamita, arabo) e **Whisper** per le altre (circa 100).
+  Senza scheda video usa Whisper, o **Parakeet** compresso nel profilo Veloce.
 - Salva accanto all'audio, con lo stesso nome, il testo semplice (`lezione.txt`), il testo con un orario per ogni
   blocco di parlato (`lezione - orari.txt`) e i sottotitoli (`lezione.srt`). Se un file esiste già: `lezione (2).txt`.
 - Si adatta alla memoria libera della scheda video; se un file è rovinato lo segnala e passa al successivo.
@@ -21,8 +21,13 @@ modello migliore per ogni lingua e non manda niente su internet.
   riscaricarli.
 
 Su una RTX 4060 (8 GB) con Cohere un'ora di audio si trascrive in meno di un minuto, orari compresi
-(una lezione di 2h33 in 1 minuto e 40 secondi). Whisper Large V3 è circa dieci volte più lento.
-Sul processore, Parakeet compresso trascrive un'ora in circa tre minuti, un po' meno preciso di Cohere.
+(una lezione di 2h33 in 1 minuto e 40 secondi). Tre profili, Veloce, Equilibrato e Preciso, scelgono i modelli:
+
+| Un'ora di audio | Con scheda video | Senza |
+|---|---|---|
+| Preciso (predefinito con la scheda video) | circa 1 minuto (6 per le lingue che Cohere non conosce) | circa 20 minuti |
+| Equilibrato (predefinito senza) | circa 1 minuto (2) | circa 9 minuti |
+| Veloce | circa 1 minuto (2) | circa 5 minuti, meno preciso |
 
 ## Uso
 
@@ -31,6 +36,7 @@ calam trascrivi "C:\Registrazioni\lezione.mp4"
 calam trascrivi "C:\Registrazioni"                 # tutti i file della cartella
 calam trascrivi lezione.mp4 --formati txt,orari,srt  # testo, testo con orari, sottotitoli
 calam trascrivi lezione.mp4 --lingua en            # lingua scelta, niente riconoscimento
+calam trascrivi lezione.mp4 --profilo veloce       # veloce, equilibrato o preciso (calam pc mostra i tempi)
 calam trascrivi lezione.mp4 --modello whisper      # Whisper anche per le lingue di Cohere
 calam trascrivi lezione.mp4 --cpu                  # solo processore, come su un PC senza scheda video
 calam trascrivi lezione.mp4 --parola-per-parola    # tiene esitazioni e ripetizioni

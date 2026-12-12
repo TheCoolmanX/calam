@@ -1,6 +1,6 @@
 """Riga di comando di Calam.
 
-    calam trascrivi <file o cartelle> [--lingua it] [--formati txt,orari,srt] [--modello cohere|whisper]
+    calam trascrivi <file o cartelle> [--lingua it] [--formati txt,orari,srt] [--profilo preciso] [--modello cohere]
                     [--parola-per-parola] [--intestazione] [--uscita CARTELLA]
     calam lingua <file o cartelle>
     calam modelli [scarica|importa|cancella|riscarica|verifica] [nomi] · calam modelli cartella [NUOVA]
@@ -27,6 +27,16 @@ def _durata_leggibile(secondi: float) -> str:
     return f"{h}h{m:02d}" if h else f"{m} min {s:02d} s" if m else f"{s} s"
 
 
+def _circa(secondi: float | None) -> str:
+    """Una stima arrotondata: «circa 1 minuto», «circa 20 minuti», «circa 1h20»."""
+    if secondi is None:
+        return "tempo da misurare"
+    minuti = max(1, round(secondi / 60))
+    if minuti >= 60:
+        return f"circa {minuti // 60}h{minuti % 60:02d}"
+    return "circa 1 minuto" if minuti == 1 else f"circa {minuti} minuti"
+
+
 def _dispositivo(forza_cpu: bool) -> str:
     if forza_cpu:
         return "cpu"
@@ -41,8 +51,9 @@ def _dispositivo(forza_cpu: bool) -> str:
 class Stampa:
     """Racconta il lavoro della coda nel terminale."""
 
-    def __init__(self, interattivo: bool):
+    def __init__(self, interattivo: bool, dispositivo: str = "cuda"):
         self.interattivo = interattivo
+        self.dispositivo = dispositivo
         self._ultimo = 0.0
 
     def lingua_trovata(self, v: Voce) -> None:
@@ -62,7 +73,9 @@ class Stampa:
         return risposta or v.lingua.codice
 
     def inizio(self, v: Voce, i: int, n: int) -> None:
-        print(f"[{i}/{n}] {v.file.name} ({v.lingua.codice}, {_durata_leggibile(v.durata)})", flush=True)
+        stima = scelta.stima_secondi(v.durata, v.motore, self.dispositivo) if v.motore else None
+        print(f"[{i}/{n}] {v.file.name} ({v.lingua.codice}, {_durata_leggibile(v.durata)}, "
+              f"{_circa(stima)})", flush=True)
         self._ultimo = 0.0
 
     def avanzamento(self, v: Voce, fatti: int, pezzi: int) -> None:
@@ -91,20 +104,22 @@ def _riconoscitore(dispositivo: str) -> RiconoscitoreLingua:
     return RiconoscitoreLingua(cartella, dispositivo)
 
 
-def _cohere(dispositivo: str) -> cohere.MotoreCohere:
-    cartella = modelli.trova(modelli.COHERE)
-    print(f"Carico {cohere.NOME}…", flush=True)
+def _cohere(dispositivo: str, quale: str = scelta.COHERE) -> cohere.MotoreCohere:
+    m = catalogo.per_nome(quale)
+    cartella = modelli.trova(m.repo)
+    print(f"Carico {m.titolo}…", flush=True)
     return cohere.MotoreCohere(cartella, dispositivo)
 
 
-def _whisper(dispositivo: str):
+REPO_WHISPER = {scelta.WHISPER_LARGE: modelli.WHISPER_TRASCRIZIONE, scelta.WHISPER_TURBO: modelli.WHISPER_TURBO,
+                scelta.WHISPER_SMALL: modelli.WHISPER_SMALL}
+
+
+def _whisper(quale: str, dispositivo: str):
     from calam.whisper import MotoreWhisper
 
-    # Con la scheda video Large V3, sul processore small (più leggero); se manca, il primo degli altri che c'è.
-    ordine = ((modelli.WHISPER_TRASCRIZIONE, modelli.WHISPER_TURBO, modelli.WHISPER_SMALL) if dispositivo == "cuda"
-              else (modelli.WHISPER_SMALL, modelli.WHISPER_TURBO, modelli.WHISPER_TRASCRIZIONE))
-    repo, cartella = modelli.trova_primo(sum(ordine, ()))
-    nome = repo.split("/")[-1].replace("faster-whisper-", "Whisper ")
+    repo, cartella = modelli.trova_primo(REPO_WHISPER[quale])
+    nome = catalogo.per_nome(quale).titolo
     print(f"Carico {nome}…", flush=True)
     return MotoreWhisper(cartella, nome, dispositivo)
 
@@ -139,15 +154,19 @@ def trascrivi(arg: argparse.Namespace) -> int:
         print("Nessun file audio o video da trascrivere.", file=sys.stderr)
         return 2
     dispositivo = _dispositivo(arg.cpu)
-    motori = {scelta.COHERE: lambda: _cohere(dispositivo), scelta.WHISPER: lambda: _whisper(dispositivo),
+    motori = {scelta.COHERE: lambda: _cohere(dispositivo), scelta.COHERE_NANO: lambda: _cohere(dispositivo, "cohere-nano"),
               scelta.PARAKEET: lambda: _parakeet(dispositivo)}
+    for quale in scelta.WHISPER_TUTTI:
+        motori[quale] = lambda q=quale: _whisper(q, dispositivo)
+    profilo = arg.profilo or scelta.predefinito(dispositivo)
+    presenti = frozenset(s.modello.nome for s in gestore.stato() if s.in_calam or s.altrove)
     coda = Coda(lambda: _riconoscitore(dispositivo), motori,
-                lambda lingua: scelta.motore_per(lingua, dispositivo, arg.modello))
+                lambda lingua: scelta.motore_per(lingua, dispositivo, profilo, arg.modello, presenti=presenti))
     opzioni = Opzioni(lingua=arg.lingua, pulita=not arg.parola_per_parola, intestazione=arg.intestazione,
                       cartella_uscita=Path(arg.uscita) if arg.uscita else None, formati=arg.formati)
-    print(f"{len(file)} file da trascrivere.")
+    print(f"{len(file)} file da trascrivere, profilo {profilo}.")
     inizio = time.monotonic()
-    voci = coda.esegui(file, opzioni, Stampa(interattivo=sys.stdin.isatty()))
+    voci = coda.esegui(file, opzioni, Stampa(interattivo=sys.stdin.isatty(), dispositivo=dispositivo))
     fatti = sum(v.stato is Stato.FATTO for v in voci)
     errori = [v for v in voci if v.stato is Stato.ERRORE]
     saltati = [v for v in voci if v.stato is Stato.SALTATO]
@@ -214,7 +233,10 @@ def elenco_modelli(arg: argparse.Namespace) -> int:
             da_importare = True
         else:
             dove = f"da scaricare, circa {_gb(m.mega * 1_000_000)}"
+        tempi = " · ".join(f"{etichetta} {_circa(3600 / v) if v else 'da misurare'}"
+                           for etichetta, v in (("scheda video", m.gpu), ("processore", m.cpu)) if v)
         print(f"  {m.nome:<14} {m.titolo} · {dove}")
+        print(f"  {'':<14} {m.lingue} · qualità {m.qualita} · 1 ora di audio: {tempi or 'tempo da misurare'}")
         print(f"  {'':<14} {m.uso} · licenza {m.licenza}")
     if da_importare:
         print("\nPer spostarli in Calam senza riscaricarli: calam modelli importa")
@@ -366,6 +388,17 @@ def mostra_pc(arg: argparse.Namespace) -> int:
         dove = "in Calam" if s.in_calam else f"già sul PC ({s.altrove[0].fonte})" if s.altrove else \
             f"da scaricare, circa {_gb(m.mega * 1_000_000)}"
         print(f"  {m.titolo} ({tipo}): {m.uso} · {dove}")
+    dispositivo = "cuda" if pc.regge_cohere else "cpu"
+    print("\nProfili, tempo per 1 ora di audio:")
+    for profilo in scelta.PROFILI_NOMI:
+        ordine = scelta.PROFILI[(dispositivo, profilo)]
+        parti = []
+        for i, nome in enumerate(ordine):
+            m = catalogo.per_nome(nome)
+            quali = "tutte le lingue" if len(ordine) == 1 else "le altre lingue" if i else m.lingue
+            parti.append(f"{m.titolo} per {quali}, {_circa(scelta.stima_secondi(3600, nome, dispositivo))}")
+        nota = " (predefinito)" if profilo == scelta.predefinito(dispositivo) else ""
+        print(f"  {profilo:<12}{' · '.join(parti)}{nota}")
     return 0
 
 
@@ -381,9 +414,12 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("--lingua", help="codice della lingua (it, en, …): salta il riconoscimento")
     t.add_argument("--formati", type=_formati, default=("txt",), metavar="txt,orari,srt",
                    help="txt = testo semplice, orari = testo con un orario per blocco, srt = sottotitoli (di base txt)")
-    t.add_argument("--modello", choices=scelta.MOTORI,
-                   help="motore da usare per tutti i file (di base con la scheda video Cohere, poi Whisper; "
-                        "senza, Parakeet, poi Whisper)")
+    t.add_argument("--profilo", choices=scelta.PROFILI_NOMI,
+                   help="veloce, equilibrato o preciso (di base preciso con la scheda video, equilibrato senza); "
+                        "calam pc mostra cosa usa ognuno e quanto ci mette")
+    t.add_argument("--modello", choices=scelta.TRASCRITTORI + (scelta.WHISPER,),
+                   help="modello da usare per tutti i file al posto di quello del profilo "
+                        "(whisper = il Whisper del profilo)")
     t.add_argument("--parola-per-parola", action="store_true",
                    help="tiene esitazioni e ripetizioni (di base la trascrizione è pulita)")
     t.add_argument("--intestazione", action="store_true", help="aggiunge modello, lingua, data e ora in cima")

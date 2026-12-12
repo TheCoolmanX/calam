@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 
 COHERE = "CohereLabs/cohere-transcribe-2.0"
+COHERE_NANO = "CohereLabs/cohere-transcribe-2.0-nano"
 # Per la lingua, Large V3 Turbo: prova del 12/12 su 9 file con inglese dall'accento italiano, Turbo 9 giusti su 9
 # (sicuro al 97-100%), Large V3 9 su 9 (73-94%), small 2 su 9 (lo scambia per latino). Turbo e Large V3 hanno lo
 # stesso codificatore, quindi la stessa velocità (2 s a file sulla scheda video, 35 s sul processore), ma Turbo pesa

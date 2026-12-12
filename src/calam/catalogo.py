@@ -11,6 +11,15 @@ from dataclasses import dataclass
 from calam import modelli
 
 
+# Qualità: quanto il testo si discosta da quello di Cohere sugli stessi 10 minuti (12/12, una lezione in inglese e
+# una riunione in italiano). Cohere è il riferimento perché nei test alla cieca di novembre scriveva meglio di tutti.
+OTTIMA = "ottima"
+MOLTO_BUONA = "molto buona"
+BUONA = "buona"
+DISCRETA = "discreta"
+DA_MISURARE = "da misurare"
+
+
 @dataclass(frozen=True)
 class Modello:
     nome: str                     # nome breve, quello dei comandi (calam modelli scarica cohere)
@@ -19,6 +28,10 @@ class Modello:
     uso: str
     mega: int                     # dimensione del download in MB
     licenza: str
+    lingue: str = ""
+    qualita: str = DA_MISURARE
+    gpu: float | None = None      # volte il tempo reale con la scheda video (None = da misurare)
+    cpu: float | None = None      # volte il tempo reale sul processore
     solo: tuple[str, ...] | None = None    # file da scaricare (tutti se None)
     salta: tuple[str, ...] | None = None   # file da non scaricare
 
@@ -26,26 +39,37 @@ class Modello:
     def repo(self) -> str:
         return self.repos[0]
 
+    def velocita(self, dispositivo: str) -> float | None:
+        return self.gpu if dispositivo == "cuda" else self.cpu
+
 
 COHERE = Modello(
     "cohere", "Cohere Transcribe 2.0", (modelli.COHERE,),
-    "trascrive le sue 14 lingue con la scheda video; il più preciso", 4300, "Apache-2.0",
-    salta=("assets/*", "tests/*"))
+    "il più preciso; per le sue lingue con la scheda video", 4300, "Apache-2.0",
+    lingue="14 lingue", qualita=OTTIMA, gpu=75, salta=("assets/*", "tests/*"))
+COHERE_NANO = Modello(
+    "cohere-nano", "Cohere Transcribe 2.0 nano", (modelli.COHERE_NANO,),
+    "versione piccola di Cohere, candidata per i PC senza scheda video; non ancora provata", 920, "Apache-2.0",
+    lingue="14 lingue", salta=("assets/*", "tests/*"))
 WHISPER_LARGE = Modello(
     "whisper-large", "Whisper Large V3", modelli.WHISPER_TRASCRIZIONE,
-    "trascrive le lingue che Cohere non conosce, con la scheda video", 3090, "MIT")
+    "per le lingue che Cohere non conosce, profilo Preciso", 3090, "MIT",
+    lingue="circa 100 lingue", qualita=MOLTO_BUONA, gpu=10)
 WHISPER_TURBO = Modello(
     "whisper-turbo", "Whisper Large V3 Turbo", modelli.WHISPER_TURBO,
-    "riconosce la lingua di ogni file", 1620, "MIT")
+    "riconosce la lingua di ogni file; trascrive le altre lingue, e tutte senza scheda video nel profilo Preciso",
+    1620, "MIT", lingue="circa 100 lingue", qualita=MOLTO_BUONA, gpu=30, cpu=3)
 WHISPER_SMALL = Modello(
     "whisper-small", "Whisper small", modelli.WHISPER_SMALL,
-    "trascrive le altre lingue sui PC senza scheda video", 490, "MIT")
+    "leggero: profilo Equilibrato senza scheda video", 490, "MIT",
+    lingue="circa 100 lingue", qualita=DISCRETA, cpu=7)
 PARAKEET = Modello(
     "parakeet", "Parakeet TDT 0.6B v3 (compresso)", (modelli.PARAKEET,),
-    "trascrive 25 lingue europee sui PC senza scheda video", 670, "CC-BY-4.0",
+    "il più veloce sul processore (profilo Veloce), ma salta parecchie parole", 670, "CC-BY-4.0",
+    lingue="25 lingue europee", qualita=DISCRETA, gpu=19, cpu=12,
     solo=("config.json", "vocab.txt", "nemo128.onnx", "*.int8.onnx"))
 
-CATALOGO = (COHERE, WHISPER_LARGE, WHISPER_TURBO, WHISPER_SMALL, PARAKEET)
+CATALOGO = (COHERE, COHERE_NANO, WHISPER_LARGE, WHISPER_TURBO, WHISPER_SMALL, PARAKEET)
 NOMI = tuple(m.nome for m in CATALOGO)
 
 

@@ -94,10 +94,10 @@ def riconosci(cartella_modelli: Path) -> PC:
 def consigliati(pc: PC) -> tuple[tuple[Modello, ...], tuple[Modello, ...]]:
     """(modelli che servono, modelli facoltativi) per questo PC, secondo i predefiniti del progetto.
 
-    Con una scheda video che regge Cohere: Cohere per le sue 14 lingue, Turbo per la lingua, Whisper Large V3
-    facoltativo per le altre lingue. Senza: Parakeet per le lingue europee, Turbo per la lingua, Whisper small
-    facoltativo per le altre.
+    Con una scheda video che regge Cohere: Cohere per le sue 14 lingue e Turbo per la lingua e le altre lingue;
+    Whisper Large V3 facoltativo (profilo Preciso per le altre lingue). Senza: Turbo per la lingua e il profilo
+    Preciso, Whisper small per Equilibrato (il predefinito); Parakeet facoltativo per il profilo Veloce.
     """
     if pc.regge_cohere:
         return (catalogo.COHERE, catalogo.WHISPER_TURBO), (catalogo.WHISPER_LARGE,)
-    return (catalogo.PARAKEET, catalogo.WHISPER_TURBO), (catalogo.WHISPER_SMALL,)
+    return (catalogo.WHISPER_TURBO, catalogo.WHISPER_SMALL), (catalogo.PARAKEET,)
