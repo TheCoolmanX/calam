@@ -1,0 +1,167 @@
+﻿; Installer di Calam per Inno Setup 6.
+;
+; Non si compila a mano: lo fa installer\costruisci.ps1, che prepara la cartella costruzione\app (Calam.exe, uv,
+; ffmpeg, il wheel di Calam) e passa la versione. Per compilarlo da solo:
+;   ISCC.exe /DVersione=0.1.0 installer\calam.iss
+;
+; L'installer è piccolo: Python, PyTorch e gli altri componenti li scarica Calam.exe al primo avvio (vedi LEGGIMI.md).
+; Si installa per l'utente, senza diritti di amministratore, in %LOCALAPPDATA%\Programs\Calam.
+
+#ifndef Versione
+  #define Versione "0.1.0"
+#endif
+#ifndef Staging
+  #define Staging "costruzione\app"
+#endif
+
+[Setup]
+; Non cambiare AppId: è quello che riconosce gli aggiornamenti e la voce nelle App di Windows
+AppId={{B197525B-A717-49CA-8910-1A6A232031FD}
+AppName=Calam
+AppVersion={#Versione}
+AppVerName=Calam {#Versione}
+AppPublisher=Calam
+AppCopyright=GPL-3.0
+DefaultDirName={localappdata}\Programs\Calam
+DisableDirPage=yes
+DisableProgramGroupPage=yes
+DisableReadyPage=no
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+OutputDir=uscita
+OutputBaseFilename=Calam-{#Versione}-installa
+SetupIconFile=calam.ico
+UninstallDisplayIcon={app}\Calam.exe
+UninstallDisplayName=Calam
+Compression=lzma2/ultra64
+SolidCompression=yes
+WizardStyle=modern
+ShowLanguageDialog=no
+LanguageDetectionMethod=uilanguage
+CloseApplications=yes
+RestartApplications=no
+
+[Languages]
+; La prima è quella usata quando la lingua di Windows non è tra queste
+Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "it"; MessagesFile: "compiler:Languages\Italian.isl"
+
+[CustomMessages]
+it.CommentoCollegamento=Trascrizione locale di audio e video
+en.CommentoCollegamento=Local transcription of audio and video
+it.CalamAperto=Calam è aperto. Chiudilo e premi Riprova.
+en.CalamAperto=Calam is open. Close it and press Retry.
+it.CancellaDati=Vuoi cancellare anche i modelli scaricati e le impostazioni di Calam?%n%n%1%n%nSe li tieni, reinstallando Calam li ritrovi senza scaricare di nuovo i modelli.
+en.CancellaDati=Do you also want to delete the downloaded models and the Calam settings?%n%n%1%n%nIf you keep them, reinstalling Calam finds them without downloading the models again.
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[InstallDelete]
+; Un aggiornamento porta un wheel nuovo: quello vecchio va tolto (Calam.exe ne vuole uno solo)
+Type: files; Name: "{app}\pacchetti\calam-*.whl"
+
+[Files]
+Source: "{#Staging}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{autoprograms}\Calam"; Filename: "{app}\Calam.exe"; WorkingDir: "{app}"; Comment: "{cm:CommentoCollegamento}"
+Name: "{autodesktop}\Calam"; Filename: "{app}\Calam.exe"; WorkingDir: "{app}"; Comment: "{cm:CommentoCollegamento}"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\Calam.exe"; Description: "{cm:LaunchProgram,Calam}"; Flags: nowait postinstall skipifsilent
+
+[UninstallDelete]
+; Quello che Calam.exe scarica e crea al primo avvio: l'ambiente Python, Python, i file scaricati da uv
+Type: filesandordirs; Name: "{app}\ambiente"
+Type: filesandordirs; Name: "{app}\python"
+Type: filesandordirs; Name: "{app}\scaricati"
+Type: files; Name: "{app}\scelta.txt"
+Type: files; Name: "{app}\preparazione.log"
+Type: dirifempty; Name: "{app}"
+
+[Code]
+var
+  CancellaDatiUtente: Boolean;
+
+{ La cartella delle impostazioni e dei modelli: come impostazioni.cartella_utente() in Python }
+function CartellaUtente(): String;
+begin
+  Result := GetEnv('CALAM_HOME');
+  if Result = '' then
+    Result := ExpandConstant('{%USERPROFILE}\.calam');
+end;
+
+{ Vero se gira un programma dell'ambiente di Calam (la finestra è pythonw.exe dentro {app}\ambiente) }
+function CalamInEsecuzione(): Boolean;
+var
+  Wmi, Servizio, Processi, Processo: Variant;
+  Cartella, Percorso: String;
+  I: Integer;
+begin
+  Result := False;
+  Cartella := Lowercase(AddBackslash(ExpandConstant('{app}')));
+  try
+    Wmi := CreateOleObject('WbemScripting.SWbemLocator');
+    Servizio := Wmi.ConnectServer('.', 'root\CIMV2');
+    Processi := Servizio.ExecQuery('SELECT ExecutablePath FROM Win32_Process WHERE Name = ''pythonw.exe'' OR ' +
+      'Name = ''python.exe'' OR Name = ''calam-finestra.exe'' OR Name = ''calam.exe'' OR Name = ''uv.exe''');
+    for I := 0 to Processi.Count - 1 do
+    begin
+      Processo := Processi.ItemIndex(I);
+      if not VarIsNull(Processo.ExecutablePath) then
+      begin
+        Percorso := Lowercase(Processo.ExecutablePath);
+        if Pos(Cartella, Percorso) = 1 then
+        begin
+          Result := True;
+          Exit;
+        end;
+      end;
+    end;
+  except
+    { Se WMI non risponde si prosegue: al massimo qualche file resta e lo si cancella a mano }
+    Result := False;
+  end;
+end;
+
+function AspettaChiusura(): Boolean;
+begin
+  Result := True;
+  while CalamInEsecuzione() do
+  begin
+    if SuppressibleMsgBox(CustomMessage('CalamAperto'), mbError, MB_RETRYCANCEL, IDCANCEL) = IDCANCEL then
+    begin
+      Result := False;
+      Exit;
+    end;
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if not AspettaChiusura() then
+    Result := CustomMessage('CalamAperto');
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  Result := AspettaChiusura();
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+  begin
+    CancellaDatiUtente := False;
+    if DirExists(CartellaUtente()) then
+      { Senza risposta (disinstallazione silenziosa) si tengono: i modelli pesano diversi GB }
+      CancellaDatiUtente := SuppressibleMsgBox(FmtMessage(CustomMessage('CancellaDati'), [CartellaUtente()]),
+        mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
+  end;
+  if (CurUninstallStep = usPostUninstall) and CancellaDatiUtente then
+    DelTree(CartellaUtente(), True, True, True);
+end;

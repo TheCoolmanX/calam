@@ -1,0 +1,4 @@
+# Pacchetti da non installare con PyTorch per il processore (uv pip install --excludes).
+# Senza scheda video basta onnxruntime (circa 15 MB), che faster-whisper chiede già:
+# onnxruntime-gpu (circa 250 MB) servirebbe solo con CUDA.
+onnxruntime-gpu

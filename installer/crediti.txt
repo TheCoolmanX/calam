@@ -1,0 +1,21 @@
+Calam - trascrizione locale di audio e video
+Licenza: GNU General Public License versione 3 (GPL-3.0), vedi LICENSE.txt.
+
+Calam contiene o scarica questi programmi, ognuno con la sua licenza:
+
+- uv (Astral Software), licenza MIT oppure Apache-2.0: https://github.com/astral-sh/uv
+  Nella cartella uv. Al primo avvio scarica Python e i componenti di Calam.
+
+- FFmpeg, licenza LGPL 2.1 o successiva: https://ffmpeg.org
+  Build di https://github.com/BtbN/FFmpeg-Builds, nella cartella ffmpeg (vedi LEGGIMI-ffmpeg.txt e LICENSE-ffmpeg.txt).
+  FFmpeg is a trademark of Fabrice Bellard, originator of the FFmpeg project.
+
+Scaricati al primo avvio, nella cartella del programma:
+
+- Python (Python Software Foundation License): https://www.python.org
+- PyTorch (licenza BSD): https://pytorch.org
+- I pacchetti Python di Calam elencati in pyproject.toml, ognuno con la sua licenza (Transformers, faster-whisper,
+  CTranslate2, ONNX Runtime, onnx-asr, pywebview e le loro dipendenze).
+
+I caratteri dell'interfaccia (Atkinson Hyperlegible Next, IM Fell English) hanno la licenza SIL Open Font License:
+i testi sono accanto ai file dei caratteri.

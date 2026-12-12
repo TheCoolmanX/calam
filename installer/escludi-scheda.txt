@@ -1,0 +1,4 @@
+# Pacchetti da non installare con PyTorch per la scheda video (uv pip install --excludes).
+# onnxruntime e onnxruntime-gpu installano lo stesso modulo: si tiene quello per la scheda video,
+# come fa [tool.uv] override-dependencies in pyproject.toml.
+onnxruntime
