@@ -125,10 +125,15 @@ in `crediti.txt`.
 
 ## Cosa resta da provare a mano
 
-Inno Setup non era installato e niente è stato scaricato, quindi queste cose non sono state provate:
+Provato il 12/12/2026 sul PC di prova (RTX 4060):
 
-- [ ] `costruisci.ps1` con internet vero: scarico di uv (`.sha256` accanto allo zip) e la ricerca della build di
-      ffmpeg con l'API di GitHub (nome del file e `checksums.sha256`).
+- [x] `costruisci.ps1 -SoloCartella` con internet vero: uv 0.13.10 e ffmpeg n9.1 LGPL scaricati, impronte
+      controllate, Calam.exe compilato con l'icona, cartella di 187 MB.
+- [x] Calam.exe si apre con la domanda giusta per la scheda video (2,8 GB da scaricare, 6 GB sul disco). La casella
+      «Usa solo il processore» era tagliata: ora la spiegazione sta in una riga sua e le misure seguono il carattere.
+
+Inno Setup non è ancora installato e il primo avvio non è stato fatto fino in fondo, quindi resta da provare:
+
 - [ ] La compilazione con ISCC e l'installer: lingue, icona, menu Start, desktop, voce nelle App di Windows.
 - [ ] Il primo avvio vero su un PC con scheda NVIDIA e su uno senza: tempi, la riga «torch … cuda True/False» nel
       registro, il controllo dello spazio, e i **pesi** mostrati nella finestra. Sono stime in `Pesi` dentro

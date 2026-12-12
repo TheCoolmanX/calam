@@ -1,4 +1,4 @@
-// Calam.exe: il programma di avvio che l'installer mette nel menu Start.
+﻿// Calam.exe: il programma di avvio che l'installer mette nel menu Start.
 //
 // Al primo avvio prepara l'ambiente di Calam: riconosce la scheda video NVIDIA, dice cosa scaricherà e quanto pesa,
 // chiede conferma e poi, con uv, scarica Python e i componenti giusti (PyTorch per la scheda video o solo per il
@@ -294,6 +294,7 @@ namespace Calam
         readonly Label titolo = new Label();
         readonly Label testo = new Label();
         readonly CheckBox soloProcessore = new CheckBox();
+        readonly Label notaProcessore = new Label();
         readonly ProgressBar barra = new ProgressBar();
         readonly Label stato = new Label();
         readonly TextBox dettagli = new TextBox();
@@ -335,14 +336,24 @@ namespace Calam
             titolo.Font = new Font("Segoe UI Semibold", 15f);
             titolo.SetBounds(24, 20, 512, 34);
             testo.SetBounds(24, 62, 512, 150);
+            // la casella non va a capo: la spiegazione sta in una riga sua, sotto
             soloProcessore.SetBounds(24, 214, 512, 26);
-            soloProcessore.Text = Testi.T("Usa solo il processore (scaricamento più piccolo, trascrizioni più lente)",
-                                          "Use the processor only (smaller download, slower transcriptions)");
+            soloProcessore.Text = Testi.T("Usa solo il processore", "Use the processor only");
+            // misure prese dal carattere vero: a 125-150% le altezze fisse tagliano le lettere
+            soloProcessore.AutoSize = true;
+            notaProcessore.AutoSize = true;
+            notaProcessore.Left = 44;
+            Load += delegate { notaProcessore.Top = soloProcessore.Bottom; };
+            notaProcessore.ForeColor = Tenue;
+            notaProcessore.Text = Testi.T("Scaricamento più piccolo, trascrizioni più lente.",
+                                          "Smaller download, slower transcriptions.");
             barra.SetBounds(24, 120, 512, 18);
             barra.Style = ProgressBarStyle.Marquee;
             barra.MarqueeAnimationSpeed = 30;
             stato.SetBounds(24, 146, 512, 24);
             stato.ForeColor = Tenue;
+            stato.AutoSize = true;
+            stato.MaximumSize = new Size(512, 0);
             dettagli.SetBounds(24, 176, 512, 96);
             dettagli.Multiline = true;
             dettagli.ReadOnly = true;
@@ -361,7 +372,7 @@ namespace Calam
                 b.UseVisualStyleBackColor = true;
             }
 
-            Controls.AddRange(new Control[] { titolo, testo, soloProcessore, barra, stato, dettagli, principale, secondario, registro });
+            Controls.AddRange(new Control[] { titolo, testo, soloProcessore, notaProcessore, barra, stato, dettagli, principale, secondario, registro });
             principale.Click += delegate { Principale(); };
             secondario.Click += delegate { Close(); };
             registro.Click += delegate { ApriRegistro(); };
@@ -390,7 +401,7 @@ namespace Calam
                 t.AppendFormat(Testi.T("circa {0} GB da scaricare, circa {1} GB sul disco.",
                                        "about {0} GB to download, about {1} GB on disk."),
                                Testi.Numero(Pesi.ScaricaSchedaGB), Testi.Numero(Pesi.DiscoSchedaGB));
-                soloProcessore.Visible = true;
+                soloProcessore.Visible = notaProcessore.Visible = true;
             }
             else
             {
@@ -414,7 +425,7 @@ namespace Calam
                 t.AppendFormat(Testi.T("Scaricherà Python e i componenti per il processore: circa {0} MB da scaricare, circa {1} GB sul disco.",
                                        "It will download Python and the components for the processor: about {0} MB to download, about {1} GB on disk."),
                                Testi.Numero(Pesi.ScaricaProcessoreMB), Testi.Numero(Pesi.DiscoProcessoreGB));
-                soloProcessore.Visible = false;
+                soloProcessore.Visible = notaProcessore.Visible = false;
             }
             t.Append("\n\n");
             t.Append(Testi.T("Serve internet solo adesso; i modelli per trascrivere si scelgono dopo, dentro Calam.",
@@ -473,7 +484,7 @@ namespace Calam
                                  "You can keep using your PC. If you close this window, the setup resumes where it stopped " +
                                  "the next time you open Calam.");
             testo.Height = 50;
-            soloProcessore.Visible = false;
+            soloProcessore.Visible = notaProcessore.Visible = false;
             barra.Visible = stato.Visible = dettagli.Visible = true;
             barra.Style = ProgressBarStyle.Marquee;
             registro.Visible = false;
