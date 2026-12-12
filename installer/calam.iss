@@ -94,7 +94,7 @@ begin
     Result := ExpandConstant('{%USERPROFILE}\.calam');
 end;
 
-{ Vero se gira un programma dell'ambiente di Calam (la finestra è pythonw.exe dentro {app}\ambiente) }
+// Vero se gira un programma dell'ambiente di Calam (la finestra è pythonw.exe dentro la cartella ambiente)
 function CalamInEsecuzione(): Boolean;
 var
   Wmi, Servizio, Processi, Processo: Variant;
@@ -113,7 +113,8 @@ begin
       Processo := Processi.ItemIndex(I);
       if not VarIsNull(Processo.ExecutablePath) then
       begin
-        Percorso := Lowercase(Processo.ExecutablePath);
+        Percorso := Processo.ExecutablePath;
+        Percorso := Lowercase(Percorso);
         if Pos(Cartella, Percorso) = 1 then
         begin
           Result := True;
