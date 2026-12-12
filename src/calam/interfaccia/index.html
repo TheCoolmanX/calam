@@ -114,7 +114,7 @@
         <div class="foglio tabella">
           <table>
             <colgroup><col><col class="c-lingua"><col class="c-durata"><col class="c-stato"><col class="c-azioni"></colgroup>
-            <thead><tr><th data-t="col.file"></th><th data-t="col.lingua"></th><th class="c-durata" data-t="col.durata"></th><th data-t="col.stato"></th><th><span class="nascosto" data-t="col.azioni"></span></th></tr></thead>
+            <thead><tr><th data-t="col.file"></th><th><span data-t="col.lingua"></span><span class="solo-esperto" data-t="col.e_modello"></span></th><th class="c-durata" data-t="col.durata"></th><th data-t="col.stato"></th><th><span class="nascosto" data-t="col.azioni"></span></th></tr></thead>
             <tbody id="righe"></tbody>
           </table>
           <div class="sotto-tabella" id="sotto-tabella" hidden><button class="collegamento" id="svuota" data-t="coda.svuota"></button></div>
@@ -144,7 +144,13 @@
     <div class="cima"><div><h1 data-t="mod.titolo"></h1><p class="sottotitolo" id="modelli-sotto"></p></div>
       <div class="azioni"><button class="btn" id="apri-modelli"><svg class="icona"><use href="#i-cartella"/></svg><span data-t="mod.apri"></span></button></div></div>
     <div class="nota avviso" id="da-importare" hidden></div>
-    <div class="foglio elenco-modelli" id="elenco-modelli"></div>
+    <section class="foglio scelte-profilo" aria-labelledby="scelte-titolo">
+      <div class="scelte-testa"><h2 id="scelte-titolo" data-t="scelta.titolo"></h2><p class="tenue" id="scelte-pc"></p></div>
+      <div id="scelte-profilo" role="radiogroup" aria-labelledby="scelte-titolo"></div>
+      <p class="tenue piccolo" id="scelte-nota"></p>
+    </section>
+    <h2 class="titolo-elenco solo-esperto" data-t="mod.tutti"></h2>
+    <div class="foglio elenco-modelli solo-esperto" id="elenco-modelli"></div>
     <p class="tenue piccolo" id="modelli-piede"></p>
   </section>
 

@@ -179,9 +179,11 @@ table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14
 th { text-align: left; font-size: 12px; font-weight: 700; color: var(--tenue); padding: 10px 12px; border-bottom: 1px solid var(--filo); }
 td { padding: 10px 12px; border-bottom: 1px solid var(--filo); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 tr:last-child td { border-bottom: 0; }
-.c-lingua { width: 8rem; } col.c-durata { width: 4.25rem; } .c-stato { width: 10rem; } .c-azioni { width: 9rem; }
+.c-lingua { width: 8rem; } col.c-durata { width: 5rem; }
+:root[data-modalita="esperto"] col.c-lingua { width: 11.5rem; } .c-stato { width: 10rem; } .c-azioni { width: 9rem; }
 .sinistra { container-type: inline-size; }
-@container (max-width: 720px) { .c-durata { display: none; } col.c-durata { width: 0; } .c-lingua { width: 7rem; } .c-stato { width: 9rem; } }
+@container (max-width: 720px) { .c-durata { display: none; } col.c-durata { width: 0; } .c-lingua { width: 7rem; } .c-stato { width: 9rem; }
+  :root[data-modalita="esperto"] col.c-lingua { width: 10rem; } }
 td.c-file { padding-left: 2px; }
 .file-riga { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .c-file .nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -339,6 +341,32 @@ body.in-benvenuto .schede, body.in-benvenuto .barra .pc, body.in-benvenuto .inte
 .pallino { width: 7px; height: 7px; border-radius: 50%; background: #e8b06a; margin-left: -2px; }
 .nuova-versione { border: 1px solid rgb(243 234 216 / .3); background: rgb(243 234 216 / .1); color: #f3ead8; border-radius: 99px; padding: 5px 12px; font-size: 12.5px; font-weight: 700; }
 .nuova-versione:hover { background: rgb(243 234 216 / .18); }
+
+/* --- le tre scelte pronte (schermata Modelli) ------------------------------------------------------------------------ */
+.scelte-profilo { padding: 20px 24px 16px; flex: none; }
+.scelte-testa { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; }
+.scelte-testa .tenue { font-size: 13.5px; }
+.scelta-riga { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, auto); gap: 20px; align-items: center; border-top: 1px solid var(--filo); }
+.scelta-bottone { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 16px; align-items: center; text-align: left; border: 0; background: none; padding: 16px 8px 16px 6px; margin: 0 -6px; border-radius: 12px; color: inherit; cursor: pointer; }
+.scelta-bottone:hover .scelta-nome { text-decoration: underline; text-decoration-color: var(--quercia); text-underline-offset: 5px; text-decoration-thickness: 1.5px; }
+.pallino-scelta { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--filo-forte); background: var(--foglio); display: grid; place-items: center; }
+.scelta-bottone[aria-checked="true"] .pallino-scelta { border-color: var(--inchiostro); }
+.scelta-bottone[aria-checked="true"] .pallino-scelta::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--inchiostro); }
+.scelta-chi { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.scelta-nome { font: 400 26px/1.15 var(--titoli); }
+.scelta-cosa { color: var(--testo-2); font-size: 14.5px; max-width: 76ch; }
+.scelta-modelli { color: var(--tenue); font-size: 13px; }
+:root[data-modalita="esperto"] span.scelta-modelli { display: block; }
+.scelta-tempo { display: flex; flex-direction: column; align-items: flex-end; text-align: right; gap: 1px; font-size: 13px; color: var(--tenue); white-space: nowrap; }
+.scelta-tempo b { font: 400 24px/1.15 var(--titoli); color: var(--testo); }
+.scelta-riga:not(.scelta-accesa) .scelta-nome, .scelta-riga:not(.scelta-accesa) .scelta-tempo b { color: var(--testo-2); }
+.scelta-lato { display: flex; justify-content: flex-end; }
+#scelte-nota { border-top: 1px solid var(--filo); padding-top: 12px; max-width: 90ch; }
+.titolo-elenco { margin: 8px 0 -6px 2px; }
+.con-valore { display: flex; align-items: center; gap: 14px; flex: none; }
+.con-valore .valore { font-size: 15px; }
+.modello-scelta { font-size: 12.5px; color: var(--tenue); margin-top: 2px; }
+:root[data-modalita="esperto"] select.modello-scelta { display: block; }
 
 /* --- impostazioni ------------------------------------------------------------------------------------------------- */
 .impostazioni { width: min(860px, 100%); display: grid; gap: 26px; padding-bottom: 24px; }

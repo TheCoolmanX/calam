@@ -263,6 +263,30 @@ class TestCoda(Base):
         time.sleep(0.05)
         self.assertEqual([testo for _, testo in self.notifiche], ["2 file trascritti.", "1 file trascritto."])
 
+    def test_modello_scelto_per_un_file(self):
+        class Altro(Motore):
+            nome = "Altro"
+
+        coda = lambda d, p: Coda(Riconoscitore, {"finto": Motore, "whisper-small": Altro}, lambda lingua: "finto",  # noqa: E731
+                                 durata=lambda f: 60.0, carica=lambda f: self.audio)
+        p = Ponte(crea_coda=coda, durata=lambda f: 60.0, riconosci=lambda: PC_FINTO, notifica=lambda a, b: None)
+        p._collega(Finestra())
+        primo, secondo = [v["id"] for v in p.aggiungi(self.file("uno.mp3", "due.mp3"))]
+        self.assertIsNone(p.imposta_modello(secondo, "inesistente"))
+        self.assertEqual(p.imposta_modello(secondo, "whisper-small")["modello_scelto"], "whisper-small")
+        p.imposta_lingua(primo, "sw")
+        self.assertIsNone(p.imposta_modello(primo, "cohere"))  # Cohere non conosce lo swahili
+        p.imposta_lingua(primo, "it")
+        self.assertEqual(p.imposta_modello(primo, "cohere")["modello_scelto"], "cohere")
+        self.assertIsNone(p.imposta_lingua(primo, "sw")["modello_scelto"])  # cambiata la lingua: la scelta decade
+        finito = self.aspetta(p)
+        p.trascrivi()
+        self.assertTrue(finito.wait(10))
+        voci = p.stato_iniziale()["voci"]
+        self.assertEqual([v["motore"] for v in voci], ["finto", "whisper-small"])
+        self.assertEqual([v["stato"] for v in voci], ["fatto", "fatto"])
+        self.assertIsNone(p.imposta_modello(secondo, None))  # già fatto: non si cambia più
+
     def test_la_coda_si_ricorda_alla_riapertura(self):
         p = self.ponte()
         p.aggiungi(self.file("uno.mp3", "due.mp3", "tre.mp3"))
@@ -342,6 +366,9 @@ class TestModelli(Base):
         self.assertTrue(righe["whisper-turbo"]["riconosce_lingua"])
         self.assertEqual(righe["cohere"]["profili"], ["veloce", "equilibrato", "preciso"])
         self.assertTrue(m["fissata"])
+        self.assertEqual(m["scelte"]["preciso"], ["cohere", "whisper-large"])
+        self.assertIn("it", righe["cohere"]["codici"])
+        self.assertIsNone(righe["whisper-turbo"]["codici"])
 
     def test_scarica_con_avanzamento_e_annulla(self):
         via = threading.Event()

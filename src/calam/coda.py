@@ -106,20 +106,22 @@ class Coda:
     def esegui(self, file: list[Path], opzioni: Opzioni = Opzioni(),
                ascoltatore: Ascoltatore | None = None, ferma: Callable[[], bool] | None = None,
                lingue: dict[Path, str] | None = None,
-               prossimo: Callable[[list[Voce]], Voce | None] | None = None) -> list[Voce]:
+               prossimo: Callable[[list[Voce]], Voce | None] | None = None,
+               modelli: dict[Path, str] | None = None) -> list[Voce]:
         """`ferma`, se restituisce True, ferma la coda prima del file successivo: i file non iniziati restano
         senza stato (None), da rifare. `lingue` dà la lingua dei file per cui si sa già (scelta a mano o
         riconosciuta in un giro precedente): per quelli il riconoscimento si salta. `prossimo` sceglie quale file
         fare tra quelli che restano per il modello caricato (di base il primo); con None li lascia tutti, da rifare:
-        serve a chi lascia cambiare l'ordine o togliere file mentre la coda lavora."""
+        serve a chi lascia cambiare l'ordine o togliere file mentre la coda lavora. `modelli` dà il modello scelto a
+        mano per un file: vale al posto di quello che sceglierebbe `scegli`."""
         a = ascoltatore or AscoltatoreMuto()
         voci = [Voce(f) for f in file]
-        self._riconosci(voci, opzioni, a, lingue or {}, ferma or (lambda: False))
+        self._riconosci(voci, opzioni, a, lingue or {}, ferma or (lambda: False), modelli or {})
         self._trascrivi(voci, opzioni, a, ferma or (lambda: False), prossimo or (lambda restanti: restanti[0]))
         return voci
 
     def _riconosci(self, voci: list[Voce], opzioni: Opzioni, a: Ascoltatore, lingue: dict[Path, str],
-                   ferma: Callable[[], bool]) -> None:
+                   ferma: Callable[[], bool], modelli: dict[Path, str]) -> None:
         riconoscitore: Riconoscitore | None = None
         try:
             for v in voci:
@@ -150,7 +152,8 @@ class Coda:
                 riconoscitore.chiudi()
         for v in voci:
             if v.stato is None and v.lingua:
-                v.motore = self.scegli(v.lingua.codice)
+                a_mano = modelli.get(v.file)
+                v.motore = a_mano if a_mano in self.motori else self.scegli(v.lingua.codice)
                 if v.motore is None:
                     _chiudi_voce(v, Stato.SALTATO, f"Nessun modello conosce la lingua «{v.lingua.codice}».", a)
 

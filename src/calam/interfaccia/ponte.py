@@ -60,6 +60,17 @@ _PAROLE = {
 }
 
 
+def _codici(modello: str) -> list[str] | None:
+    """Le lingue che il modello conosce; None per Whisper, che le conosce quasi tutte."""
+    from calam import cohere, parakeet
+
+    if modello in (scelta.COHERE, scelta.COHERE_NANO):
+        return sorted(cohere.LINGUE)
+    if modello == scelta.PARAKEET:
+        return sorted(parakeet.LINGUE)
+    return None
+
+
 _torch_cuda: bool | None = None
 
 
@@ -117,6 +128,7 @@ class Ponte:
         self._a_fuoco = True
         self._lavori: dict[str, dict] = {}   # nome del modello → lavoro in corso (scarico, verifico, importo)
         self._annulla_lavori: dict[str, threading.Event] = {}
+        self._whisper: frozenset[str] | None = None
         self._ancora = False   # durante il lavoro è cambiato qualcosa: serve un altro giro
         self._giro_fatti: set[str] = set()   # i file toccati da quando è partita la coda, per l'avviso finale
         self._carica_coda()
@@ -312,7 +324,7 @@ class Ponte:
         return {"id": f"v{next(self._numeri)}", "nome": f.name, "percorso": str(f), "durata": 0.0,
                 "stima": None, "stato": "attesa", "lingua": None, "sicurezza": None, "lingua_scelta": False,
                 "candidate": [], "motore": None, "titolo_motore": None, "fatti": 0, "pezzi": 0, "uscite": [],
-                "messaggio": "", "codice": None, "secondi": 0.0, "onda": None, "partito": None}
+                "messaggio": "", "codice": None, "secondi": 0.0, "onda": None, "partito": None, "modello_scelto": None}
 
     def togli(self, id: str) -> bool:
         with self._blocco:
@@ -355,11 +367,41 @@ class Ponte:
                 # e lo riprende il giro dopo con quella nuova
                 voce = self._voci[id] = dict(voce)
                 self._ancora = True
+            a_mano = voce.get("modello_scelto")
+            if a_mano and codice and not scelta.conosce(a_mano, codice, self._lingue_whisper()):
+                voce["modello_scelto"] = None  # il modello scelto a mano non conosce la lingua nuova
             voce.update(lingua=codice, lingua_scelta=codice is not None, sicurezza=None, candidate=[],
                         stato="attesa", messaggio="", codice=None, motore=None, titolo_motore=None, stima=None)
             self._ristima()
             self._salva_coda()
             return dict(voce)
+
+    def imposta_modello(self, id: str, nome: str | None) -> dict | None:
+        """Sceglie a mano il modello di un file non ancora trascritto (None = lo sceglie Calam, secondo lingua e
+        profilo). Deve conoscere la lingua del file, se la lingua si sa già."""
+        with self._blocco:
+            voce = self._voci.get(id)
+            if voce is None or voce["stato"] not in ("attesa", "chiedi", "saltato", "errore", "annullato"):
+                return None
+            if nome is not None:
+                if nome not in scelta.TRASCRITTORI:
+                    return None
+                if voce["lingua"] and not scelta.conosce(nome, voce["lingua"], self._lingue_whisper()):
+                    return None
+            if self._lavora.locked():  # come per la lingua: una copia, che il giro in corso salta
+                voce = self._voci[id] = dict(voce)
+                self._ancora = True
+            voce.update(modello_scelto=nome, motore=None, titolo_motore=None, stima=None, messaggio="", codice=None)
+            if voce["stato"] != "chiedi":
+                voce["stato"] = "attesa"
+            self._ristima()
+            self._salva_coda()
+            return dict(voce)
+
+    def _lingue_whisper(self) -> frozenset[str]:
+        if self._whisper is None:
+            self._whisper = scelta.lingue_whisper()
+        return self._whisper
 
     def riprova(self, id: str) -> dict | None:
         """Rimette in attesa un file non riuscito, saltato o annullato."""
@@ -475,7 +517,7 @@ class Ponte:
         primo = forzato or scelta.PROFILI[(dispositivo, self._profilo())][0]
         for v in self._voci.values():
             if v["stato"] == "attesa":
-                v["stima"] = scelta.stima_secondi(v["durata"], v["motore"] or primo, dispositivo)
+                v["stima"] = scelta.stima_secondi(v["durata"], v.get("modello_scelto") or v["motore"] or primo, dispositivo)
 
     def _ferma_o_aspetta(self) -> bool:
         """Tra un file e l'altro: in pausa aspetta qui; poi dice se la coda va fermata."""
@@ -509,7 +551,8 @@ class Ponte:
                 coda.esegui([Path(v["percorso"]) for v in giro], self._opzioni(), racconta,
                             ferma=self._ferma_o_aspetta,
                             lingue={Path(v["percorso"]): v["lingua"] for v in giro if v["lingua"]},
-                            prossimo=racconta.prossimo)
+                            prossimo=racconta.prossimo,
+                            modelli={Path(v["percorso"]): v["modello_scelto"] for v in giro if v.get("modello_scelto")})
                 with self._blocco:
                     for v in giro:  # fermata a metà riconoscimento: tornano in attesa
                         if v["stato"] == "lingua":
@@ -620,10 +663,12 @@ class Ponte:
                 "consiglio": "serve" if m in servono else "facoltativo" if m in facoltativi else None,
                 "profili": [nome for nome in scelta.PROFILI_NOMI if m.nome in scelta.PROFILI[(dispositivo, nome)]],
                 "riconosce_lingua": m.repo in modelli.WHISPER_TURBO,
+                "codici": _codici(m.nome),
                 "lavoro": self._lavori.get(m.nome),
             })
         return {"cartella": str(cartella), "libero_gb": round(pc.libero_mb(cartella) / 1024, 1),
                 "fissata": bool(os.environ.get("CALAM_MODELLI")), "avviso_buzz": gestore.AVVISO_BUZZ,
+                "scelte": {nome: list(scelta.PROFILI[(dispositivo, nome)]) for nome in scelta.PROFILI_NOMI},
                 "righe": righe}
 
     def _avvia_lavoro(self, nome: str, cosa: str, fai: Callable[[catalogo.Modello, dict], str | None]) -> bool:

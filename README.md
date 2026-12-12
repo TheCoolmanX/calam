@@ -40,11 +40,13 @@ Trascrivi.
   si scrive mentre Calam trascrive. Si può mettere in pausa, annullare un file, cambiare l'ordine trascinando le
   righe, scegliere la lingua di un file. Se chiudi Calam la coda resta e la ritrovi alla riapertura. A fine coda
   arriva una notifica di Windows.
-- **Modelli**: quali ci sono, quanto pesano, a cosa servono; scarica, verifica, cancella, porta in Calam quelli già
-  scaricati da altri programmi.
+- **Modelli**: tre scelte pronte (Veloce, Equilibrato, Preciso) con il tempo per un'ora di audio sul tuo PC. In
+  Esperto anche i singoli modelli: quanto pesano, a cosa servono; scarica, verifica, cancella, porta in Calam quelli
+  già scaricati da altri programmi.
 - **Impostazioni**: profilo, testo pulito o parola per parola, cosa salvare (testo, testo con orari, sottotitoli) e
-  dove, avvisi, tema chiaro o scuro, italiano o inglese, Facile o Esperto (che mostra anche modello e probabilità
-  della lingua), controllo degli aggiornamenti.
+  dove, avvisi, tema chiaro o scuro, italiano o inglese, controllo degli aggiornamenti.
+- **Facile o Esperto**: Facile mostra l'essenziale; Esperto aggiunge il modello per ogni file, la probabilità della
+  lingua, i singoli modelli e altre impostazioni.
 
 Dalla riga di comando:
 
