@@ -109,8 +109,10 @@ class MotoreCohere:
         pulita: bool = True,
         orari: bool = False,
         avanzamento: Callable[[int, int], None] | None = None,
+        parziale: Callable[[list[Segmento]], None] | None = None,
     ) -> list[Segmento]:
-        """Un segmento per pezzo (circa 35 s, tagliato nelle pause); con `orari`, anche l'orario di ogni parola."""
+        """Un segmento per pezzo (circa 35 s, tagliato nelle pause); con `orari`, anche l'orario di ogni parola.
+        `parziale` riceve, dopo ogni gruppo, tutti i segmenti scritti finora."""
         torch = self._torch
         p = self._processore
         ingressi = p.apply_transcription_request(
@@ -122,6 +124,7 @@ class MotoreCohere:
         durate = (maschera.sum(-1) * passo).tolist()  # i pezzi sono contigui: l'inizio è la somma dei precedenti
         inizi = [sum(durate[:i]) for i in range(n)]
         tensori = {k: v for k, v in ingressi.items() if k != "audio_chunk_index"}
+        finora: list[Segmento] = []
 
         def esegui(da: int, a: int) -> list[Segmento]:
             gruppo = {
@@ -137,8 +140,12 @@ class MotoreCohere:
             if orari:
                 allineati = p.align_word_timestamps(testi, uscita.alignment_logits, maschera[da:a], language=lingua)
                 parole = [_parole(x, inizi[da + k]) for k, x in enumerate(allineati)]
-            return [Segmento(round(inizi[da + k], 2), round(inizi[da + k] + durate[da + k], 2), t.strip(), parole[k])
-                    for k, t in enumerate(testi)]
+            nuovi = [Segmento(round(inizi[da + k], 2), round(inizi[da + k] + durate[da + k], 2), t.strip(), parole[k])
+                     for k, t in enumerate(testi)]
+            if parziale:
+                finora.extend(nuovi)
+                parziale(finora)
+            return nuovi
 
         def libera() -> None:
             if self.dispositivo == "cuda":

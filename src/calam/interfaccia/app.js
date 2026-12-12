@@ -1,6 +1,7 @@
 /* Calam · la pagina della finestra.
    Parla con Python attraverso window.pywebview.api (vedi ponte.py); Python risponde con calam.evento({...}).
    Aperta da file (o con ?prova nell'indirizzo) usa dati di prova, per vederla in un browser qualsiasi.
+   Le scritte stanno in parole.js, in italiano e in inglese: qui si usano con t("chiave").
    La coda non si ridisegna da capo: ogni file ha i suoi elementi, che si aggiornano, così l'inchiostro scorre
    (le transizioni del CSS) e il fuoco della tastiera non si perde. */
 "use strict";
@@ -22,19 +23,37 @@ const SVG = "http://www.w3.org/2000/svg";
 const icona = (nome, classe = "icona") => {
   const s = document.createElementNS(SVG, "svg");
   s.setAttribute("class", classe);
+  s.setAttribute("aria-hidden", "true");
   const u = document.createElementNS(SVG, "use");
   u.setAttribute("href", `#i-${nome}`);
   s.append(u);
   return s;
 };
 
-/* --- parole e numeri ---------------------------------------------------------------------------------------------- */
-const LINGUE = { it: "italiano", en: "inglese", fr: "francese", de: "tedesco", es: "spagnolo", pt: "portoghese",
-  nl: "olandese", pl: "polacco", el: "greco", ar: "arabo", ja: "giapponese", zh: "cinese", ko: "coreano",
-  vi: "vietnamita", ru: "russo", uk: "ucraino", ro: "rumeno", sv: "svedese", da: "danese", fi: "finlandese",
-  cs: "ceco", hu: "ungherese", tr: "turco", ca: "catalano", hr: "croato", sk: "slovacco", sl: "sloveno" };
-const lingua = (c) => (c ? LINGUE[c] || c : null);
-const PROFILI = { veloce: "Veloce", equilibrato: "Equilibrato", preciso: "Preciso" };
+/* --- stato ----------------------------------------------------------------------------------------------------------- */
+const stato = {
+  voci: [], info: {}, scelta: null, lavora: false, pausa: false, fermando: false, allargato: false,
+  schermo: "coda", benvenuto: false, modelli: null, esiti: new Map(), inCoda: [], nuova: null,
+};
+let api = null;
+
+/* --- parole e numeri ------------------------------------------------------------------------------------------------- */
+const linguaApp = () => {
+  const l = stato.info.lingua_app === "sistema" || !stato.info.lingua_app ? stato.info.lingua_sistema : stato.info.lingua_app;
+  return l === "en" ? "en" : "it";
+};
+function t(chiave, p) {
+  const v = PAROLE[linguaApp()][chiave] ?? PAROLE.it[chiave] ?? chiave;
+  return typeof v === "function" ? v(p || {}) : v;
+}
+let nomiLingue = null, nomiDi = null;
+function lingua(codice) {
+  if (!codice) return null;
+  if (nomiDi !== linguaApp()) { nomiDi = linguaApp(); nomiLingue = new Intl.DisplayNames([nomiDi], { type: "language" }); }
+  try { return nomiLingue.of(codice) || codice; } catch { return codice; }
+}
+const LINGUE_SCELTA = ["it", "en", "fr", "de", "es", "pt", "nl", "pl", "el", "ru", "uk", "ro", "sv", "da", "fi", "no", "cs",
+  "hu", "tr", "ca", "hr", "sk", "sl", "bg", "ar", "zh", "ja", "ko", "vi", "hi", "he"];
 
 function durata(s) {
   s = Math.round(s || 0);
@@ -43,24 +62,21 @@ function durata(s) {
   return `${s} s`;
 }
 function circa(s) {
-  if (s == null) return "tempo da misurare";
-  if (s < 60) return `circa ${Math.max(5, Math.round(s / 5) * 5)} s`;
-  return `circa ${durata(s)}`;
+  if (s == null) return t("tempo.da_misurare");
+  if (s < 60) return t("circa", { quanto: `${Math.max(5, Math.round(s / 5) * 5)} s` });
+  return t("circa", { quanto: durata(s) });
 }
-function oreMinuti(s) {
-  const m = Math.round(s / 60), h = Math.floor(m / 60), r = m % 60;
-  const parti = [];
-  if (h) parti.push(h === 1 ? "1 ora" : `${h} ore`);
-  if (r || !h) parti.push(r === 1 ? "1 minuto" : `${r} minuti`);
-  return parti.join(" e ");
-}
-const ora = (d) => d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+const oreMinuti = (s) => { const m = Math.round(s / 60); return t("ore_minuti", { ore: Math.floor(m / 60), minuti: m % 60 }); };
+const ora = (d) => d.toLocaleTimeString(linguaApp() === "it" ? "it-IT" : "en-GB", { hour: "2-digit", minute: "2-digit" });
+const decimale = (n, cifre = 1) => n.toFixed(cifre).replace(".", linguaApp() === "it" ? "," : ".");
+const gb = (byte) => `${decimale(byte / 1e9)} GB`;
+const orarioTesto = (s) => {
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = Math.floor(s % 60);
+  return (h ? `${h}:${String(m).padStart(2, "0")}` : `${m}`) + `:${String(r).padStart(2, "0")}`;
+};
 const senzaEstensione = (n) => n.replace(/\.[^.]+$/, "");
+const nomeFile = (p) => p.split(/[\\/]/).pop();
 const esperto = () => stato.info.modalita === "esperto";
-
-/* --- stato ----------------------------------------------------------------------------------------------------------- */
-const stato = { voci: [], info: {}, scelta: null, lavora: false, fermando: false, allargato: false, schermo: "coda", modelli: null };
-let api = null;
 
 function frazione(v) {
   if (v.stato === "fatto") return 1;
@@ -72,7 +88,7 @@ function restante(v) {
   if (v.stato === "corso") {
     if (!v.stima) return 0;
     const f = frazione(v);
-    if (f > 0.03 && v.partito) {  // misura vera: quanto ci sta mettendo questo file
+    if (f > 0.03 && v.partito && !stato.pausa) {  // misura vera: quanto ci sta mettendo questo file
       const trascorsi = Date.now() / 1000 - v.partito;
       return Math.max(0, trascorsi / f - trascorsi);
     }
@@ -81,13 +97,14 @@ function restante(v) {
   return 0;
 }
 const corrente = () => stato.voci.find((v) => v.stato === "corso") || stato.voci.find((v) => v.stato === "lingua");
+const FINITI = ["fatto", "errore", "saltato", "annullato"];
 
-/* --- tema, modalità e schermate -------------------------------------------------------------------------------------- */
+/* --- tema, modalità, lingua e schermate ------------------------------------------------------------------------------ */
 const scuroDiWindows = matchMedia("(prefers-color-scheme: dark)");
 function applicaTema() {
-  const t = stato.info.tema === "sistema" ? (scuroDiWindows.matches ? "scuro" : "chiaro") : stato.info.tema || "chiaro";
-  document.documentElement.dataset.tema = t;
-  $("#cambia-tema use").setAttribute("href", t === "scuro" ? "#i-sole" : "#i-luna");
+  const tema = stato.info.tema === "sistema" ? (scuroDiWindows.matches ? "scuro" : "chiaro") : stato.info.tema || "chiaro";
+  document.documentElement.dataset.tema = tema;
+  $("#cambia-tema use").setAttribute("href", tema === "scuro" ? "#i-sole" : "#i-luna");
 }
 scuroDiWindows.addEventListener("change", applicaTema);
 
@@ -96,36 +113,140 @@ function applicaModalita() {
   $$(".interruttore button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.modalita === stato.info.modalita)));
 }
 
+let linguaDisegnata = null;
+function applicaLingua() {
+  const l = linguaApp();
+  if (l === linguaDisegnata) return false;
+  linguaDisegnata = l;
+  document.documentElement.lang = l;
+  $$("[data-t]").forEach((n) => (n.textContent = t(n.dataset.t)));
+  $$("[data-t-title]").forEach((n) => (n.title = t(n.dataset.tTitle)));
+  $$("[data-t-aria]").forEach((n) => n.setAttribute("aria-label", t(n.dataset.tAria)));
+  return true;
+}
+
 function imposta(chiave, valore) {
   stato.info[chiave] = valore;
   api.imposta(chiave, valore).then(() => {
-    if (chiave === "profilo") api.stato_iniziale().then((i) => { stato.voci = i.voci; disegnaCoda(); });
+    if (chiave === "profilo" || chiave === "modello") api.stato_iniziale().then((i) => { stato.voci = i.voci; disegnaCoda(); });
   });
   disegna();
 }
 
+const SCHERMI = ["benvenuto", "coda", "modelli", "impostazioni"];
 function vai(schermo) {
   stato.schermo = schermo;
-  $$(".schede button").forEach((b) => {
-    if (b.dataset.vai === schermo) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
-  });
-  for (const s of ["coda", "modelli", "impostazioni"]) $(`#schermo-${s}`).hidden = s !== schermo;
-  if (schermo === "modelli" && !stato.modelli) api.modelli().then((m) => { stato.modelli = m; disegnaModelli(); });
   disegna();
+  $("main").scrollTop = 0;
 }
 
 /* --- disegno -------------------------------------------------------------------------------------------------------- */
 function disegna() {
   applicaTema();
   applicaModalita();
+  const cambiata = applicaLingua();
+  if (cambiata) { righe.clear(); tratti.clear(); $("#righe").replaceChildren(); $("#tratti").replaceChildren(); testoDi = null; ondaDi_ = null; impostazioniFatte = false; }
   const i = stato.info;
-  $("#pc").replaceChildren(i.scheda ? el("b", {}, i.scheda) : "Processore", " · profilo ", el("b", {}, PROFILI[i.profilo] || ""));
-  $$(".scelta").forEach((g) => $$("button", g).forEach((b) =>
-    b.setAttribute("aria-pressed", String(i[g.dataset.imposta] === b.dataset.valore))));
-  disegnaCoda();
+  const mostrato = stato.benvenuto ? "benvenuto" : stato.schermo;
+  document.body.classList.toggle("in-benvenuto", stato.benvenuto);
+  for (const s of SCHERMI) $(`#schermo-${s}`).hidden = s !== mostrato;
+  $$(".schede button").forEach((b) => {
+    if (b.dataset.vai === mostrato) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  });
+  $("#pc").replaceChildren(i.scheda ? el("b", {}, i.scheda) : t("pc.processore"), ` · ${t("pc.profilo")} `, el("b", {}, t(`profilo.${i.profilo}`)));
+  const mancano = (stato.modelli?.righe || []).some((m) => m.consiglio === "serve" && m.dove === "manca");
+  $("#pallino-modelli").hidden = !mancano;
+  if (mostrato === "benvenuto") disegnaBenvenuto();
+  else if (mostrato === "coda") disegnaCoda();
+  else if (mostrato === "modelli") disegnaModelli();
+  else disegnaImpostazioni();
 }
 
+/* --- benvenuto ------------------------------------------------------------------------------------------------------ */
+const benScelti = new Set();  // modelli facoltativi che la persona ha deciso di prendere
+let benPartito = false;
+function benRighe() {
+  return (stato.modelli?.righe || []).filter((m) => m.consiglio);
+}
+function disegnaBenvenuto() {
+  const i = stato.info, m = stato.modelli;
+  const fatti = [
+    ["scheda", i.scheda ? `${i.scheda}, ${i.memoria_scheda_gb} GB` : t("ben.senza_scheda"),
+      i.dispositivo === "cuda" ? t("ben.scheda_ok") : i.scheda ? t("ben.scheda_piccola") : t("ben.scheda_no")],
+    ["memoria", t("ben.ram", { gb: i.ram_gb }), null],
+    ["disco", m ? t("ben.spazio", { gb: decimale(m.libero_gb, 0) }) : "…", m ? m.cartella : null],
+  ];
+  $("#ben-pc").replaceChildren(...fatti.map(([ic, testo, sotto]) =>
+    el("li", {}, icona(ic), el("div", {}, el("b", {}, testo), sotto && el("span", { class: "tenue" }, sotto)))));
+
+  const righe_ = benRighe();
+  const presi = righe_.filter((x) => x.consiglio === "serve" || benScelti.has(x.nome));
+  const daScaricare = presi.filter((x) => x.dove === "manca" && !x.lavoro);
+  const daPortare = presi.filter((x) => x.dove === "altrove" && !x.lavoro);
+  const inCorso = righe_.some((x) => x.lavoro || stato.inCoda.some((c) => c.nome === x.nome));
+  const mega = daScaricare.reduce((a, x) => a + x.mega, 0);
+  $("#ben-serve-sotto").textContent = t(i.dispositivo === "cuda" ? "ben.serve_scheda" : "ben.serve_processore");
+  $("#ben-modelli").replaceChildren(...righe_.map((x) => {
+    const facoltativo = x.consiglio === "facoltativo";
+    const preso = !facoltativo || benScelti.has(x.nome);
+    const lavoro = x.lavoro || (stato.inCoda.some((c) => c.nome === x.nome) ? { cosa: "coda" } : null);
+    const esito = stato.esiti.get(x.nome);
+    let lato;
+    if (lavoro) lato = barraLavoro(x, lavoro);
+    else if (esito && !esito.ok && esito.codice !== "annullato") lato = el("span", { class: "pastiglia errore" }, testoEsito(esito));
+    else if (x.dove === "calam") lato = el("span", { class: "pastiglia ok" }, icona("fatto"), t("mod.pronto"));
+    else if (x.dove === "altrove") lato = el("span", { class: "pastiglia" }, t("ben.gia_sul_pc", { fonte: x.fonte }));
+    else lato = el("span", { class: "peso" }, gb(x.mega * 1e6));
+    const scelta = facoltativo && x.dove !== "calam" && !lavoro
+      ? el("button", { class: "casella", role: "checkbox", "aria-checked": String(preso), "aria-label": t("ben.prendi", { nome: x.titolo }),
+          onclick: () => { preso ? benScelti.delete(x.nome) : benScelti.add(x.nome); disegnaBenvenuto(); } }, icona("fatto"))
+      : el("span", { class: "casella fissa" + (x.dove === "calam" ? " fatta" : ""), "aria-hidden": "true" }, icona("fatto"));
+    return el("li", { class: preso ? "" : "non-preso" }, scelta,
+      el("div", { class: "chi" }, el("b", {}, x.titolo), facoltativo && el("span", { class: "pastiglia" }, t("mod.facoltativo")),
+        el("span", { class: "tenue" }, t(`m.${x.nome}.breve`))), lato);
+  }));
+  const buzz = daPortare.some((x) => x.fonte === "Buzz");
+  $("#ben-buzz").hidden = !buzz;
+  if (buzz) $("#ben-buzz").textContent = t("mod.buzz", { n: daPortare.length });
+
+  const vai_ = $("#ben-vai"), salta = $("#ben-salta");
+  const daFare = daScaricare.length + daPortare.length;
+  if (inCorso || benPartito) {
+    $("#ben-totale").textContent = inCorso ? t("ben.in_corso") : t("ben.fatto");
+    vai_.textContent = t("ben.vai_coda");
+    salta.hidden = true;
+  } else if (daFare) {
+    $("#ben-totale").textContent = mega ? t("ben.totale", { peso: gb(mega * 1e6), n: daScaricare.length }) : t("ben.solo_portare", { n: daPortare.length });
+    vai_.textContent = mega ? t("ben.scarica") : t("ben.porta");
+    salta.hidden = false;
+    salta.textContent = t("ben.salta");
+  } else {
+    $("#ben-totale").textContent = t("ben.tutto_pronto");
+    vai_.textContent = t("ben.comincia");
+    salta.hidden = true;
+  }
+}
+function benVai() {
+  const righe_ = benRighe().filter((x) => x.consiglio === "serve" || benScelti.has(x.nome));
+  const daFare = righe_.filter((x) => x.dove !== "calam" && !x.lavoro);
+  const inCorso = benRighe().some((x) => x.lavoro) || stato.inCoda.length;
+  if (!benPartito && !inCorso && daFare.length) {
+    benPartito = true;
+    for (const x of daFare) accoda(x.nome, x.dove === "altrove" ? "importa" : "scarica");
+    return disegnaBenvenuto();
+  }
+  chiudiBenvenuto();
+}
+function chiudiBenvenuto() {
+  stato.benvenuto = false;
+  stato.info.benvenuto_fatto = true;
+  api.imposta("benvenuto_fatto", true);
+  vai("coda");
+}
+
+/* --- coda ----------------------------------------------------------------------------------------------------------- */
 function disegnaCoda() {
+  if (stato.benvenuto || stato.schermo !== "coda") return;
   const voci = stato.voci;
   const vuota = voci.length === 0;
   $("#coda-vuota").hidden = !vuota;
@@ -135,30 +256,37 @@ function disegnaCoda() {
 
   const totale = voci.reduce((a, v) => a + (v.durata || 0), 0);
   const attesa = voci.some((v) => v.stato === "attesa");
+  const chiedi = voci.filter((v) => v.stato === "chiedi").length;
+  const fatti = voci.filter((v) => v.stato === "fatto").length;
   const resto = voci.reduce((a, v) => a + restante(v), 0);
   const fine = el("em", {}, ora(new Date(Date.now() + resto * 1000)));
-  const riepilogo = `${voci.length} file · ${oreMinuti(totale)} di audio`;
+  const riepilogo = t("coda.riepilogo", { n: voci.length, audio: oreMinuti(totale) }) + (fatti && fatti < voci.length ? ` · ${t("coda.fatti", { n: fatti })}` : "");
   const titolo = $("#titolo-coda"), sotto = $("#riassunto");
   const mostrata = voceDelTesto();
   if (stato.allargato && mostrata) {
     titolo.textContent = senzaEstensione(mostrata.nome);
-    sotto.replaceChildren(stato.lavora && resto > 0 ? `Finisce verso le ${fine.textContent} · ${voci.length} file` : riepilogo);
+    sotto.textContent = stato.lavora && resto > 0 && !stato.pausa ? `${t("coda.finisce")} ${fine.textContent} · ${t("coda.n_file", { n: voci.length })}` : riepilogo;
   } else {
-    if (stato.lavora && resto > 0) titolo.replaceChildren("Finisce verso le ", fine);
-    else if (stato.lavora) titolo.textContent = "Quasi finito";
-    else if (attesa) titolo.textContent = resto ? `Pronta: ${circa(resto)} di lavoro` : "Pronta a trascrivere";
-    else titolo.textContent = "Tutto trascritto";
+    if (stato.lavora && stato.pausa) titolo.textContent = t("coda.in_pausa");
+    else if (stato.lavora && stato.fermando) titolo.textContent = t("coda.mi_fermo");
+    else if (stato.lavora && resto > 0) titolo.replaceChildren(`${t("coda.finisce")} `, fine);
+    else if (stato.lavora) titolo.textContent = t("coda.quasi");
+    else if (attesa) titolo.textContent = resto ? t("coda.pronta", { tempo: circa(resto) }) : t("coda.pronta_senza");
+    else if (chiedi) titolo.textContent = t("coda.serve_lingua", { n: chiedi });
+    else if (fatti === voci.length) titolo.textContent = t("coda.tutto");
+    else titolo.textContent = fatti ? t("coda.finita_con_errori") : t("coda.niente");
     sotto.textContent = riepilogo;
   }
 
   // pulsanti: mai un principale spento
-  const avvia = $("#avvia"), aggiungi = $("#aggiungi"), ferma = $("#ferma");
+  const avvia = $("#avvia"), aggiungi = $("#aggiungi");
   avvia.hidden = stato.lavora || !attesa;
-  ferma.hidden = !stato.lavora;
-  ferma.disabled = stato.fermando;
-  ferma.lastChild.textContent = stato.fermando ? "Mi fermo dopo questo file" : "Ferma dopo questo file";
-  aggiungi.classList.toggle("primario", !avvia.hidden ? false : true);
+  $("#pausa").hidden = !stato.lavora || stato.pausa || stato.fermando;
+  $("#riprendi").hidden = !(stato.lavora && stato.pausa);
+  $("#ferma").hidden = !(stato.lavora && stato.pausa);
+  aggiungi.classList.toggle("primario", avvia.hidden && $("#riprendi").hidden);
   $("#torna").hidden = !stato.allargato;
+  $("#sotto-tabella").hidden = !voci.some((v) => FINITI.includes(v.stato)) || stato.lavora;
 
   disegnaTempo(totale);
   disegnaRighe();
@@ -191,8 +319,9 @@ function disegnaTempo(totale) {
   }, (v, x) => {
     const f = (frazione(v) * 100).toFixed(1);
     x.el.style.flex = `${Math.max(v.durata || 1, totale / 60)} 1 0`;
-    x.el.title = `${v.nome} · ${v.durata ? durata(v.durata) : "durata sconosciuta"}`;
+    x.el.title = `${v.nome} · ${v.durata ? durata(v.durata) : t("durata.sconosciuta")}`;
     x.el.classList.toggle("errore", v.stato === "errore");
+    x.el.classList.toggle("nuova", v.id === stato.nuova);
     x.riempito.style.width = `${f}%`;
     x.sopra.style.clipPath = `inset(0 ${(100 - f).toFixed(1)}% 0 0)`;
   });
@@ -207,20 +336,23 @@ function durataScala(s) {
 }
 
 const BARRE = 110;
-let ondaDi_ = null;  // id del file di cui è disegnata l'onda
+let ondaDi_ = null;  // "id:vera" del file di cui è disegnata l'onda
 function disegnaOnda() {
-  const v = corrente() || stato.voci.find((x) => x.id === stato.scelta) || stato.voci[0];
+  const v = corrente() || stato.voci.find((x) => x.id === stato.scelta) || stato.voci.find((x) => x.stato === "chiedi")
+    || stato.voci.find((x) => x.stato === "attesa") || stato.voci[0];
   const onda = $("#onda");
-  if (ondaDi_ !== v.id) {
-    ondaDi_ = v.id;
-    onda.replaceChildren(...ondaDi(v.nome, BARRE).map((h) => el("i", { style: `height:${h}%` })));
+  const chiave = `${v.id}:${v.onda ? "vera" : "stimata"}`;
+  if (ondaDi_ !== chiave) {
+    ondaDi_ = chiave;
+    onda.replaceChildren(...(v.onda || ondaDi(v.nome, BARRE)).map((h) => el("i", { style: `height:${h}%` })));
+    onda.classList.toggle("stimata", !v.onda);
     const p = document.createElementNS(SVG, "svg");
     p.setAttribute("class", "pennino"); p.setAttribute("viewBox", "0 0 44 150"); p.setAttribute("aria-hidden", "true");
     const u = document.createElementNS(SVG, "use"); u.setAttribute("href", "#i-pennino");
     p.append(u); onda.append(p);
   }
-  const f = frazione(v), pieni = Math.round(f * BARRE);
-  $$("i", onda).forEach((b, k) => b.classList.toggle("inchiostro", k < pieni));
+  const f = frazione(v), barre = $$("i", onda), pieni = Math.round(f * barre.length);
+  barre.forEach((b, k) => b.classList.toggle("inchiostro", k < pieni));
   const pennino = $(".pennino", onda);
   pennino.style.left = `${(f * 100).toFixed(2)}%`;
   pennino.style.visibility = v.stato === "corso" ? "visible" : "hidden";
@@ -228,14 +360,16 @@ function disegnaOnda() {
   const parti = [];
   if (v.lingua) parti.push(lingua(v.lingua) + (v.sicurezza && esperto() ? ` ${Math.round(v.sicurezza * 100)}%` : ""));
   if (v.titolo_motore && esperto()) parti.push(v.titolo_motore);
-  if (v.stato === "corso") parti.push(`${durata(f * v.durata)} di ${durata(v.durata)}`, circa(restante(v)));
-  else if (v.stato === "lingua") parti.push("riconosco la lingua");
-  else if (v.stato === "fatto") parti.push(`fatto in ${durata(v.secondi)}`);
-  else if (v.stato === "attesa") parti.push(`in attesa · ${circa(v.stima)}`);
-  else if (v.messaggio) parti.push(v.messaggio);
-  $("#dida").replaceChildren(el("b", {}, senzaEstensione(v.nome)), el("span", { class: "tenue" }, parti.join(" · ")));
+  if (v.stato === "corso") parti.push(t("onda.di", { fatto: durata(f * v.durata), totale: durata(v.durata) }), stato.pausa ? t("stato.pausa") : circa(restante(v)));
+  else if (v.stato === "lingua") parti.push(t("stato.lingua"));
+  else if (v.stato === "fatto") parti.push(t("onda.fatto", { tempo: durata(v.secondi) }));
+  else if (v.stato === "attesa") parti.push(v.stima ? `${t("stato.attesa")} · ${circa(v.stima)}` : t("stato.attesa"));
+  else if (v.stato === "chiedi") parti.push(t("stato.chiedi"));
+  else if (v.stato === "annullato") parti.push(t("stato.annullato"));
+  else parti.push(motivo(v));
+  $("#dida").replaceChildren(el("b", {}, senzaEstensione(v.nome)), el("span", { class: "tenue" }, parti.filter(Boolean).join(" · ")));
 }
-function ondaDi(nome, n) {  // una forma d'onda fissa per ogni file, ricavata dal nome
+function ondaDi(nome, n) {  // finché l'audio non è stato letto: una forma fissa per ogni file, ricavata dal nome
   let h = 2166136261;
   for (const c of nome) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
   const r = () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909)) >>> 0) / 4294967296;
@@ -246,140 +380,544 @@ function ondaDi(nome, n) {  // una forma d'onda fissa per ogni file, ricavata da
   });
 }
 
+function motivo(v) {
+  const noti = { illeggibile: "err.illeggibile", memoria: "err.memoria", modello_mancante: "err.modello", nessun_modello: "err.lingua_sconosciuta" };
+  if (noti[v.codice]) return t(noti[v.codice], { lingua: lingua(v.lingua) });
+  return v.messaggio || "";
+}
 function cellaStato(v) {
   switch (v.stato) {
-    case "attesa": return [el("span", { class: "tenue" }, v.lingua ? `in attesa · ${circa(v.stima)}` : "in attesa")];
-    case "lingua": return [el("span", { class: "tenue" }, "riconosco la lingua")];
-    case "corso": return [el("b", {}, `${Math.round(frazione(v) * 100)}%`), el("span", { class: "tenue" }, ` · ${circa(restante(v))}`)];
-    case "fatto": return [el("span", { class: "pastiglia ok" }, `Fatto in ${durata(v.secondi)}`)];
-    case "errore": return [el("span", { class: "pastiglia errore" }, "Non letto")];
-    case "saltato": return [el("span", { class: "pastiglia avviso" }, "Saltato")];
+    case "attesa": return [el("span", { class: "tenue" }, v.stima ? `${t("stato.attesa")} · ${circa(v.stima)}` : t("stato.attesa"))];
+    case "lingua": return [el("span", { class: "tenue" }, t("stato.lingua"))];
+    case "corso": return stato.pausa
+      ? [el("b", {}, t("stato.pausa")), el("span", { class: "tenue" }, ` · ${Math.round(frazione(v) * 100)}%`)]
+      : [el("b", {}, `${Math.round(frazione(v) * 100)}%`), el("span", { class: "tenue" }, ` · ${circa(restante(v))}`)];
+    case "fatto": return [el("span", { class: "pastiglia ok" }, t("stato.fatto", { tempo: durata(v.secondi) }))];
+    case "errore": return [el("span", { class: "pastiglia errore" }, t("stato.errore")), el("span", { class: "motivo" }, motivo(v))];
+    case "saltato": return [el("span", { class: "pastiglia avviso" }, t("stato.saltato")), el("span", { class: "motivo" }, motivo(v))];
+    case "annullato": return [el("span", { class: "pastiglia" }, t("stato.annullato"))];
+    case "chiedi": return [el("span", { class: "pastiglia avviso" }, t("stato.chiedi"))];
   }
   return [];
+}
+
+function sceltaLingua(v) {
+  const chiedi = v.stato === "chiedi";
+  const s = el("select", { class: "lingua-scelta" + (chiedi ? " chiedi" : ""), "aria-label": t("lingua.di", { nome: v.nome }),
+    onclick: (e) => e.stopPropagation(),
+    onchange: (e) => {
+      api.imposta_lingua(v.id, e.target.value || null).then((nuova) => {
+        if (!nuova) return;
+        Object.assign(v, nuova);
+        disegnaCoda();
+        if (chiedi) parti();
+      });
+    } });
+  const codici = [...LINGUE_SCELTA].sort((a, b) => lingua(a).localeCompare(lingua(b), linguaApp()));
+  if (chiedi) {
+    s.append(el("option", { value: "", disabled: true, selected: true }, t("lingua.scegli")));
+    const candidate = (v.candidate || []).filter(Boolean);
+    for (const c of candidate) s.append(el("option", { value: c }, lingua(c)));
+    if (candidate.length) s.append(el("hr"));
+    for (const c of codici) if (!candidate.includes(c)) s.append(el("option", { value: c }, lingua(c)));
+  } else {
+    const scelta = v.lingua_scelta && v.lingua;
+    s.append(el("option", { value: "", selected: !scelta }, scelta ? t("lingua.auto") : v.lingua ? lingua(v.lingua) : t("lingua.da_riconoscere")), el("hr"));
+    if (scelta && !codici.includes(v.lingua)) codici.unshift(v.lingua);
+    for (const c of codici) s.append(el("option", { value: c, selected: scelta && c === v.lingua }, lingua(c)));
+  }
+  return s;
 }
 
 const righe = new Map();
 function disegnaRighe() {
   allinea($("#righe"), righe, (v) => {
-    const c = { file: el("td"), lingua: el("td"), durata: el("td"), stato: el("td"), azioni: el("td", { class: "azioni-riga" }) };
+    const nome = el("span", { class: "nome" });
+    const presa = el("button", { class: "presa", "aria-label": t("riga.sposta", { nome: v.nome }), title: t("riga.sposta_titolo"),
+      onpointerdown: (e) => trascinaRiga(e, v.id), onkeydown: (e) => tastiRiga(e, v.id), onclick: (e) => e.stopPropagation() }, icona("presa"));
+    const c = { file: el("td", { class: "c-file" }, el("div", { class: "file-riga" }, presa, nome)), lingua: el("td"), durata: el("td", { class: "c-durata" }), stato: el("td"), azioni: el("td", { class: "azioni-riga" }) };
     const tr = el("tr", { onclick: () => { stato.scelta = v.id; disegnaCoda(); } }, c.file, c.lingua, c.durata, c.stato, c.azioni);
-    return { el: tr, c, statoAzioni: null };
+    return { el: tr, c, nome, chiaveAzioni: null, chiaveLingua: null };
   }, (v, x) => {
     const { c } = x;
-    x.el.className = [v.stato === "corso" && "attiva", v.id === stato.scelta && v.stato !== "corso" && "scelta"].filter(Boolean).join(" ");
-    c.file.textContent = v.nome; c.file.title = v.nome;
-    c.lingua.replaceChildren(...[v.lingua ? lingua(v.lingua) : el("span", { class: "tenue" }, v.stato === "attesa" ? "da riconoscere" : "—"),
-      v.sicurezza && el("span", { class: "tenue solo-esperto" }, ` ${Math.round(v.sicurezza * 100)}%`),
-      v.titolo_motore && el("span", { class: "modello-riga solo-esperto" }, v.titolo_motore)].filter(Boolean));
+    x.el.className = [v.stato === "corso" && "attiva", v.id === stato.scelta && v.stato !== "corso" && "scelta",
+      v.id === stato.trascinata && "trascinata", v.id === stato.nuova && "nuova"].filter(Boolean).join(" ");
+    x.nome.textContent = v.nome; c.file.title = v.nome;
+
+    const modificabile = ["attesa", "chiedi", "saltato", "annullato"].includes(v.stato) || (v.stato === "errore" && v.codice !== "illeggibile" && !!v.durata);
+    const chiaveLingua = `${v.stato}:${v.lingua}:${v.lingua_scelta}:${v.sicurezza}:${v.titolo_motore}:${(v.candidate || []).join()}`;
+    if (x.chiaveLingua !== chiaveLingua) {  // la tendina si rifà solo se cambia qualcosa: resta aperta e a fuoco
+      x.chiaveLingua = chiaveLingua;
+      c.lingua.replaceChildren(...[
+        modificabile ? sceltaLingua(v) : v.lingua ? lingua(v.lingua) : el("span", { class: "tenue" }, "—"),
+        v.sicurezza && !modificabile && el("span", { class: "tenue solo-esperto" }, ` ${Math.round(v.sicurezza * 100)}%`),
+        v.titolo_motore && !modificabile && el("span", { class: "modello-riga solo-esperto" }, v.titolo_motore)].filter(Boolean));
+    }
     c.durata.replaceChildren(v.durata ? durata(v.durata) : el("span", { class: "tenue" }, "—"));
     c.stato.replaceChildren(...cellaStato(v));
-    if (v.stato === "errore" || v.stato === "saltato") c.stato.append(el("span", { class: "motivo" }, v.messaggio));
-    c.stato.title = v.messaggio || "";
-    if (x.statoAzioni !== v.stato) {  // le azioni si rifanno solo quando cambia lo stato: il fuoco resta
-      x.statoAzioni = v.stato;
-      const testo = v.uscite && v.uscite.find((u) => u.endsWith(".txt"));
-      c.azioni.replaceChildren(...(v.stato === "fatto" && testo
-        ? [el("button", { class: "collegamento", onclick: (e) => { e.stopPropagation(); api.apri(testo); } }, "Apri"),
-           el("button", { class: "collegamento", onclick: (e) => { e.stopPropagation(); copia(v.id, e.currentTarget); } }, "Copia")]
-        : v.stato === "corso" || v.stato === "lingua" ? []
-        : [el("button", { class: "togli", title: "Togli dalla coda", "aria-label": `Togli ${v.nome} dalla coda`,
-            onclick: (e) => { e.stopPropagation(); togli(v.id); } }, icona("x"))]));
+    c.stato.title = ["errore", "saltato"].includes(v.stato) ? [motivo(v), esperto() && v.messaggio !== motivo(v) ? v.messaggio : ""].filter(Boolean).join(" · ") : "";
+
+    const chiaveAzioni = `${v.stato}:${v.codice}:${(v.uscite || []).length}`;
+    if (x.chiaveAzioni !== chiaveAzioni) {  // le azioni si rifanno solo quando cambia lo stato: il fuoco resta
+      x.chiaveAzioni = chiaveAzioni;
+      const fermo = (f) => (e) => { e.stopPropagation(); f(e); };
+      const togli_ = el("button", { class: "togli", title: t("riga.togli"), "aria-label": t("riga.togli_nome", { nome: v.nome }), onclick: fermo(() => togli(v.id)) }, icona("x"));
+      const uscita = v.uscite && v.uscite[0];
+      let azioni = [];
+      if (v.stato === "fatto" && uscita) azioni = [
+        el("button", { class: "collegamento", onclick: fermo(() => api.apri(testoDaAprire(v))) }, t("riga.apri")),
+        el("button", { class: "icona-azione", title: t("riga.cartella"), "aria-label": t("riga.cartella"), onclick: fermo(() => api.mostra_nella_cartella(uscita)) }, icona("cartella")),
+        el("button", { class: "icona-azione", title: t("testo.copia"), "aria-label": t("testo.copia"), onclick: fermo((e) => copia(v.id, e.currentTarget)) }, icona("copia")),
+        togli_];
+      else if (v.stato === "corso") azioni = [el("button", { class: "collegamento", onclick: fermo(() => api.annulla(v.id)) }, t("riga.annulla"))];
+      else if (v.stato === "lingua") azioni = [];
+      else if (["errore", "saltato", "annullato"].includes(v.stato)) azioni = [
+        v.codice === "modello_mancante"
+          ? el("button", { class: "collegamento", onclick: fermo(() => vai("modelli")) }, t("riga.modelli"))
+          : el("button", { class: "collegamento", onclick: fermo(() => riprova(v.id)) }, t("riga.riprova")),
+        togli_];
+      else azioni = [togli_];
+      c.azioni.replaceChildren(...azioni);
     }
   });
 }
+const testoDaAprire = (v) => v.uscite.find((u) => u.endsWith(".txt") && !u.endsWith(" - orari.txt")) || v.uscite[0];
 
-const testi = new Map();  // id → testo già letto
-let testoDi = null;  // "id:stato" del testo mostrato
+/* Spostare una riga: con il mouse dalla presa (i sei puntini), o con le frecce quando la presa ha il fuoco. */
+function trascinaRiga(e, id) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  stato.trascinata = id;
+  let cambiato = false;
+  const muovi = (m) => {
+    const sopra = document.elementFromPoint(m.clientX, m.clientY)?.closest("#righe tr");
+    if (!sopra) return;
+    const da = stato.voci.findIndex((v) => v.id === id);
+    const a = [...$("#righe").children].indexOf(sopra);
+    if (a < 0 || a === da) return;
+    const [voce] = stato.voci.splice(da, 1);
+    stato.voci.splice(a, 0, voce);
+    cambiato = true;
+    disegnaCoda();
+  };
+  const fine = () => {
+    removeEventListener("pointermove", muovi);
+    removeEventListener("pointerup", fine);
+    removeEventListener("pointercancel", fine);
+    removeEventListener("blur", fine);
+    stato.trascinata = null;
+    if (cambiato) api.sposta(id, stato.voci.findIndex((v) => v.id === id));
+    disegnaCoda();
+  };
+  // sulla finestra e non sulla presa: la riga si sposta nel documento mentre la si trascina
+  addEventListener("pointermove", muovi);
+  addEventListener("pointerup", fine);
+  addEventListener("pointercancel", fine);
+  addEventListener("blur", fine);
+  disegnaCoda();
+}
+function tastiRiga(e, id) {
+  const passo = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+  if (!passo) return;
+  e.preventDefault();
+  const da = stato.voci.findIndex((v) => v.id === id), a = da + passo;
+  if (a < 0 || a >= stato.voci.length) return;
+  const [voce] = stato.voci.splice(da, 1);
+  stato.voci.splice(a, 0, voce);
+  api.sposta(id, a);
+  disegnaCoda();
+  righe.get(id)?.c.file.querySelector(".presa").focus();
+  annuncia(t("riga.spostata", { nome: voce.nome, posto: a + 1, totale: stato.voci.length }));
+}
+
+/* --- il testo -------------------------------------------------------------------------------------------------------- */
+const testi = new Map();     // id → testo già letto dal file
+const parziali = new Map();  // id → [[secondi, testo], …] mentre il file è in corso
+let testoDi = null;          // chiave di quello che è mostrato
 function voceDelTesto() {
   return stato.voci.find((x) => x.id === stato.scelta && x.stato === "fatto") || corrente()
     || stato.voci.find((x) => x.id === stato.scelta) || [...stato.voci].reverse().find((x) => x.stato === "fatto");
 }
+function paragrafo(orario, testo) {
+  return el("p", {}, orario != null && el("span", { class: "orario" }, orario), el("span", { class: "frase" }, testo));
+}
 function disegnaTesto() {
   const v = voceDelTesto();
   const scritto = $("#scritto");
-  const chiave = v ? `${v.id}:${v.stato}:${testi.has(v.id)}` : "";
+  const blocchi = v && v.stato === "corso" ? parziali.get(v.id) : null;
+  const chiave = v ? `${v.id}:${v.stato}:${testi.has(v.id)}:${!!blocchi}` : "";
   $("#testo-di").textContent = v ? `${senzaEstensione(v.nome)}${v.lingua ? " · " + lingua(v.lingua) : ""}` : "";
   $("#copia-testo").disabled = !(v && v.stato === "fatto");
-  scritto.classList.toggle("in-corso", !!v && v.stato === "corso" && !!v.testo_parziale);
+  scritto.classList.toggle("in-corso", !!blocchi && !stato.pausa);
+  disegnaPiedeTesto(v);
 
-  if (v && v.stato === "corso" && v.testo_parziale) {  // aggiunge solo i paragrafi nuovi
+  if (blocchi) {  // in diretta: tocca solo i paragrafi cambiati
     if (testoDi !== chiave) { scritto.replaceChildren(); testoDi = chiave; }
-    const vicino = scritto.scrollHeight - scritto.scrollTop - scritto.clientHeight < 40;
-    for (const [t, x] of v.testo_parziale.slice(scritto.children.length)) scritto.append(el("p", {}, el("span", { class: "orario" }, t), x));
+    const vicino = scritto.scrollHeight - scritto.scrollTop - scritto.clientHeight < 60;
+    blocchi.forEach(([s, x], k) => {
+      const p = scritto.children[k];
+      if (!p) scritto.append(paragrafo(orarioTesto(s), x));
+      else if (p.lastChild.textContent !== x) p.lastChild.textContent = x;
+    });
+    while (scritto.children.length > blocchi.length) scritto.lastChild.remove();
     if (vicino) scritto.scrollTop = scritto.scrollHeight;
     return;
   }
   if (testoDi === chiave) return;
   testoDi = chiave;
-  if (!v) return scritto.replaceChildren(el("div", { class: "vuoto" }, "Il testo compare qui."));
+  const vuoto = (msg) => scritto.replaceChildren(el("div", { class: "vuoto" }, msg));
+  if (!v) return vuoto(t("testo.qui"));
   if (v.stato !== "fatto") {
-    const msg = v.stato === "errore" ? `Non sono riuscito a leggere questo file: ${v.messaggio}`
-      : v.stato === "saltato" ? v.messaggio
-      : v.stato === "corso" ? "Calam sta scrivendo questo file: il testo compare qui appena è pronto."
-      : "Il testo compare qui quando il file è trascritto.";
-    return scritto.replaceChildren(el("div", { class: "vuoto" }, msg));
+    return vuoto(v.stato === "errore" ? t("testo.errore", { motivo: motivo(v) })
+      : v.stato === "saltato" ? motivo(v)
+      : v.stato === "annullato" ? t("testo.annullato")
+      : v.stato === "chiedi" ? t("testo.chiedi")
+      : v.stato === "corso" ? t("testo.scrivo")
+      : t("testo.dopo"));
   }
   if (!testi.has(v.id)) {
-    scritto.replaceChildren(el("div", { class: "vuoto" }, "Apro il testo…"));
-    api.testo(v.id).then((t) => { testi.set(v.id, t); testoDi = null; disegnaTesto(); });
+    vuoto(t("testo.apro"));
+    api.testo(v.id).then((x) => { testi.set(v.id, x); testoDi = null; disegnaTesto(); });
     return;
   }
-  scritto.replaceChildren(...testi.get(v.id).split(/\n+/).filter((r) => r.trim()).map((r) => {
-    const m = r.match(/^\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s+(.*)$/);
-    return m ? el("p", {}, el("span", { class: "orario" }, m[1]), m[2]) : el("p", {}, r);
+  const testo = testi.get(v.id);
+  if (!testo.trim()) return vuoto(t("testo.vuoto"));
+  scritto.replaceChildren(...testo.split(/\n+/).filter((r) => r.trim()).map((r) => {
+    const m = r.match(/^\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s+(.*)$/);
+    return m ? paragrafo(m[1].replace(/^00:/, ""), m[2]) : paragrafo(null, r);
   }));
   scritto.scrollTop = 0;
 }
+function disegnaPiedeTesto(v) {
+  const piede = $("#piede-testo");
+  const chiave = `${linguaApp()}:${v ? v.id + v.stato + (v.uscite || []).length : ""}:${stato.info.cartella_uscita}:${(stato.info.formati || []).join()}`;
+  if (piede.dataset.chiave === chiave) return;
+  piede.dataset.chiave = chiave;
+  if (v && v.stato === "fatto" && v.uscite?.length) {
+    const primo = testoDaAprire(v);
+    piede.replaceChildren(t("testo.salvato"), " ",
+      el("button", { class: "collegamento piccolo", title: primo, onclick: () => api.mostra_nella_cartella(primo) }, nomeFile(primo)),
+      v.uscite.length > 1 ? ` ${t("testo.altri", { n: v.uscite.length - 1 })}` : "");
+  } else {
+    const formati = (stato.info.formati || ["txt"]).map((f) => t(`formato.${f}.breve`)).join(", ");
+    piede.textContent = stato.info.cartella_uscita ? t("testo.dove_cartella", { formati, cartella: stato.info.cartella_uscita }) : t("testo.dove_accanto", { formati });
+  }
+}
 
+/* --- modelli -------------------------------------------------------------------------------------------------------- */
+function testoEsito(e) {
+  if (e.codice === "annullato") return t("mod.annullato");
+  if (e.messaggio === "spazio") return t("mod.spazio");
+  if (e.cosa === "verifico" && e.codice !== "errore") return t("mod.da_sistemare", { problemi: e.messaggio });
+  return t("mod.non_riuscito", { motivo: e.messaggio || "" });
+}
+function scrittaLavoro(lavoro) {
+  const quota = lavoro.totale ? Math.min(1, lavoro.fatti / lavoro.totale) : 0;
+  const scritta = lavoro.cosa === "coda" ? t("mod.in_coda")
+    : lavoro.cosa === "scarico" ? (lavoro.totale ? t("mod.scarico_di", { fatti: gb(lavoro.fatti), totale: gb(lavoro.totale) }) : t("mod.preparo"))
+    : lavoro.cosa === "verifico" ? t("mod.verifico", { quota: Math.round(quota * 100) })
+    : t("mod.porto");
+  return { quota, scritta };
+}
+/* A ogni passo del download si tocca solo la barra già disegnata: il pulsante Annulla resta lo stesso e non perde
+   né il clic né il fuoco. Dice false se la barra non c'è (allora si ridisegna la schermata). */
+function aggiornaBarra(nome, lavoro) {
+  const b = document.querySelector(`.lavoro[data-lavoro="${nome}"][data-cosa="${lavoro.cosa}"]`);
+  if (!b) return false;
+  const { quota, scritta } = scrittaLavoro(lavoro);
+  const barra = b.querySelector(".barra-lavoro");
+  barra.classList.toggle("attesa", !lavoro.totale);
+  barra.setAttribute("aria-valuenow", Math.round(quota * 100));
+  barra.firstChild.style.width = `${(quota * 100).toFixed(1)}%`;
+  b.querySelector(".tenue").textContent = scritta;
+  return true;
+}
+function barraLavoro(x, lavoro) {
+  const { quota, scritta } = scrittaLavoro(lavoro);
+  return el("div", { class: "lavoro", "data-lavoro": x.nome, "data-cosa": lavoro.cosa },
+    el("div", { class: "barra-lavoro" + (lavoro.totale ? "" : " attesa"), role: "progressbar", "aria-label": `${x.titolo}: ${scritta}`,
+      "aria-valuenow": Math.round(quota * 100), "aria-valuemin": 0, "aria-valuemax": 100 }, el("i", { style: `width:${(quota * 100).toFixed(1)}%` })),
+    el("span", { class: "tenue" }, scritta),
+    lavoro.cosa === "scarico" || lavoro.cosa === "coda"
+      ? el("button", { class: "collegamento piccolo", onclick: () => annullaLavoro(x.nome) }, t("riga.annulla")) : null);
+}
+const daConfermare = new Set();  // modelli per cui è stato premuto Cancella una volta
 function disegnaModelli() {
-  const m = stato.modelli || [];
-  const inCalam = m.filter((x) => x.dove === "calam").length;
-  $("#modelli-sotto").textContent = `${inCalam} di ${m.length} pronti sul PC`;
-  $("#elenco-modelli").replaceChildren(...m.map((x) => {
-    const dove = x.dove === "calam" ? el("span", { class: "pastiglia ok" }, "Pronto")
-      : x.dove === "altrove" ? el("span", { class: "pastiglia avviso" }, `Sul PC (${x.fonte}), da importare`)
-      : el("span", { class: "pastiglia" }, "Da scaricare");
-    const tempi = [x.ora_gpu && `scheda video ${circa(x.ora_gpu)}`, x.ora_cpu && `processore ${circa(x.ora_cpu)}`].filter(Boolean);
-    return el("article", { class: "foglio modello" },
-      el("h2", {}, x.titolo),
-      el("div", { class: "lato" }, dove, el("span", { class: "tenue" }, `${(x.mega / 1000).toFixed(1).replace(".", ",")} GB`)),
-      el("p", { class: "uso" }, x.uso.charAt(0).toUpperCase() + x.uso.slice(1) + "."),
-      el("div", { class: "fatti" },
-        el("span", {}, "Lingue ", el("b", {}, x.lingue)),
-        el("span", {}, "Qualità ", el("b", {}, x.qualita)),
-        el("span", {}, "1 ora di audio ", el("b", {}, tempi.join(" · ") || "da misurare")),
-        el("span", { class: "solo-esperto" }, "Licenza ", el("b", {}, x.licenza)),
-        el("span", { class: "solo-esperto" }, "Nome ", el("b", {}, x.nome))));
+  const m = stato.modelli;
+  if (!m) { $("#modelli-sotto").textContent = t("mod.leggo"); return; }
+  const pronti = m.righe.filter((x) => x.dove === "calam");
+  $("#modelli-sotto").textContent = t("mod.sotto", { pronti: pronti.length, totale: m.righe.length, peso: gb(pronti.reduce((a, x) => a + x.byte, 0)), libero: decimale(m.libero_gb, 0) });
+  $("#modelli-piede").textContent = t("mod.cartella", { cartella: m.cartella });
+
+  const altrove = m.righe.filter((x) => (x.dove === "altrove" || x.doppie) && !x.lavoro);
+  const avviso = $("#da-importare");
+  avviso.hidden = !altrove.length;
+  if (altrove.length) {
+    const fonti = [...new Set(altrove.map((x) => x.fonte).filter(Boolean))];
+    avviso.replaceChildren(
+      el("div", {}, el("b", {}, t("mod.gia", { n: altrove.length })), " ", t("mod.gia_testo", { n: altrove.length, fonti: fonti.join(", ") }),
+        fonti.includes("Buzz") ? ` ${t("mod.buzz", { n: altrove.length })}` : ""),
+      el("button", { class: "btn", onclick: () => altrove.forEach((x) => accoda(x.nome, "importa")) }, t("mod.porta_tutti")));
+  }
+
+  const ordine = { serve: 0, facoltativo: 1 };
+  const righe_ = [...m.righe].sort((a, b) => (ordine[a.consiglio] ?? 2) - (ordine[b.consiglio] ?? 2));
+  $("#elenco-modelli").replaceChildren(...righe_.map((x) => {
+    const lavoro = x.lavoro || (stato.inCoda.some((c) => c.nome === x.nome) ? { cosa: "coda" } : null);
+    const esito = stato.esiti.get(x.nome);
+    const tempi = [x.ora_gpu && t("mod.con_scheda", { tempo: circa(x.ora_gpu) }), x.ora_cpu && t("mod.con_processore", { tempo: circa(x.ora_cpu) })].filter(Boolean);
+    const etichette = [
+      x.consiglio === "serve" && el("span", { class: "pastiglia ok", "data-spiega": t("spiega.serve") }, t("mod.consigliato")),
+      x.consiglio === "facoltativo" && el("span", { class: "pastiglia", "data-spiega": t("spiega.facoltativo") }, t("mod.facoltativo")),
+      x.riconosce_lingua && el("span", { class: "pastiglia", "data-spiega": t("spiega.lingua") }, t("mod.riconosce"))].filter(Boolean);
+    let lato;
+    if (lavoro) lato = [barraLavoro(x, lavoro)];
+    else if (x.dove === "calam") {
+      const conferma = daConfermare.has(x.nome);
+      lato = [el("span", { class: "pastiglia ok" }, icona("fatto"), t("mod.pronto")), el("span", { class: "peso" }, gb(x.byte)),
+        conferma
+          ? el("div", { class: "conferma" }, el("span", {}, t("mod.cancella_davvero", { peso: gb(x.byte) })),
+              el("button", { class: "collegamento piccolo", onclick: () => cancellaModello(x.nome) }, t("si")),
+              el("button", { class: "collegamento piccolo", onclick: () => { daConfermare.delete(x.nome); disegnaModelli(); } }, t("no")))
+          : el("div", { class: "azioni-modello" },
+              el("button", { class: "collegamento piccolo", "data-spiega": t("spiega.verifica"), onclick: () => accoda(x.nome, "verifica") }, t("mod.verifica")),
+              el("button", { class: "collegamento piccolo", onclick: () => { daConfermare.add(x.nome); disegnaModelli(); } }, t("mod.cancella")))];
+    } else if (x.dove === "altrove") {
+      lato = [el("span", { class: "pastiglia avviso" }, t("mod.sul_pc", { fonte: x.fonte })), el("span", { class: "peso" }, gb(x.byte)),
+        el("button", { class: "btn", onclick: () => accoda(x.nome, "importa") }, t("mod.porta"))];
+    } else {
+      lato = [el("span", { class: "peso" }, gb(x.mega * 1e6)),
+        el("button", { class: "btn" + (x.consiglio === "serve" ? " primario" : ""), onclick: () => accoda(x.nome, "scarica") }, icona("scarica"), t("mod.scarica"))];
+    }
+    const messaggio = esito && !lavoro && (esito.ok
+      ? esito.cosa === "verifico" && el("p", { class: "esito ok" }, icona("fatto"), t("mod.a_posto"))
+      : esito.codice !== "annullato" && el("p", { class: "esito errore" }, testoEsito(esito), " ",
+          el("button", { class: "collegamento piccolo", onclick: () => accoda(x.nome, esito.cosa === "verifico" ? (esito.codice === "errore" ? "verifica" : "riscarica") : esito.cosa === "importo" ? "importa" : "scarica") },
+            esito.cosa === "verifico" && esito.codice !== "errore" ? t("mod.riscarica") : t("riga.riprova"))));
+    const fatto = (chiave, valore, spiega) => el("span", { "data-spiega": spiega, tabindex: spiega ? 0 : null }, `${t(chiave)} `, el("b", {}, valore));
+    return el("article", { class: "modello" },
+      el("div", { class: "chi" },
+        el("div", { class: "nome-modello" }, el("h2", {}, x.titolo), ...etichette),
+        el("p", { class: "uso" }, t(`m.${x.nome}.uso`)),
+        el("div", { class: "fatti" },
+          fatto("mod.lingue", t(`lingue.${x.lingue}`), t(`m.${x.nome}.lingue`)),
+          fatto("mod.qualita", t(`qualita.${x.qualita}`), t("spiega.qualita")),
+          fatto("mod.ora", tempi.join(" · ") || t("tempo.da_misurare"), t("spiega.ora")),
+          x.profili.length ? el("span", { class: "solo-esperto" }, `${t("mod.profili")} `, el("b", {}, x.profili.map((p) => t(`profilo.${p}`)).join(", "))) : null,
+          el("span", { class: "solo-esperto" }, `${t("mod.licenza")} `, el("b", {}, x.licenza)),
+          el("span", { class: "solo-esperto" }, `${t("mod.origine")} `, el("b", {}, x.repo))),
+        messaggio || null),
+      el("div", { class: "lato" }, ...lato));
   }));
+}
+
+/* I lavori sui modelli si fanno uno alla volta: gli altri aspettano in coda. */
+function accoda(nome, azione) {
+  if (stato.inCoda.some((c) => c.nome === nome) || (stato.modelli?.righe || []).some((x) => x.nome === nome && x.lavoro)) return;
+  stato.esiti.delete(nome);
+  daConfermare.delete(nome);
+  stato.inCoda.push({ nome, azione });
+  prossimoLavoro();
+  disegna();
+}
+function prossimoLavoro() {
+  if (!stato.inCoda.length || (stato.modelli?.righe || []).some((x) => x.lavoro)) return;
+  const { nome, azione } = stato.inCoda.shift();
+  const riga = stato.modelli.righe.find((x) => x.nome === nome);
+  const cosa = { scarica: "scarico", riscarica: "scarico", importa: "importo", verifica: "verifico" }[azione];
+  if (riga) riga.lavoro = { cosa, fatti: 0, totale: 0 };
+  api[`${azione}_modello`](nome).then((ok) => {
+    if (!ok) { if (riga) riga.lavoro = null; stato.esiti.set(nome, { ok: false, cosa, codice: "occupato", messaggio: t("mod.occupato") }); prossimoLavoro(); disegna(); }
+  });
+}
+function annullaLavoro(nome) {
+  const k = stato.inCoda.findIndex((c) => c.nome === nome);
+  if (k >= 0) { stato.inCoda.splice(k, 1); return disegna(); }
+  api.annulla_lavoro(nome);
+}
+function cancellaModello(nome) {
+  daConfermare.delete(nome);
+  api.cancella_modello(nome).then((r) => {
+    if (!r.ok) stato.esiti.set(nome, { ok: false, cosa: "cancello", messaggio: r.codice === "occupato" ? t("mod.occupato") : "" });
+    else annuncia(t("mod.cancellato", { peso: gb(r.byte || 0) }));
+    aggiornaModelli();
+  });
+}
+function aggiornaModelli() {
+  return api.modelli().then((m) => { stato.modelli = m; prossimoLavoro(); disegna(); });
+}
+
+/* --- impostazioni --------------------------------------------------------------------------------------------------- */
+let impostazioniFatte = false;
+const aggiornatori = [];
+function disegnaImpostazioni() {
+  if (!impostazioniFatte) {
+    impostazioniFatte = true;
+    aggiornatori.length = 0;
+    const i = () => stato.info;
+    const riga = (chiave, controllo, classe) => el("div", { class: "impostazione" + (classe ? ` ${classe}` : "") },
+      el("div", { class: "cosa" }, el("h3", {}, t(`imp.${chiave}`)), el("p", { id: `imp-${chiave}-testo` }, t(`imp.${chiave}.testo`))), controllo);
+    const scelte = (chiave, valori, etichetta = (v) => t(`${chiave}.${v}`), spiega) => {
+      const g = el("div", { class: "scelta", role: "group", "aria-label": t(`imp.${chiave}`) }, valori.map((v) =>
+        el("button", { "data-valore": String(v), "data-spiega": spiega ? spiega(v) : null, onclick: () => imposta(chiave, v) }, etichetta(v))));
+      aggiornatori.push(() => $$("button", g).forEach((b) => b.setAttribute("aria-pressed", String(String(i()[chiave]) === b.dataset.valore))));
+      return g;
+    };
+    const levetta = (chiave) => {
+      const b = el("button", { class: "levetta", role: "switch", "aria-label": t(`imp.${chiave}`), onclick: () => imposta(chiave, !i()[chiave]) }, el("i"));
+      aggiornatori.push(() => b.setAttribute("aria-checked", String(!!i()[chiave])));
+      return b;
+    };
+    const gruppo = (chiave, ...righe_) => el("section", { class: "gruppo" }, el("h2", {}, t(`imp.g.${chiave}`)), el("div", { class: "foglio" }, righe_));
+
+    // formati: più di uno, almeno uno
+    const formati = el("div", { class: "scelta piu", role: "group", "aria-label": t("imp.formati") }, ["txt", "orari", "srt"].map((f) =>
+      el("button", { "data-valore": f, "data-spiega": t(`formato.${f}.spiega`), onclick: () => {
+        const attivi = new Set(i().formati);
+        attivi.has(f) ? attivi.delete(f) : attivi.add(f);
+        if (!attivi.size) return annuncia(t("imp.formati.almeno"));
+        imposta("formati", ["txt", "orari", "srt"].filter((x) => attivi.has(x)));
+      } }, icona("fatto"), t(`formato.${f}`))));
+    aggiornatori.push(() => $$("button", formati).forEach((b) => b.setAttribute("aria-pressed", String(i().formati.includes(b.dataset.valore)))));
+
+    // dove salvare
+    const dove = el("div", { class: "dove" });
+    aggiornatori.push(() => {
+      const c = i().cartella_uscita;
+      dove.replaceChildren(
+        el("div", { class: "scelta", role: "group", "aria-label": t("imp.uscita") },
+          el("button", { "aria-pressed": String(!c), onclick: () => { stato.info.cartella_uscita = null; api.imposta("cartella_uscita", null); disegna(); } }, t("imp.uscita.accanto")),
+          el("button", { "aria-pressed": String(!!c), onclick: scegliUscita }, c ? t("imp.uscita.cartella") : t("imp.uscita.scegli"))),
+        ...(c ? [el("button", { class: "collegamento piccolo percorso", title: c, onclick: () => api.apri(c) }, c)] : []));
+    });
+
+    // modello a mano (solo Esperto)
+    const tendina = el("select", { class: "tendina", "aria-label": t("imp.modello"), onchange: (e) => imposta("modello", e.target.value) });
+    aggiornatori.push(() => {
+      const righe_ = stato.modelli?.righe || [];
+      tendina.replaceChildren(el("option", { value: "auto" }, t("imp.modello.auto")),
+        ...righe_.map((x) => el("option", { value: x.nome, disabled: x.dove === "manca" }, x.titolo + (x.dove === "manca" ? ` (${t("mod.da_scaricare")})` : ""))));
+      tendina.value = i().modello || "auto";
+    });
+
+    const profilo = scelte("profilo", ["veloce", "equilibrato", "preciso"], (v) => t(`profilo.${v}`), spiegaProfilo);
+    const profiloNota = el("p", { class: "nota-profilo" });
+    aggiornatori.push(() => (profiloNota.textContent = spiegaProfilo(i().profilo)));
+
+    const aggiorna = el("div", { class: "aggiornamenti" });
+    const esito = el("span", { class: "tenue", role: "status" });
+    aggiorna.append(esito, el("button", { class: "btn", onclick: async () => {
+      esito.textContent = t("imp.aggiornamenti.cerco");
+      const v = await api.controlla_aggiornamenti();
+      esito.textContent = v ? t("imp.aggiornamenti.nuova", { versione: v.versione }) : t("imp.aggiornamenti.nessuna");
+      if (v) mostraAggiornamento(v);
+    } }, t("imp.aggiornamenti.controlla")), levetta("aggiornamenti"));
+
+    $("#impostazioni").replaceChildren(
+      gruppo("trascrizione",
+        el("div", { class: "impostazione alta" }, el("div", { class: "cosa" }, el("h3", {}, t("imp.profilo")), el("p", {}, t("imp.profilo.testo")), profiloNota), profilo),
+        riga("pulita", scelte("pulita", [true, false], (v) => t(v ? "imp.pulita.si" : "imp.pulita.no"))),
+        riga("modello", tendina, "solo-esperto")),
+      gruppo("file",
+        riga("formati", formati),
+        riga("uscita", dove),
+        riga("intestazione", levetta("intestazione"))),
+      gruppo("avvisi",
+        riga("notifica_coda", levetta("notifica_coda")),
+        riga("notifica_file", levetta("notifica_file"))),
+      gruppo("aspetto",
+        riga("tema", scelte("tema", ["chiaro", "scuro", "sistema"])),
+        riga("lingua_app", scelte("lingua_app", ["sistema", "it", "en"])),
+        riga("modalita", scelte("modalita", ["facile", "esperto"], (v) => t(v)))),
+      gruppo("calam",
+        el("div", { class: "impostazione" }, el("div", { class: "cosa" }, el("h3", {}, t("imp.versione", { versione: i().versione })), el("p", {}, t("imp.aggiornamenti.testo"))), aggiorna),
+        el("div", { class: "impostazione" }, el("div", { class: "cosa" }, el("h3", {}, t("imp.benvenuto")), el("p", {}, t("imp.benvenuto.testo"))),
+          el("button", { class: "btn", onclick: () => { stato.benvenuto = true; benPartito = false; disegna(); } }, t("imp.benvenuto.apri"))),
+        el("div", { class: "impostazione" }, el("div", { class: "cosa" }, el("h3", {}, t("imp.licenza")), el("p", {}, t("imp.licenza.testo"))))));
+  }
+  aggiornatori.forEach((f) => f());
+}
+function spiegaProfilo(profilo) {
+  const righe_ = (stato.modelli?.righe || []).filter((x) => x.profili.includes(profilo));
+  if (!righe_.length) return "";
+  const ordine = { cohere: 0, parakeet: 0 };
+  righe_.sort((a, b) => (ordine[a.nome] ?? 1) - (ordine[b.nome] ?? 1));
+  const cuda = stato.info.dispositivo === "cuda";
+  const primo = righe_[0], tempo = cuda ? primo.ora_gpu : primo.ora_cpu;
+  return t("imp.profilo.usa", { profilo: t(`profilo.${profilo}`), primo: primo.titolo, altro: righe_[1]?.titolo, tempo: tempo ? circa(tempo) : null });
+}
+function scegliUscita() {
+  api.scegli_cartella("uscita").then((r) => { if (r.ok) { stato.info.cartella_uscita = r.cartella; disegna(); } });
+}
+function mostraAggiornamento(v) {
+  let b = $("#aggiornamento");
+  if (!b) {
+    b = el("button", { class: "nuova-versione", id: "aggiornamento", onclick: () => api.apri_pagina_rilasci() });
+    $(".barra .destra").prepend(b);
+  }
+  b.textContent = t("nuova_versione", { versione: v.versione });
+  b.title = t("nuova_versione.titolo");
+}
+
+/* --- spiegazioni al passaggio del mouse ------------------------------------------------------------------------------- */
+let spiegaTimer = null;
+function mostraSpiega(n) {
+  const b = $("#spiega");
+  b.textContent = n.dataset.spiega;
+  b.hidden = false;
+  const r = n.getBoundingClientRect(), larghezza = b.offsetWidth, altezza = b.offsetHeight;
+  const x = Math.min(Math.max(8, r.left + r.width / 2 - larghezza / 2), innerWidth - larghezza - 8);
+  const sotto = r.bottom + 8 + altezza < innerHeight;
+  b.style.left = `${x}px`;
+  b.style.top = `${sotto ? r.bottom + 8 : r.top - altezza - 8}px`;
+  n.setAttribute("aria-describedby", "spiega");
+}
+function nascondiSpiega(n) {
+  clearTimeout(spiegaTimer);
+  $("#spiega").hidden = true;
+  n?.removeAttribute?.("aria-describedby");
 }
 
 /* --- azioni --------------------------------------------------------------------------------------------------------- */
 function annuncia(testo) { $("#annuncio").textContent = testo; }
 function aggiunte(nuove) {
   for (const v of nuove) if (!stato.voci.some((x) => x.id === v.id)) stato.voci.push(v);
-  if (nuove.length) annuncia(nuove.length === 1 ? `Aggiunto ${nuove[0].nome}` : `Aggiunti ${nuove.length} file`);
+  if (nuove.length) {
+    annuncia(nuove.length === 1 ? t("annuncio.aggiunto", { nome: nuove[0].nome }) : t("annuncio.aggiunti", { n: nuove.length }));
+    if (stato.benvenuto) chiudiBenvenuto(); else if (stato.schermo !== "coda") vai("coda");
+  }
   disegna();
 }
 function togli(id) {
   api.togli(id).then((ok) => { if (ok) { stato.voci = stato.voci.filter((v) => v.id !== id); disegna(); } });
 }
+function riprova(id) {
+  api.riprova(id).then((nuova) => {
+    if (!nuova) return;
+    Object.assign(stato.voci.find((v) => v.id === id) || {}, nuova);
+    disegnaCoda();
+    if (stato.lavora === false && nuova.stato === "attesa") parti();
+  });
+}
+function parti() {
+  api.trascrivi().then((ok) => { if (ok) { stato.lavora = true; stato.pausa = false; stato.fermando = false; disegnaCoda(); } });
+}
 async function copia(id, bottone) {
-  const t = testi.get(id) ?? await api.testo(id);
-  testi.set(id, t);
-  try { await navigator.clipboard.writeText(t); } catch { return; }
-  annuncia("Testo copiato");
-  if (bottone && bottone.textContent) {
-    const prima = bottone.textContent;
-    bottone.textContent = "Copiato";
-    setTimeout(() => (bottone.textContent = prima), 1400);
+  const testo = testi.get(id) ?? await api.testo(id);
+  testi.set(id, testo);
+  try { await navigator.clipboard.writeText(testo); } catch { return; }
+  annuncia(t("annuncio.copiato"));
+  if (bottone) {
+    bottone.classList.add("copiato");
+    setTimeout(() => bottone.classList.remove("copiato"), 1400);
   }
 }
 function allarga(si) {
   stato.allargato = si;
   $("#coda-corpo").classList.toggle("allargato", si);
   $("#allarga use").setAttribute("href", si ? "#i-riduci" : "#i-allarga");
-  $("#allarga").setAttribute("aria-label", si ? "Torna alla coda" : "Allarga il testo");
-  $("#allarga").title = si ? "Torna alla coda" : "Allarga";
+  $("#allarga").setAttribute("aria-label", t(si ? "coda.torna" : "testo.allarga"));
+  $("#allarga").title = t(si ? "coda.torna" : "testo.allarga");
   disegnaCoda();
 }
 
@@ -390,17 +928,33 @@ window.calam = {
       if (i >= 0) {
         const prima = stato.voci[i].stato;
         stato.voci[i] = { ...stato.voci[i], ...e.voce };
-        if (e.voce.stato === "fatto" && prima !== "fatto") { testi.delete(e.voce.id); annuncia(`${e.voce.nome} trascritto`); }
-        if (e.voce.stato === "errore" && prima !== "errore") annuncia(`${e.voce.nome}: ${e.voce.messaggio}`);
+        if (e.voce.stato !== "corso") parziali.delete(e.voce.id);
+        if (e.voce.stato === "fatto" && prima !== "fatto") { testi.delete(e.voce.id); annuncia(t("annuncio.trascritto", { nome: e.voce.nome })); }
+        if (e.voce.stato === "errore" && prima !== "errore") annuncia(`${e.voce.nome}: ${motivo(e.voce)}`);
+        if (e.voce.stato === "chiedi" && prima !== "chiedi") annuncia(t("annuncio.chiedi", { nome: e.voce.nome }));
       }
     } else if (e.tipo === "avanzamento") {
       const v = stato.voci.find((x) => x.id === e.id);
       if (v) Object.assign(v, { fatti: e.fatti, pezzi: e.pezzi });
+    } else if (e.tipo === "testo") {
+      const finora = (parziali.get(e.id) || []).slice(0, e.da).concat(e.blocchi);
+      parziali.set(e.id, finora);
+    } else if (e.tipo === "onda") {
+      const v = stato.voci.find((x) => x.id === e.id);
+      if (v) v.onda = e.onda;
     } else if (e.tipo === "aggiunte") return aggiunte(e.voci);
     else if (e.tipo === "via") {
       stato.lavora = true;
-      for (const v of stato.voci) if (e.ids.includes(v.id)) v.stato = "lingua";
-    } else if (e.tipo === "finito") { stato.lavora = false; stato.fermando = false; }
+      for (const nuova of e.voci) Object.assign(stato.voci.find((v) => v.id === nuova.id) || {}, nuova);
+    } else if (e.tipo === "pausa") stato.pausa = e.si;
+    else if (e.tipo === "finito") { stato.lavora = false; stato.pausa = false; stato.fermando = false; }
+    else if (e.tipo === "modello") {
+      const riga = stato.modelli?.righe.find((x) => x.nome === e.nome);
+      if (riga) riga.lavoro = e.lavoro;
+      if (e.esito) { stato.esiti.set(e.nome, e.esito); return void aggiornaModelli(); }
+      if (e.lavoro && aggiornaBarra(e.nome, e.lavoro)) return;
+      return disegna();
+    }
     disegnaCoda();
   },
 };
@@ -408,31 +962,56 @@ window.calam = {
 function collega() {
   $$("[data-vai]").forEach((b) => b.addEventListener("click", () => vai(b.dataset.vai)));
   $$(".interruttore button").forEach((b) => b.addEventListener("click", () => imposta("modalita", b.dataset.modalita)));
-  $$(".scelta").forEach((g) => $$("button", g).forEach((b) => b.addEventListener("click", () => imposta(g.dataset.imposta, b.dataset.valore))));
   $("#cambia-tema").addEventListener("click", () => imposta("tema", document.documentElement.dataset.tema === "scuro" ? "chiaro" : "scuro"));
   document.addEventListener("click", (e) => { if (e.target.closest("[data-azione=scegli]")) api.scegli_file().then(aggiunte); });
-  $("#avvia").addEventListener("click", () => api.trascrivi().then((ok) => { if (ok) { stato.lavora = true; disegnaCoda(); } }));
-  $("#ferma").addEventListener("click", () => api.ferma().then((ok) => { if (ok) { stato.fermando = true; disegnaCoda(); } }));
+  $("#avvia").addEventListener("click", parti);
+  $("#pausa").addEventListener("click", () => api.pausa().then((ok) => { if (ok) { stato.pausa = true; disegnaCoda(); } }));
+  $("#riprendi").addEventListener("click", () => api.riprendi().then((ok) => { if (ok) { stato.pausa = false; disegnaCoda(); } }));
+  $("#ferma").addEventListener("click", () => api.ferma_subito().then((ok) => { if (ok) { stato.fermando = true; stato.pausa = false; disegnaCoda(); } }));
+  $("#svuota").addEventListener("click", () => api.svuota_fatti().then(() => { stato.voci = stato.voci.filter((v) => !FINITI.includes(v.stato)); stato.scelta = null; disegna(); }));
   $("#allarga").addEventListener("click", () => allarga(!stato.allargato));
   $("#torna").addEventListener("click", () => allarga(false));
-  $("#copia-testo").addEventListener("click", (e) => { const v = voceDelTesto(); if (v && v.stato === "fatto") copia(v.id, null); });
-  // trascinare: Python legge i percorsi veri (vedi __init__.py); qui solo l'evidenza e niente apertura del file
+  $("#copia-testo").addEventListener("click", (e) => { const v = voceDelTesto(); if (v && v.stato === "fatto") copia(v.id, e.currentTarget); });
+  $("#ben-vai").addEventListener("click", benVai);
+  $("#ben-salta").addEventListener("click", chiudiBenvenuto);
+  $("#apri-modelli").addEventListener("click", () => stato.modelli && api.apri(stato.modelli.cartella));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { nascondiSpiega(); if (stato.allargato) allarga(false); } });
+
+  // spiegazioni: al passaggio del mouse o quando l'elemento prende il fuoco con la tastiera
+  document.addEventListener("mouseover", (e) => {
+    const n = e.target.closest?.("[data-spiega]");
+    clearTimeout(spiegaTimer);
+    if (n) spiegaTimer = setTimeout(() => mostraSpiega(n), 350); else nascondiSpiega();
+  });
+  document.addEventListener("focusin", (e) => { const n = e.target.closest?.("[data-spiega]"); if (n && n.matches(":focus-visible")) mostraSpiega(n); });
+  document.addEventListener("focusout", (e) => nascondiSpiega(e.target));
+
+  // trascinare file: Python legge i percorsi veri (vedi __init__.py); qui solo l'evidenza e niente apertura del file
   let dentro = 0;
-  document.addEventListener("dragenter", (e) => { e.preventDefault(); dentro++; document.body.classList.add("trascinando"); });
-  document.addEventListener("dragleave", () => { if (--dentro <= 0) { dentro = 0; document.body.classList.remove("trascinando"); } });
+  const diFile = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+  document.addEventListener("dragenter", (e) => { if (!diFile(e)) return; e.preventDefault(); dentro++; document.body.classList.add("trascinando"); });
+  document.addEventListener("dragleave", (e) => { if (diFile(e) && --dentro <= 0) { dentro = 0; document.body.classList.remove("trascinando"); } });
   document.addEventListener("dragover", (e) => e.preventDefault());
   document.addEventListener("drop", (e) => { e.preventDefault(); dentro = 0; document.body.classList.remove("trascinando"); });
   addEventListener("resize", () => { for (const x of tratti.values()) x.el.classList.toggle("stretto", x.el.offsetWidth < 72); });
-  setInterval(() => { if (stato.lavora && stato.schermo === "coda") disegnaCoda(); }, 1000);
+  addEventListener("focus", () => api.fuoco(true));
+  addEventListener("blur", () => api.fuoco(false));
+  setInterval(() => { if (stato.lavora && !stato.pausa) disegnaCoda(); }, 1000);
 }
 
 async function avvia(ponte) {
   api = ponte;
   stato.info = await api.stato_iniziale();
   stato.voci = stato.info.voci || [];
-  stato.lavora = stato.voci.some((v) => v.stato === "corso" || v.stato === "lingua");
+  stato.lavora = !!stato.info.lavora;
+  stato.pausa = !!stato.info.in_pausa;
+  stato.benvenuto = !stato.info.benvenuto_fatto;
   collega();
+  allarga(false);
   disegna();
+  api.fuoco(document.hasFocus());
+  aggiornaModelli();
+  if (stato.info.aggiornamenti) api.controlla_aggiornamenti().then((v) => v && mostraAggiornamento(v)).catch(() => {});
 }
 
 const parametri = new URLSearchParams(location.search);
@@ -447,36 +1026,71 @@ if (location.protocol === "file:" || parametri.has("prova")) {
 
 /* --- dati di prova (solo nel browser) --------------------------------------------------------------------------------- */
 function provaApi(p) {
-  const adesso = Date.now() / 1000;
-  const voci = p.get("prova") === "vuota" ? [] : [
-    { id: "v1", nome: "Nota vocale 9 dicembre.m4a", durata: 480, stato: "fatto", lingua: "it", sicurezza: 0.99, secondi: 9,
-      titolo_motore: "Cohere Transcribe 2.0", uscite: ["Nota vocale 9 dicembre.txt"] },
-    { id: "v2", nome: "Seminario sulla sostenibilità 26 novembre.mp4", durata: 4500, stato: "corso", lingua: "en", sicurezza: 0.97,
-      stima: 60, fatti: 62, pezzi: 100, partito: adesso - 37, titolo_motore: "Cohere Transcribe 2.0",
-      testo_parziale: [
-        ["41:05", "Before the break someone asked whether the cheaper supplier is also the cleaner one, and the honest answer is that it depends on what you measure."],
-        ["41:58", "If you only count the kilograms of waste per kilogram of product, supplier B wins easily, almost by a factor of two."],
-        ["42:40", "But supplier B ships from much further away and uses a solvent that has to be recovered with a lot of heat."],
-        ["44:12", "So the point about life cycle assessment is that you cannot look at the solvent alone, you have to look at where it ends up after the reaction."],
-        ["44:41", "If we take last week's example, the ethyl acetate route looked greener on paper, but once you count the energy for the distillation the picture changes completely."],
-        ["45:18", "That is why the metrics we use in this course always come in pairs: one for the mass, one for the energy."],
-        ["45:52", "Let me show you the table for the three routes, and then we will discuss which one you would choose"]] },
-    { id: "v3", nome: "Riunione di progetto 4 dicembre.mp4", durata: 9180, stato: "attesa", stima: 122 },
-    { id: "v4", nome: "Lezione di storia 3 dicembre.mp4", durata: 5280, stato: "attesa", stima: 70 },
-    { id: "v5", nome: "Intervista registrata male.wav", durata: 0, stato: "errore", messaggio: "il file è vuoto o rovinato" },
+  const adesso = Date.now() / 1000, prova = p.get("prova") || "";
+  const frasi = [
+    [2465, "Before the break someone asked whether the cheaper supplier is also the cleaner one, and the honest answer is that it depends on what you measure."],
+    [2518, "If you only count the kilograms of waste per kilogram of product, supplier B wins easily, almost by a factor of two."],
+    [2560, "But supplier B ships from much further away and uses a solvent that has to be recovered with a lot of heat."],
+    [2652, "So the point about life cycle assessment is that you cannot look at the solvent alone, you have to look at where it ends up after the reaction."],
+    [2681, "If we take last week's example, the ethyl acetate route looked greener on paper, but once you count the energy for the distillation the picture changes completely."],
+    [2718, "That is why the metrics we use in this course always come in pairs: one for the mass, one for the energy."],
+    [2752, "Let me show you the table for the three routes, and then we will discuss which one you would choose"]];
+  const base = { lingua_scelta: false, candidate: [], uscite: [], messaggio: "", codice: null, fatti: 0, pezzi: 0, secondi: 0, stima: null, lingua: null, sicurezza: null };
+  let voci = [
+    { ...base, id: "v1", nome: "Nota vocale 9 dicembre.m4a", durata: 480, stato: "fatto", lingua: "it", sicurezza: 0.99, secondi: 9,
+      titolo_motore: "Cohere Transcribe 2.0", uscite: ["C:\\Registrazioni\\Nota vocale 9 dicembre.txt"] },
+    { ...base, id: "v2", nome: "Seminario sulla sostenibilità 26 novembre.mp4", durata: 4500, stato: "corso", lingua: "en", sicurezza: 0.97,
+      stima: 60, fatti: 62, pezzi: 100, partito: adesso - 37, titolo_motore: "Cohere Transcribe 2.0" },
+    { ...base, id: "v3", nome: "Riunione di progetto 4 dicembre.mp4", durata: 9180, stato: "attesa", stima: 122 },
+    { ...base, id: "v4", nome: "Lezione di storia 3 dicembre.mp4", durata: 5280, stato: "attesa", stima: 70 },
+    { ...base, id: "v5", nome: "Intervista registrata male.wav", durata: 0, stato: "errore", codice: "illeggibile", messaggio: "Non riesco a leggere Intervista registrata male.wav: Invalid data found when processing input" },
   ];
-  const info = { versione: "prova", scheda: "RTX 4060 Laptop GPU", memoria_scheda_gb: 8, dispositivo: "cuda", profilo: "preciso",
-    tema: p.get("tema") || "chiaro", modalita: p.get("modalita") || "facile", voci };
-  const modelli = [
-    { nome: "cohere", titolo: "Cohere Transcribe 2.0", uso: "il più preciso; per le sue lingue con la scheda video", lingue: "14 lingue", qualita: "ottima", licenza: "Apache-2.0", mega: 4300, ora_gpu: 48, ora_cpu: null, dove: "calam" },
-    { nome: "whisper-turbo", titolo: "Whisper Large V3 Turbo", uso: "riconosce la lingua di ogni file; trascrive le altre lingue", lingue: "circa 100 lingue", qualita: "molto buona", licenza: "MIT", mega: 1620, ora_gpu: 120, ora_cpu: 1200, dove: "calam" },
-    { nome: "cohere-nano", titolo: "Cohere Transcribe 2.0 nano", uso: "versione piccola di Cohere, candidata per i PC senza scheda video; non ancora provata", lingue: "14 lingue", qualita: "da misurare", licenza: "Apache-2.0", mega: 920, ora_gpu: null, ora_cpu: null, dove: "manca" },
+  if (prova === "vuota" || prova === "benvenuto" || prova === "benvenuto-vuoto") voci = [];
+  if (prova === "chiedi") {
+    voci[1] = { ...voci[1], stato: "fatto", secondi: 61, uscite: ["C:\\Registrazioni\\Seminario sulla sostenibilità 26 novembre.txt"] };
+    voci[2] = { ...voci[2], stato: "chiedi", codice: "lingua_incerta", lingua: "it", sicurezza: 0.38, candidate: ["it", "en", "la"] };
+    voci[3] = { ...voci[3], stato: "annullato", codice: "annullato" };
+  }
+  if (prova === "pronta") voci = voci.slice(2, 4).concat({ ...base, id: "v6", nome: "Colloquio tesi 2 dicembre.m4a", durata: 2640, stato: "attesa", stima: 35, lingua: "it", lingua_scelta: true });
+  const pcSenza = p.get("pc") === "processore";
+  const info = { versione: "0.1.0", scheda: pcSenza ? null : "RTX 4060 Laptop GPU", memoria_scheda_gb: pcSenza ? null : 8, ram_gb: 16,
+    dispositivo: pcSenza ? "cpu" : "cuda", profilo: pcSenza ? "equilibrato" : "preciso", profili: ["veloce", "equilibrato", "preciso"],
+    tema: p.get("tema") || "chiaro", modalita: p.get("modalita") || "facile", lingua_app: p.get("lingua") || "it", lingua_sistema: "it",
+    modello: "auto", pulita: true, intestazione: false, notifica_file: false, notifica_coda: true, aggiornamenti: true,
+    benvenuto_fatto: !prova.startsWith("benvenuto"), formati: ["txt"], cartella_uscita: null,
+    cartella_modelli: "C:\\Users\\tu\\.calam\\models", lavora: voci.some((v) => v.stato === "corso"), in_pausa: prova === "pausa", voci };
+  const m = (nome, titolo, lingue, qualita, licenza, mega, gpu, cpu, dove, altro = {}) => ({ nome, titolo, uso: "", lingue, qualita, licenza, mega, repo: `autore/${nome}`,
+    ora_gpu: gpu, ora_cpu: cpu, dove, fonte: dove === "altrove" ? "Buzz" : null, byte: dove === "manca" ? 0 : mega * 1e6, doppie: 0, consiglio: null, profili: [], riconosce_lingua: false, lavoro: null, ...altro });
+  const vuoto = prova === "benvenuto-vuoto" || p.get("modelli") === "vuoti";
+  const righe = pcSenza ? [
+    m("whisper-turbo", "Whisper Large V3 Turbo", "circa 100 lingue", "molto buona", "MIT", 1620, 120, 1200, vuoto ? "manca" : "calam", { consiglio: "serve", profili: ["preciso"], riconosce_lingua: true }),
+    m("whisper-small", "Whisper small", "circa 100 lingue", "discreta", "MIT", 490, null, 514, vuoto ? "manca" : "altrove", { consiglio: "serve", profili: ["equilibrato", "veloce"] }),
+    m("parakeet", "Parakeet TDT 0.6B v3 (compresso)", "25 lingue europee", "discreta", "CC-BY-4.0", 670, 189, 300, "manca", { consiglio: "facoltativo", profili: ["veloce"] }),
+    m("cohere", "Cohere Transcribe 2.0", "14 lingue", "ottima", "Apache-2.0", 4300, 48, null, "manca"),
+  ] : [
+    m("cohere", "Cohere Transcribe 2.0", "14 lingue", "ottima", "Apache-2.0", 4300, 48, null, vuoto ? "manca" : "calam", { consiglio: "serve", profili: ["veloce", "equilibrato", "preciso"] }),
+    m("whisper-turbo", "Whisper Large V3 Turbo", "circa 100 lingue", "molto buona", "MIT", 1620, 120, 1200, vuoto ? "manca" : "calam", { consiglio: "serve", profili: ["veloce", "equilibrato"], riconosce_lingua: true }),
+    m("whisper-large", "Whisper Large V3", "circa 100 lingue", "molto buona", "MIT", 3090, 360, null, vuoto ? "manca" : "altrove", { consiglio: "facoltativo", profili: ["preciso"] }),
+    m("cohere-nano", "Cohere Transcribe 2.0 nano", "14 lingue", "da misurare", "Apache-2.0", 920, null, null, "manca"),
+    m("whisper-small", "Whisper small", "circa 100 lingue", "discreta", "MIT", 490, null, 514, "manca"),
+    m("parakeet", "Parakeet TDT 0.6B v3 (compresso)", "25 lingue europee", "discreta", "CC-BY-4.0", 670, 189, 300, p.get("scarico") ? "manca" : "calam"),
   ];
-  const testo = "[00:00] Allora, partiamo dai tempi di consegna: la proposta è chiudere entro fine gennaio con una prima versione da far provare a tre persone.\n[00:42] Poi la parte sui costi, che rivediamo la settimana prossima con i numeri veri.";
+  if (p.get("scarico")) righe.find((x) => x.nome === "parakeet").lavoro = { cosa: "scarico", fatti: 281e6, totale: 670e6 };
+  const modelli = { cartella: info.cartella_modelli, libero_gb: 118.4, fissata: false, avviso_buzz: "", righe };
+  const testo = "[00:00:00] Allora, partiamo dai tempi di consegna: la proposta è chiudere entro fine gennaio con una prima versione da far provare a tre persone.\n\n[00:00:42] Poi la parte sui costi, che rivediamo la settimana prossima con i numeri veri.\n";
   const fai = (x) => Promise.resolve(x);
+  if (info.lavora) setTimeout(() => {
+    calam.evento({ tipo: "testo", id: "v2", da: 0, blocchi: frasi });
+    calam.evento({ tipo: "onda", id: "v2", onda: ondaDi("vera", BARRE).map((h, k) => Math.max(8, Math.round(h * (0.55 + 0.45 * Math.sin(k / 7) ** 2)))) });
+  }, 30);
   return {
     stato_iniziale: () => fai(info), imposta: () => fai(true), scegli_file: () => fai([]), aggiungi: () => fai([]),
-    togli: () => fai(true), modelli: () => fai(modelli), testo: () => fai(testo), apri: () => fai(true),
-    trascrivi: () => fai(false), ferma: () => fai(true),
+    togli: () => fai(true), modelli: () => fai(modelli), testo: () => fai(testo), apri: () => fai(true), mostra_nella_cartella: () => fai(true),
+    trascrivi: () => fai(false), ferma: () => fai(true), ferma_subito: () => fai(true), pausa: () => fai(true), riprendi: () => fai(true),
+    annulla: () => fai(true), sposta: () => fai(true), svuota_fatti: () => fai(0), riprova: () => fai(null), fuoco: () => fai(null),
+    imposta_lingua: (id, codice) => fai({ ...voci.find((v) => v.id === id), lingua: codice, lingua_scelta: !!codice, stato: "attesa", candidate: [], codice: null }),
+    scegli_cartella: () => fai({ ok: true, cartella: "D:\\Trascrizioni" }), controlla_aggiornamenti: () => fai(p.get("versione") ? { versione: p.get("versione"), url: "" } : null),
+    apri_pagina_rilasci: () => fai(true), scarica_modello: () => fai(true), importa_modello: () => fai(true), verifica_modello: () => fai(true),
+    riscarica_modello: () => fai(true), annulla_lavoro: () => fai(true), cancella_modello: () => fai({ ok: true, byte: 0 }),
   };
 }

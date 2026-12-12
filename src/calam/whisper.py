@@ -39,6 +39,7 @@ class MotoreWhisper:
         pulita: bool = True,
         orari: bool = False,
         avanzamento: Callable[[int, int], None] | None = None,
+        parziale: Callable[[list[Segmento]], None] | None = None,
     ) -> list[Segmento]:
         """Segmenti di Whisper (una frase o poco più). `pulita` non cambia niente: Whisper scrive già pulito."""
         segmenti_whisper, info = self._modello.transcribe(
@@ -54,6 +55,8 @@ class MotoreWhisper:
         for s in segmenti_whisper:
             parole = unisci_pezzi([(w.start, w.end, w.word) for w in (s.words or ())])
             segmenti.append(Segmento(round(s.start, 2), round(s.end, 2), s.text.strip(), parole))
+            if parziale:
+                parziale(segmenti)
             if avanzamento:
                 avanzamento(min(int(s.end), totale), totale)
         if avanzamento:

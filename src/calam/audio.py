@@ -16,6 +16,9 @@ ESTENSIONI = frozenset(
 )
 
 
+SENZA_FINESTRA = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # dalla finestra di Calam: niente console nera
+
+
 class AudioIllegibile(Exception):
     """Il file non si apre o non contiene audio."""
 
@@ -32,7 +35,7 @@ def durata(file: Path) -> float:
     esito = subprocess.run(
         [_programma("ffprobe"), "-v", "error", "-select_streams", "a:0",
          "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(file)],
-        capture_output=True, text=True,
+        capture_output=True, text=True, timeout=60, creationflags=SENZA_FINESTRA,
     )
     try:
         secondi = float(esito.stdout.strip())
@@ -52,7 +55,7 @@ def carica(file: Path, inizio: float = 0.0, lunghezza: float | None = None) -> n
     if lunghezza is not None:
         comando += ["-t", f"{lunghezza:.3f}"]
     comando += ["-vn", "-ac", "1", "-ar", str(FREQUENZA), "-f", "f32le", "-"]
-    esito = subprocess.run(comando, capture_output=True)
+    esito = subprocess.run(comando, capture_output=True, creationflags=SENZA_FINESTRA)
     if esito.returncode != 0:
         raise AudioIllegibile(f"Non riesco a leggere {file.name}: {_motivo(esito.stderr.decode('utf-8', 'replace'))}")
     audio = np.frombuffer(esito.stdout, dtype=np.float32)

@@ -12,14 +12,22 @@
   <symbol id="i-modelli" viewBox="0 0 24 24"><path d="M12 3 3 7.5 12 12l9-4.5L12 3Z"/><path d="M3 12l9 4.5 9-4.5M3 16.5 12 21l9-4.5"/></symbol>
   <symbol id="i-impostazioni" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
   <symbol id="i-carica" viewBox="0 0 24 24"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+  <symbol id="i-scarica" viewBox="0 0 24 24"><path d="M12 4v12m0 0-4.5-4.5M12 16l4.5-4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
   <symbol id="i-allarga" viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></symbol>
   <symbol id="i-riduci" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7"/></symbol>
   <symbol id="i-copia" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+  <symbol id="i-cartella" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></symbol>
   <symbol id="i-luna" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/></symbol>
   <symbol id="i-sole" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
   <symbol id="i-avvia" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5-12-7.5Z"/></symbol>
   <symbol id="i-pausa" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="i-ferma" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-presa" viewBox="0 0 24 24"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="2.6"/></symbol>
+  <symbol id="i-fatto" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-scheda" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2"/><circle cx="9" cy="12" r="2.2"/><path d="M15 10.5h3M15 13.5h3M7 17v3M12 17v3"/></symbol>
+  <symbol id="i-memoria" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="8" rx="1.5"/><path d="M7 16v3M12 16v3M17 16v3M7 8V5M12 8V5M17 8V5"/></symbol>
+  <symbol id="i-disco" viewBox="0 0 24 24"><ellipse cx="12" cy="6.5" rx="8" ry="3"/><path d="M4 6.5v11c0 1.7 3.6 3 8 3s8-1.3 8-3v-11M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
   <symbol id="i-pennino" viewBox="120 26 44 150"><path d="M142 30C150 30 155 35 155 43L156 84C159 92 160 98 159 106C152 124 146 144 142 168C138 144 132 124 125 106C124 98 125 92 128 84L129 43C129 35 134 30 142 30Z" fill="currentColor"/><path d="M142 110L142 165" stroke="var(--foglio)" stroke-width="3"/></symbol>
 </svg>
 
@@ -28,40 +36,68 @@
     <svg viewBox="0 0 200 200" aria-hidden="true"><g fill="#f3ead8"><rect x="22" y="80" width="16" height="40" rx="8"/><rect x="46" y="58" width="16" height="84" rx="8"/><rect x="70" y="72" width="16" height="56" rx="8"/><rect x="94" y="46" width="16" height="108" rx="8"/><path d="M142 30C150 30 155 35 155 43L156 84C159 92 160 98 159 106C152 124 146 144 142 168C138 144 132 124 125 106C124 98 125 92 128 84L129 43C129 35 134 30 142 30Z"/></g><path d="M142 110L142 165" stroke="#3b2619" stroke-width="5"/></svg>
     Calam
   </div>
-  <nav class="schede" aria-label="Schermate">
-    <button data-vai="coda" aria-current="page"><svg class="icona"><use href="#i-coda"/></svg>Coda</button>
-    <button data-vai="modelli"><svg class="icona"><use href="#i-modelli"/></svg>Modelli</button>
-    <button data-vai="impostazioni"><svg class="icona"><use href="#i-impostazioni"/></svg>Impostazioni</button>
+  <nav class="schede" data-t-aria="nav.schermate">
+    <button data-vai="coda" aria-current="page"><svg class="icona"><use href="#i-coda"/></svg><span data-t="nav.coda"></span></button>
+    <button data-vai="modelli"><svg class="icona"><use href="#i-modelli"/></svg><span data-t="nav.modelli"></span><span class="pallino" id="pallino-modelli" hidden></span></button>
+    <button data-vai="impostazioni"><svg class="icona"><use href="#i-impostazioni"/></svg><span data-t="nav.impostazioni"></span></button>
   </nav>
   <div class="destra">
     <span class="pc" id="pc"></span>
-    <div class="interruttore" role="group" aria-label="Quanto mostrare">
-      <button data-modalita="facile" aria-pressed="true">Facile</button>
-      <button data-modalita="esperto" aria-pressed="false">Esperto</button>
+    <div class="interruttore" role="group" data-t-aria="imp.quanto">
+      <button data-modalita="facile" aria-pressed="true" data-t="facile"></button>
+      <button data-modalita="esperto" aria-pressed="false" data-t="esperto"></button>
     </div>
-    <button class="tondo-legno" id="cambia-tema" title="Tema chiaro o scuro" aria-label="Tema chiaro o scuro"><svg class="icona"><use href="#i-luna"/></svg></button>
+    <button class="tondo-legno" id="cambia-tema" data-t-title="tema.cambia" data-t-aria="tema.cambia"><svg class="icona"><use href="#i-luna"/></svg></button>
   </div>
 </header>
 
 <main>
+  <!-- BENVENUTO -->
+  <section class="schermo scorre-schermo" id="schermo-benvenuto" hidden>
+    <div class="benvenuto">
+      <div class="cima"><div><h1 data-t="ben.titolo"></h1><p class="sottotitolo" data-t="ben.sotto"></p></div></div>
+      <div class="ben-corpo">
+        <div class="foglio ben-pc">
+          <h2 data-t="ben.pc"></h2>
+          <ul class="fatti-pc" id="ben-pc"></ul>
+        </div>
+        <div class="foglio ben-serve">
+          <h2 data-t="ben.serve"></h2>
+          <p class="tenue" id="ben-serve-sotto"></p>
+          <ul class="ben-modelli" id="ben-modelli"></ul>
+          <p class="nota avviso" id="ben-buzz" hidden></p>
+          <div class="ben-piede">
+            <p class="tenue" id="ben-totale"></p>
+            <div class="azioni">
+              <button class="btn" id="ben-salta"></button>
+              <button class="btn primario" id="ben-vai"></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- CODA -->
   <section class="schermo" id="schermo-coda">
     <div class="vuota" id="coda-vuota">
       <div class="trascina" id="trascina-grande">
         <svg class="icona"><use href="#i-carica"/></svg>
-        <h1>Trascina qui le registrazioni</h1>
-        <p class="tenue">Lezioni, riunioni, interviste: audio o video, anche cartelle intere. Calam scrive il testo sul tuo PC e lo salva accanto a ogni file. Niente va su internet.</p>
-        <button class="btn primario" data-azione="scegli">Scegli i file</button>
+        <h1 data-t="vuota.titolo"></h1>
+        <p class="tenue" data-t="vuota.testo"></p>
+        <button class="btn primario" data-azione="scegli" data-t="vuota.scegli"></button>
       </div>
     </div>
 
     <div class="cima" id="coda-cima" hidden>
       <div><h1 id="titolo-coda"></h1><p class="sottotitolo" id="riassunto"></p></div>
       <div class="azioni">
-        <button class="btn" id="torna" hidden><svg class="icona"><use href="#i-riduci"/></svg>Torna alla coda</button>
-        <button class="btn" id="ferma" hidden><svg class="icona"><use href="#i-pausa"/></svg><span>Ferma dopo questo file</span></button>
-        <button class="btn" id="aggiungi" data-azione="scegli"><svg class="icona"><use href="#i-carica"/></svg>Aggiungi file</button>
-        <button class="btn primario" id="avvia"><svg class="icona"><use href="#i-avvia"/></svg>Trascrivi</button>
+        <button class="btn" id="torna" hidden><svg class="icona"><use href="#i-riduci"/></svg><span data-t="coda.torna"></span></button>
+        <button class="btn" id="ferma" hidden><svg class="icona"><use href="#i-ferma"/></svg><span data-t="coda.ferma"></span></button>
+        <button class="btn" id="pausa" hidden><svg class="icona"><use href="#i-pausa"/></svg><span data-t="coda.pausa"></span></button>
+        <button class="btn" id="aggiungi" data-azione="scegli"><svg class="icona"><use href="#i-carica"/></svg><span data-t="coda.aggiungi"></span></button>
+        <button class="btn primario" id="riprendi" hidden><svg class="icona"><use href="#i-avvia"/></svg><span data-t="coda.riprendi"></span></button>
+        <button class="btn primario" id="avvia"><svg class="icona"><use href="#i-avvia"/></svg><span data-t="coda.trascrivi"></span></button>
       </div>
     </div>
 
@@ -78,63 +114,50 @@
         <div class="foglio tabella">
           <table>
             <colgroup><col><col class="c-lingua"><col class="c-durata"><col class="c-stato"><col class="c-azioni"></colgroup>
-            <thead><tr><th>File</th><th>Lingua</th><th>Durata</th><th>Stato</th><th><span class="nascosto">Azioni</span></th></tr></thead>
+            <thead><tr><th data-t="col.file"></th><th data-t="col.lingua"></th><th class="c-durata" data-t="col.durata"></th><th data-t="col.stato"></th><th><span class="nascosto" data-t="col.azioni"></span></th></tr></thead>
             <tbody id="righe"></tbody>
           </table>
+          <div class="sotto-tabella" id="sotto-tabella" hidden><button class="collegamento" id="svuota" data-t="coda.svuota"></button></div>
         </div>
         <div class="trascina" id="trascina">
           <svg class="icona"><use href="#i-carica"/></svg>
-          <div><b>Trascina qui altri audio o video</b><br><span class="tenue">anche cartelle intere · <button class="collegamento" data-azione="scegli">oppure scegli i file</button></span></div>
+          <div><b data-t="trascina.titolo"></b><br><span class="tenue"><span data-t="trascina.sotto"></span> · <button class="collegamento" data-azione="scegli" data-t="trascina.scegli"></button></span></div>
         </div>
       </div>
 
-      <aside class="foglio diretta" aria-label="Testo">
+      <aside class="foglio diretta" data-t-aria="testo.titolo">
         <header>
-          <div><h2>Testo</h2><span class="sotto" id="testo-di"></span></div>
+          <div><h2 data-t="testo.titolo"></h2><span class="sotto" id="testo-di"></span></div>
           <div class="bottoni">
-            <button class="tondo" id="copia-testo" title="Copia il testo" aria-label="Copia il testo"><svg class="icona"><use href="#i-copia"/></svg></button>
-            <button class="tondo" id="allarga" title="Allarga" aria-label="Allarga il testo"><svg class="icona"><use href="#i-allarga"/></svg></button>
+            <button class="tondo" id="copia-testo" data-t-title="testo.copia" data-t-aria="testo.copia"><svg class="icona"><use href="#i-copia"/></svg></button>
+            <button class="tondo" id="allarga"><svg class="icona"><use href="#i-allarga"/></svg></button>
           </div>
         </header>
         <div class="scritto" id="scritto" tabindex="0"></div>
-        <footer id="piede-testo">Il file .txt viene salvato accanto all'audio, con lo stesso nome.</footer>
+        <footer id="piede-testo"></footer>
       </aside>
     </div>
   </section>
 
   <!-- MODELLI -->
   <section class="schermo scorre-schermo" id="schermo-modelli" hidden>
-    <div class="cima"><div><h1>Modelli</h1><p class="sottotitolo" id="modelli-sotto"></p></div></div>
-    <div class="elenco-modelli" id="elenco-modelli"></div>
+    <div class="cima"><div><h1 data-t="mod.titolo"></h1><p class="sottotitolo" id="modelli-sotto"></p></div>
+      <div class="azioni"><button class="btn" id="apri-modelli"><svg class="icona"><use href="#i-cartella"/></svg><span data-t="mod.apri"></span></button></div></div>
+    <div class="nota avviso" id="da-importare" hidden></div>
+    <div class="foglio elenco-modelli" id="elenco-modelli"></div>
+    <p class="tenue piccolo" id="modelli-piede"></p>
   </section>
 
   <!-- IMPOSTAZIONI -->
   <section class="schermo scorre-schermo" id="schermo-impostazioni" hidden>
-    <div class="cima"><div><h1>Impostazioni</h1><p class="sottotitolo">Ogni scelta vale subito e resta anche alla prossima apertura.</p></div></div>
-    <div class="impostazioni">
-      <div class="foglio impostazione">
-        <div><h2>Profilo</h2><p>Veloce finisce prima, Preciso sbaglia meno parole. Equilibrato sta in mezzo.</p></div>
-        <div class="scelta" data-imposta="profilo">
-          <button data-valore="veloce">Veloce</button><button data-valore="equilibrato">Equilibrato</button><button data-valore="preciso">Preciso</button>
-        </div>
-      </div>
-      <div class="foglio impostazione">
-        <div><h2>Tema</h2><p>Carta di giorno, legno scuro di sera, oppure come Windows.</p></div>
-        <div class="scelta" data-imposta="tema">
-          <button data-valore="chiaro">Chiaro</button><button data-valore="scuro">Scuro</button><button data-valore="sistema">Come Windows</button>
-        </div>
-      </div>
-      <div class="foglio impostazione">
-        <div><h2>Quanto mostrare</h2><p>Esperto aggiunge il modello usato, la probabilità della lingua e i tempi precisi.</p></div>
-        <div class="scelta" data-imposta="modalita">
-          <button data-valore="facile">Facile</button><button data-valore="esperto">Esperto</button>
-        </div>
-      </div>
-    </div>
+    <div class="cima"><div><h1 data-t="imp.titolo"></h1><p class="sottotitolo" data-t="imp.sotto"></p></div></div>
+    <div class="impostazioni" id="impostazioni"></div>
   </section>
 </main>
 
+<div class="spiega" id="spiega" role="tooltip" hidden></div>
 <div class="nascosto" id="annuncio" role="status" aria-live="polite"></div>
+<script src="parole.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

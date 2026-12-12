@@ -198,7 +198,7 @@ class TestPonte(unittest.TestCase):
         ponte._collega(self.finestra)
         ponte.aggiungi([str(self.file[0])])
         ponte._lavora.acquire()
-        ponte._lavoro([v for v in ponte._voci.values()])
+        ponte._lavoro()
         voce = ponte.stato_iniziale()["voci"][0]
         self.assertEqual(voce["stato"], "errore")
         self.assertIn("Cohere", voce["messaggio"])

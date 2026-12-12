@@ -36,6 +36,7 @@ def avvia(debug: bool = False) -> int:
         background_color=LEGNO_SCURO if scuro else CARTA, text_select=True)
     ponte._collega(finestra)
     finestra.events.loaded += lambda: _collega_trascinamento(finestra, ponte)
+    finestra.events.closing += ponte._chiudi
     # una cartella fissa per WebView2 (invece di una temporanea che a volte resta bloccata e non si cancella)
     webview.start(debug=debug, http_server=True, private_mode=False,
                   storage_path=str(impostazioni.cartella_utente() / "finestra"))

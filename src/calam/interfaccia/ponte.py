@@ -1,8 +1,11 @@
 """Il ponte tra la finestra (HTML e JavaScript) e il motore di Calam.
 
 pywebview espone a JavaScript i metodi pubblici di `Ponte` come `window.pywebview.api.<nome>()`; ogni chiamata
-restituisce una promessa. Quello che succede durante la trascrizione arriva alla pagina come eventi:
+restituisce una promessa. Quello che succede durante il lavoro arriva alla pagina come eventi:
 `calam.evento({tipo: ...})`. Tutto lo stato interno ha nomi con il trattino basso, così pywebview non lo espone.
+
+Stati di un file in coda: attesa, lingua (la sto riconoscendo), corso, fatto, errore, saltato, annullato,
+chiedi (lingua incerta: la sceglie chi usa Calam).
 """
 
 from __future__ import annotations
@@ -12,81 +15,258 @@ import os
 import subprocess
 import threading
 import time
+import webbrowser
 from collections.abc import Callable
 from itertools import count
 from pathlib import Path
 
-from calam import __version__, audio, catalogo, gestore, impostazioni, modelli, pc, scelta
-from calam.coda import Coda, Opzioni, Stato, Voce
+import numpy as np
+
+from calam import __version__, audio, catalogo, gestore, impostazioni, modelli, pc, scelta, segmenti, uscite
+from calam.coda import Annullata, Coda, Opzioni, Stato, Voce
+from calam.interfaccia import servizi
 
 TEMI = ("chiaro", "scuro", "sistema")
 MODALITA = ("facile", "esperto")
+LINGUE_APP = ("sistema", "it", "en")
 INTERVALLO_AVANZAMENTO = 0.4  # secondi tra due aggiornamenti della barra, per non intasare la pagina
+INTERVALLO_TESTO = 0.6        # e tra due pezzi di testo in diretta
+BARRE_ONDA = 110
+
+# Le impostazioni che la pagina può cambiare: valori ammessi (o bool) e valore di partenza.
+SCELTE: dict[str, tuple] = {
+    "tema": (TEMI, "sistema"),
+    "modalita": (MODALITA, "facile"),
+    "lingua_app": (LINGUE_APP, "sistema"),
+    "profilo": (scelta.PROFILI_NOMI, None),          # di base dipende dal PC
+    "modello": (("auto",) + scelta.TRASCRITTORI, "auto"),
+    "pulita": (bool, True),
+    "intestazione": (bool, False),
+    "notifica_file": (bool, False),
+    "notifica_coda": (bool, True),
+    "aggiornamenti": (bool, True),
+    "benvenuto_fatto": (bool, False),
+}
+FORMATI_BASE = ("txt",)
+TRANSITORI = ("onda", "partito")  # campi di una voce che non si ricordano alla chiusura
+
+_PAROLE = {
+    "it": {"file": "Trascritto: {nome}", "coda": "Coda finita", "coda_testo": "{n} file trascritti.",
+           "coda_uno": "1 file trascritto.", "coda_errori": " {n} da controllare.",
+           "chiedi": "Lingua incerta: {nome}", "chiedi_testo": "Apri Calam e scegli la lingua."},
+    "en": {"file": "Transcribed: {nome}", "coda": "Queue finished", "coda_testo": "{n} files transcribed.",
+           "coda_uno": "1 file transcribed.", "coda_errori": " {n} to check.",
+           "chiedi": "Uncertain language: {nome}", "chiedi_testo": "Open Calam and choose the language."},
+}
 
 
-def _dispositivo_di(p: pc.PC) -> str:
-    return "cuda" if p.regge_cohere else "cpu"
+_torch_cuda: bool | None = None
+
+
+def _torch_per_la_scheda() -> bool:
+    """Se il PyTorch installato è quello per la scheda video. Lo legge dal suo file di versione, senza importarlo
+    (importarlo costa secondi all'apertura). Nel dubbio dice sì: decide poi il lavoro vero."""
+    global _torch_cuda
+    if _torch_cuda is None:
+        _torch_cuda = True
+        try:
+            import importlib.util
+
+            origine = importlib.util.find_spec("torch")
+            testo = (Path(origine.origin).parent / "version.py").read_text(encoding="utf-8")
+            for riga in testo.splitlines():
+                if riga.startswith("cuda") and "=" in riga:
+                    _torch_cuda = "None" not in riga.split("=", 1)[1]
+        except Exception:
+            pass
+    return _torch_cuda
+
+
+def _prima_riga(e: BaseException) -> str:
+    testo = str(e).strip()
+    return testo.splitlines()[0][:300] if testo else type(e).__name__
 
 
 class Ponte:
     def __init__(self, crea_coda: Callable[[str, str], Coda] | None = None,
                  durata: Callable[[Path], float] = audio.durata,
-                 riconosci: Callable[[], pc.PC] | None = None):
+                 riconosci: Callable[[], pc.PC] | None = None,
+                 scaricatore: Callable[[catalogo.Modello, Path, Callable[[int], None], threading.Event], None]
+                 = servizi.scarica_in_un_processo,
+                 pesa: Callable[[catalogo.Modello], tuple[int, int]] = gestore.da_scaricare,
+                 notifica: Callable[[str, str], None] = servizi.notifica_windows,
+                 ultima_versione: Callable[[], dict | None] = servizi.ultima_versione):
         self._crea_coda = crea_coda
         self._durata = durata
         self._riconosci = riconosci or (lambda: pc.riconosci(modelli.cartella_calam()))
+        self._scaricatore = scaricatore
+        self._pesa = pesa
+        self._notifica = notifica
+        self._ultima_versione = ultima_versione
         self._finestra = None
         self._voci: dict[str, dict] = {}
         self._numeri = count(1)
         self._pc: pc.PC | None = None
-        self._lavora = threading.Lock()
+        self._blocco = threading.RLock()     # protegge _voci e il file della coda
+        self._lavora = threading.Lock()      # preso mentre la coda trascrive
         self._ferma = threading.Event()
+        self._pausa = threading.Event()
+        self._annulla: str | None = None     # id del file in corso da lasciar perdere
+        self._rimetti = False                # il file annullato torna in attesa (coda fermata) invece di «annullato»
         self._ultimo = 0.0
+        self._a_fuoco = True
+        self._lavori: dict[str, dict] = {}   # nome del modello → lavoro in corso (scarico, verifico, importo)
+        self._annulla_lavori: dict[str, threading.Event] = {}
+        self._ancora = False   # durante il lavoro è cambiato qualcosa: serve un altro giro
+        self._giro_fatti: set[str] = set()   # i file toccati da quando è partita la coda, per l'avviso finale
+        self._carica_coda()
 
     # --- collegamento con la finestra ----------------------------------------------------------------------------
 
     def _collega(self, finestra) -> None:
         self._finestra = finestra
 
+    def _chiudi(self) -> None:
+        """La finestra si chiude: i download in corso si fermano (ripartiranno da dove erano)."""
+        for evento in list(self._annulla_lavori.values()):
+            evento.set()
+
     def _manda(self, evento: dict) -> None:
         if self._finestra is not None:
-            self._finestra.evaluate_js(f"window.calam && calam.evento({json.dumps(evento, ensure_ascii=False)})")
+            try:
+                self._finestra.evaluate_js(f"window.calam && calam.evento({json.dumps(evento, ensure_ascii=False)})")
+            except Exception:  # la finestra si sta chiudendo
+                pass
 
     def _computer(self) -> pc.PC:
         if self._pc is None:
             self._pc = self._riconosci()
         return self._pc
 
-    def _profilo(self, dispositivo: str) -> str:
-        scelto = impostazioni.leggi().get("profilo")
-        return scelto if scelto in scelta.PROFILI_NOMI else scelta.predefinito(dispositivo)
+    def _dispositivo(self) -> str:
+        """Dove lavora davvero: la scheda video solo se regge Cohere e il PyTorch installato sa usarla."""
+        if not self._computer().regge_cohere:
+            return "cpu"
+        if self._crea_coda is None and not _torch_per_la_scheda():
+            return "cpu"
+        return "cuda"
 
-    # --- quello che chiede la pagina -----------------------------------------------------------------------------
+    # --- impostazioni --------------------------------------------------------------------------------------------
+
+    def _valori(self) -> dict:
+        salvati = impostazioni.leggi()
+        valori = {}
+        for chiave, (ammessi, base) in SCELTE.items():
+            v = salvati.get(chiave)
+            valori[chiave] = v if (isinstance(v, bool) if ammessi is bool else v in ammessi) else base
+        valori["profilo"] = valori["profilo"] or scelta.predefinito(self._dispositivo())
+        formati = [f for f in uscite.FORMATI if f in (salvati.get("formati") or ())]
+        valori["formati"] = formati or list(FORMATI_BASE)
+        uscita = salvati.get("cartella_uscita")
+        valori["cartella_uscita"] = uscita if isinstance(uscita, str) and uscita else None
+        return valori
+
+    def _profilo(self, dispositivo: str | None = None) -> str:
+        return self._valori()["profilo"]
+
+    def _lingua_app(self) -> str:
+        scelta_ = self._valori()["lingua_app"]
+        return servizi.lingua_di_windows() if scelta_ == "sistema" else scelta_
+
+    def _opzioni(self) -> Opzioni:
+        v = self._valori()
+        return Opzioni(pulita=v["pulita"], intestazione=v["intestazione"],
+                       cartella_uscita=Path(v["cartella_uscita"]) if v["cartella_uscita"] else None,
+                       formati=tuple(v["formati"]))
 
     def stato_iniziale(self) -> dict:
         p = self._computer()
-        dispositivo = _dispositivo_di(p)
-        valori = impostazioni.leggi()
+        dispositivo = self._dispositivo()
+        valori = self._valori()
+        with self._blocco:
+            voci = [dict(v) for v in self._voci.values()]
         return {
             "versione": __version__,
             "scheda": p.scheda.nome.replace("NVIDIA GeForce ", "") if p.scheda else None,
             "memoria_scheda_gb": round(p.scheda.memoria_mb / 1024) if p.scheda else None,
+            "ram_gb": round(p.ram_mb / 1024),
             "dispositivo": dispositivo,
-            "profilo": self._profilo(dispositivo),
             "profili": list(scelta.PROFILI_NOMI),
-            "tema": valori.get("tema") if valori.get("tema") in TEMI else "sistema",
-            "modalita": valori.get("modalita") if valori.get("modalita") in MODALITA else "facile",
-            "voci": list(self._voci.values()),
+            "profilo_di_base": scelta.predefinito(dispositivo),
+            **valori,
+            "lingua_sistema": servizi.lingua_di_windows(),
+            "cartella_modelli": str(modelli.cartella_calam()),
+            "lavora": self._lavora.locked(),
+            "in_pausa": self._pausa.is_set(),
+            "voci": voci,
         }
 
-    def imposta(self, chiave: str, valore: str) -> bool:
-        validi = {"tema": TEMI, "modalita": MODALITA, "profilo": scelta.PROFILI_NOMI}
-        if valore not in validi.get(chiave, ()):
+    def imposta(self, chiave: str, valore) -> bool:
+        if chiave == "formati":
+            if not isinstance(valore, list):
+                return False
+            formati = [f for f in uscite.FORMATI if f in valore]
+            if not formati:
+                return False
+            impostazioni.salva(formati=formati)
+            return True
+        if chiave == "cartella_uscita":  # qui solo per tornare «accanto all'audio»; la cartella si sceglie a parte
+            if valore is not None:
+                return False
+            impostazioni.salva(cartella_uscita=None)
+            return True
+        if chiave not in SCELTE:
+            return False
+        ammessi = SCELTE[chiave][0]
+        if not (isinstance(valore, bool) if ammessi is bool else valore in ammessi):
             return False
         impostazioni.salva(**{chiave: valore})
-        if chiave == "profilo":
+        if chiave in ("profilo", "modello"):
             self._ristima()
         return True
+
+    def scegli_cartella(self, cosa: str) -> dict:
+        """Apre la finestra di Windows per scegliere una cartella: «uscita» (dove salvare i testi) o «modelli»
+        (sposta lì tutti i modelli). Restituisce {"ok", "cartella", "messaggio"}."""
+        import webview
+
+        if self._finestra is None or cosa not in ("uscita", "modelli"):
+            return {"ok": False}
+        scelta_ = self._finestra.create_file_dialog(webview.FileDialog.FOLDER)
+        if not scelta_:
+            return {"ok": False}
+        return self._usa_cartella(cosa, Path(scelta_[0]))
+
+    def _usa_cartella(self, cosa: str, cartella: Path) -> dict:
+        if cosa == "uscita":
+            impostazioni.salva(cartella_uscita=str(cartella))
+            return {"ok": True, "cartella": str(cartella)}
+        if self._lavora.locked() or self._lavori:
+            return {"ok": False, "codice": "occupato"}
+        if os.environ.get("CALAM_MODELLI"):
+            return {"ok": False, "codice": "fissata"}
+        try:
+            nuova = gestore.sposta_cartella(cartella)
+        except gestore.ErroreGestore as e:
+            return {"ok": False, "messaggio": str(e)}
+        self._pc = None  # lo spazio libero è cambiato
+        return {"ok": True, "cartella": str(nuova)}
+
+    def fuoco(self, si: bool) -> None:
+        """La pagina dice se la finestra è in primo piano: le notifiche servono solo quando non lo è."""
+        self._a_fuoco = bool(si)
+
+    def controlla_aggiornamenti(self) -> dict | None:
+        trovata = self._ultima_versione()
+        if trovata and servizi.piu_nuova(trovata["versione"], __version__):
+            return trovata
+        return None
+
+    def apri_pagina_rilasci(self) -> bool:
+        webbrowser.open(servizi.PAGINA_RILASCI)
+        return True
+
+    # --- la coda: aggiungere, togliere, ordinare -----------------------------------------------------------------
 
     def scegli_file(self) -> list[dict]:
         import webview
@@ -100,64 +280,124 @@ class Ponte:
 
     def aggiungi(self, percorsi: list[str]) -> list[dict]:
         """Aggiunge file o cartelle intere alla coda; restituisce le voci nuove."""
-        presenti = {v["percorso"] for v in self._voci.values()}
-        nuove = []
+        with self._blocco:
+            presenti = {v["percorso"] for v in self._voci.values()}
+        lette = []  # le durate si leggono fuori dal lucchetto: ffprobe su un disco lento non ferma la coda
         for f in audio.raccogli([Path(p) for p in percorsi]):
             if str(f) in presenti or not f.is_file():
                 continue
-            voce = {"id": f"v{next(self._numeri)}", "nome": f.name, "percorso": str(f), "durata": 0.0,
-                    "stima": None, "stato": "attesa", "lingua": None, "sicurezza": None, "motore": None,
-                    "fatti": 0, "pezzi": 0, "uscite": [], "messaggio": "", "secondi": 0.0}
-            try:
-                voce["durata"] = self._durata(f)
-            except audio.AudioIllegibile as e:
-                voce.update(stato="errore", messaggio=str(e))
-            self._voci[voce["id"]] = voce
             presenti.add(str(f))
-            nuove.append(voce)
-        self._ristima()
-        return nuove
+            try:
+                lette.append((f, self._durata(f), None))
+            except Exception as e:  # file rovinato, ffprobe che manca o che non risponde
+                lette.append((f, 0.0, e))
+        nuove = []
+        with self._blocco:
+            gia = {v["percorso"] for v in self._voci.values()}
+            for f, durata, errore in lette:
+                if str(f) in gia:
+                    continue
+                voce = self._voce_nuova(f)
+                voce["durata"] = durata
+                if errore is not None:
+                    voce.update(stato="errore", messaggio=_prima_riga(errore),
+                                codice="illeggibile" if isinstance(errore, audio.AudioIllegibile) else None)
+                self._voci[voce["id"]] = voce
+                nuove.append(voce)
+            self._ristima()
+            self._salva_coda()
+            return [dict(v) for v in nuove]
+
+    def _voce_nuova(self, f: Path) -> dict:
+        return {"id": f"v{next(self._numeri)}", "nome": f.name, "percorso": str(f), "durata": 0.0,
+                "stima": None, "stato": "attesa", "lingua": None, "sicurezza": None, "lingua_scelta": False,
+                "candidate": [], "motore": None, "titolo_motore": None, "fatti": 0, "pezzi": 0, "uscite": [],
+                "messaggio": "", "codice": None, "secondi": 0.0, "onda": None, "partito": None}
 
     def togli(self, id: str) -> bool:
-        voce = self._voci.get(id)
-        if voce is None or voce["stato"] in ("lingua", "corso"):
-            return False
-        del self._voci[id]
+        with self._blocco:
+            voce = self._voci.get(id)
+            if voce is None or voce["stato"] in ("lingua", "corso"):
+                return False
+            del self._voci[id]
+            self._salva_coda()
         return True
 
     def svuota_fatti(self) -> int:
-        via = [i for i, v in self._voci.items() if v["stato"] in ("fatto", "errore", "saltato")]
-        for i in via:
-            del self._voci[i]
+        with self._blocco:
+            via = [i for i, v in self._voci.items() if v["stato"] in ("fatto", "errore", "saltato", "annullato")]
+            for i in via:
+                del self._voci[i]
+            self._salva_coda()
         return len(via)
 
-    def modelli(self) -> list[dict]:
-        righe = []
-        for s in gestore.stato():
-            m = s.modello
-            righe.append({
-                "nome": m.nome, "titolo": m.titolo, "uso": m.uso, "lingue": m.lingue, "qualita": m.qualita,
-                "licenza": m.licenza, "mega": m.mega,
-                "ora_gpu": round(3600 / m.gpu) if m.gpu else None, "ora_cpu": round(3600 / m.cpu) if m.cpu else None,
-                "dove": "calam" if s.in_calam else "altrove" if s.altrove else "manca",
-                "fonte": s.altrove[0].fonte if s.altrove and not s.in_calam else None,
-            })
-        return righe
+    def sposta(self, id: str, posizione: int) -> bool:
+        """Mette il file alla posizione data (0 = primo). Vale anche mentre la coda lavora, per i file in attesa."""
+        with self._blocco:
+            if id not in self._voci:
+                return False
+            ordine = [i for i in self._voci if i != id]
+            ordine.insert(max(0, min(int(posizione), len(ordine))), id)
+            self._voci = {i: self._voci[i] for i in ordine}
+            self._salva_coda()
+        return True
+
+    def imposta_lingua(self, id: str, codice: str | None) -> dict | None:
+        """Sceglie a mano la lingua di un file non ancora trascritto (None = la riconosce Calam)."""
+        with self._blocco:
+            voce = self._voci.get(id)
+            if voce is None or voce["stato"] not in ("attesa", "chiedi", "saltato", "errore", "annullato"):
+                return None
+            if codice is not None and (not isinstance(codice, str) or not 2 <= len(codice) <= 3):
+                return None
+            if self._lavora.locked():
+                # una copia: il giro in corso, che ha già preparato questo file con la lingua vecchia, lo salta
+                # e lo riprende il giro dopo con quella nuova
+                voce = self._voci[id] = dict(voce)
+                self._ancora = True
+            voce.update(lingua=codice, lingua_scelta=codice is not None, sicurezza=None, candidate=[],
+                        stato="attesa", messaggio="", codice=None, motore=None, titolo_motore=None, stima=None)
+            self._ristima()
+            self._salva_coda()
+            return dict(voce)
+
+    def riprova(self, id: str) -> dict | None:
+        """Rimette in attesa un file non riuscito, saltato o annullato."""
+        with self._blocco:
+            voce = self._voci.get(id)
+            if voce is None or voce["stato"] not in ("errore", "saltato", "annullato"):
+                return None
+            if not Path(voce["percorso"]).is_file():
+                return None
+            if not voce["durata"]:
+                try:
+                    voce["durata"] = self._durata(Path(voce["percorso"]))
+                except audio.AudioIllegibile as e:
+                    voce.update(stato="errore", messaggio=str(e))
+                    return dict(voce)
+            voce.update(stato="attesa", messaggio="", codice=None, fatti=0, pezzi=0, uscite=[], secondi=0.0)
+            self._ristima()
+            self._salva_coda()
+            return dict(voce)
+
+    # --- la coda: i testi ----------------------------------------------------------------------------------------
 
     def testo(self, id: str) -> str:
-        voce = self._voci.get(id)
-        for u in (voce or {}).get("uscite", []):
-            if u.endswith(".txt"):
-                try:
-                    return Path(u).read_text(encoding="utf-8")
-                except OSError:
-                    return ""
+        """Il testo trascritto: il .txt semplice se c'è, altrimenti quello con gli orari o i sottotitoli."""
+        with self._blocco:
+            scritte = list((self._voci.get(id) or {}).get("uscite", []))
+        ordine = sorted(scritte, key=lambda u: (not u.endswith(".txt"), u.endswith(" - orari.txt")))
+        for u in ordine:
+            try:
+                return Path(u).read_text(encoding="utf-8")
+            except OSError:
+                continue
         return ""
 
     def apri(self, percorso: str) -> bool:
         if not Path(percorso).exists():
             return False
-        os.startfile(percorso)  # noqa: S606 (apre il testo con il programma di Windows)
+        os.startfile(percorso)  # noqa: S606 (apre il testo o la cartella con il programma di Windows)
         return True
 
     def mostra_nella_cartella(self, percorso: str) -> bool:
@@ -166,14 +406,33 @@ class Ponte:
         subprocess.Popen(["explorer", "/select,", str(Path(percorso))])
         return True
 
+    # --- la coda: partire, pausa, fermare ------------------------------------------------------------------------
+
     def trascrivi(self) -> bool:
         """Parte con i file in attesa, in un filo a parte; restituisce False se sta già lavorando.
         I file aggiunti mentre lavora entrano nel giro successivo, senza ripremere Trascrivi."""
-        da_fare = [v for v in self._voci.values() if v["stato"] == "attesa"]
-        if not da_fare or not self._lavora.acquire(blocking=False):
+        with self._blocco:
+            attesa = any(v["stato"] == "attesa" for v in self._voci.values())
+        if not attesa or not self._lavora.acquire(blocking=False):
             return False
         self._ferma.clear()
-        threading.Thread(target=self._lavoro, args=(da_fare,), daemon=True, name="calam-coda").start()
+        self._pausa.clear()
+        threading.Thread(target=self._lavoro, daemon=True, name="calam-coda").start()
+        return True
+
+    def pausa(self) -> bool:
+        """Sospende il lavoro al prossimo pezzo, senza perdere quello già fatto. Il modello resta caricato."""
+        if not self._lavora.locked():
+            return False
+        self._pausa.set()
+        self._manda({"tipo": "pausa", "si": True})
+        return True
+
+    def riprendi(self) -> bool:
+        if not self._pausa.is_set():
+            return False
+        self._pausa.clear()
+        self._manda({"tipo": "pausa", "si": False})
         return True
 
     def ferma(self) -> bool:
@@ -181,49 +440,296 @@ class Ponte:
         if not self._lavora.locked():
             return False
         self._ferma.set()
+        self._pausa.clear()
+        return True
+
+    def ferma_subito(self) -> bool:
+        """Ferma la coda adesso e libera la scheda video: il file in corso torna in attesa e ripartirà da capo."""
+        if not self._lavora.locked():
+            return False
+        with self._blocco:
+            corrente = next((v["id"] for v in self._voci.values() if v["stato"] == "corso"), None)
+        self._rimetti = True
+        self._annulla = corrente
+        self._ferma.set()
+        self._pausa.clear()
+        return True
+
+    def annulla(self, id: str) -> bool:
+        """Lascia perdere il file in corso: la coda passa al successivo."""
+        voce = self._voci.get(id)
+        if voce is None or voce["stato"] != "corso":
+            return False
+        self._annulla = id
         return True
 
     # --- il lavoro -----------------------------------------------------------------------------------------------
 
+    def _modello_scelto(self) -> str | None:
+        scelto = self._valori()["modello"]
+        return None if scelto == "auto" else scelto
+
     def _ristima(self) -> None:
-        dispositivo = _dispositivo_di(self._computer())
-        primo = scelta.PROFILI[(dispositivo, self._profilo(dispositivo))][0]
+        dispositivo = self._dispositivo()
+        forzato = self._modello_scelto()
+        primo = forzato or scelta.PROFILI[(dispositivo, self._profilo())][0]
         for v in self._voci.values():
             if v["stato"] == "attesa":
                 v["stima"] = scelta.stima_secondi(v["durata"], v["motore"] or primo, dispositivo)
 
-    def _lavoro(self, voci: list[dict]) -> None:
-        giro = voci
+    def _ferma_o_aspetta(self) -> bool:
+        """Tra un file e l'altro: in pausa aspetta qui; poi dice se la coda va fermata."""
+        while self._pausa.is_set() and not self._ferma.is_set():
+            time.sleep(0.1)
+        return self._ferma.is_set()
+
+    def _lavoro(self) -> None:
+        giro: list[dict] = []
+        self._giro_fatti = set()
         try:
             if self._crea_coda is None:
                 from calam import cli
 
-                dispositivo = cli._dispositivo(False)
-                coda = cli.crea_coda(dispositivo, self._profilo(dispositivo))
+                dispositivo = "cuda" if self._dispositivo() == "cuda" and cli._dispositivo(False) == "cuda" else "cpu"
+                coda = cli.crea_coda(dispositivo, self._profilo(), self._modello_scelto())
             else:
-                dispositivo = _dispositivo_di(self._computer())
-                coda = self._crea_coda(dispositivo, self._profilo(dispositivo))
-            while giro and not self._ferma.is_set():
+                dispositivo = self._dispositivo()
+                coda = self._crea_coda(dispositivo, self._profilo())
+            while not self._ferma.is_set():
+                with self._blocco:
+                    giro = [v for v in self._voci.values() if v["stato"] == "attesa"]
+                    for v in giro:
+                        v["stato"] = "attesa" if v["lingua"] else "lingua"
+                if not giro:
+                    break
+                self._ancora = False
+                self._manda({"tipo": "via", "voci": giro})
                 per_percorso = {v["percorso"]: v for v in giro}
-                for v in giro:
-                    v["stato"] = "lingua"
-                self._manda({"tipo": "via", "ids": [v["id"] for v in giro]})
-                coda.esegui([Path(v["percorso"]) for v in giro], Opzioni(),
-                            _Racconta(self, per_percorso, dispositivo), ferma=self._ferma.is_set)
-                for v in giro:  # fermata: i file non iniziati tornano in attesa
-                    if v["stato"] in ("lingua", "attesa"):
-                        v["stato"] = "attesa"
-                        self._manda({"tipo": "voce", "voce": v})
-                giro = [v for v in self._voci.values() if v["stato"] == "attesa" and v not in giro]
+                racconta = _Racconta(self, per_percorso, dispositivo)
+                coda.esegui([Path(v["percorso"]) for v in giro], self._opzioni(), racconta,
+                            ferma=self._ferma_o_aspetta,
+                            lingue={Path(v["percorso"]): v["lingua"] for v in giro if v["lingua"]},
+                            prossimo=racconta.prossimo)
+                with self._blocco:
+                    for v in giro:  # fermata a metà riconoscimento: tornano in attesa
+                        if v["stato"] == "lingua":
+                            v["stato"] = "attesa"
+                            self._manda({"tipo": "voce", "voce": v})
+                    self._salva_coda()
+                if not racconta.cambiate and not self._ancora:  # niente è andato avanti: meglio fermarsi
+                    break
         except Exception as e:  # un modello che manca o un errore di caricamento: lo dice alla pagina
-            for v in giro:
-                if v["stato"] in ("attesa", "lingua", "corso"):
-                    v.update(stato="errore", messaggio=str(e).splitlines()[0][:300] if str(e) else type(e).__name__)
-                    self._manda({"tipo": "voce", "voce": v})
+            mancano = [m.nome for m in catalogo.CATALOGO if set(m.repos) & set(getattr(e, "repos", ()))]
+            with self._blocco:
+                for v in giro or list(self._voci.values()):  # senza giro: non è partito niente, vale per tutti
+                    if v["stato"] in ("attesa", "lingua", "corso"):
+                        v.update(stato="errore", messaggio=_prima_riga(e),
+                                 codice="modello_mancante" if isinstance(e, modelli.ModelloMancante) else None)
+                        if mancano:
+                            v["mancano"] = mancano
+                        self._manda({"tipo": "voce", "voce": v})
+                self._salva_coda()
         finally:
+            fermata = self._ferma.is_set()
             self._ferma.clear()
+            self._pausa.clear()
+            self._annulla, self._rimetti = None, False
             self._lavora.release()
             self._manda({"tipo": "finito"})
+            if not fermata:
+                self._avvisa_fine_coda()
+
+    def _avvisa(self, chiave: str, titolo: str, testo: str) -> None:
+        if self._a_fuoco or not self._valori().get(chiave, True):
+            return
+        try:
+            self._notifica(titolo, testo)
+        except Exception:
+            pass
+
+    def _avvisa_fine_coda(self) -> None:
+        p = _PAROLE[self._lingua_app()]
+        with self._blocco:
+            stati = [v["stato"] for v in self._voci.values() if v["id"] in self._giro_fatti]
+        fatti = stati.count("fatto")
+        guasti = stati.count("errore") + stati.count("chiedi")
+        if not fatti and not guasti:
+            return
+        testo = p["coda_uno"] if fatti == 1 else p["coda_testo"].format(n=fatti)
+        if guasti:
+            testo += p["coda_errori"].format(n=guasti)
+        self._avvisa("notifica_coda", p["coda"], testo)
+
+    # --- la memoria della coda -----------------------------------------------------------------------------------
+
+    def _file_coda(self) -> Path:
+        return impostazioni.cartella_utente() / "coda.json"
+
+    def _salva_coda(self) -> None:
+        with self._blocco:
+            voci = [{k: v for k, v in voce.items() if k not in TRANSITORI} for voce in self._voci.values()]
+        file = self._file_coda()
+        try:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            temporaneo = file.with_suffix(".parziale")
+            temporaneo.write_text(json.dumps(voci, ensure_ascii=False), encoding="utf-8")
+            os.replace(temporaneo, file)
+        except OSError:
+            pass  # la coda funziona lo stesso, solo non verrà ricordata
+
+    def _carica_coda(self) -> None:
+        try:
+            salvate = json.loads(self._file_coda().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        if not isinstance(salvate, list):
+            return
+        massimo = 0
+        for s in salvate:
+            if not isinstance(s, dict) or not isinstance(s.get("percorso"), str):
+                continue
+            f = Path(s["percorso"])
+            voce = self._voce_nuova(f) | {k: v for k, v in s.items() if k not in TRANSITORI}
+            if voce["stato"] in ("lingua", "corso"):  # Calam è stata chiusa a metà: si rifà da capo
+                voce.update(stato="attesa", fatti=0, pezzi=0)
+            if voce["stato"] != "fatto" and not f.is_file():
+                continue  # il file non c'è più
+            numero = str(voce["id"]).lstrip("v")
+            massimo = max(massimo, int(numero) if numero.isdigit() else 0)
+            self._voci[voce["id"]] = voce
+        self._numeri = count(massimo + 1)
+
+    # --- i modelli -----------------------------------------------------------------------------------------------
+
+    def modelli(self) -> dict:
+        p = self._computer()
+        dispositivo = self._dispositivo()
+        servono, facoltativi = pc.consigliati(p)
+        cartella = modelli.cartella_calam()
+        righe = []
+        for s in gestore.stato():
+            m = s.modello
+            righe.append({
+                "nome": m.nome, "titolo": m.titolo, "uso": m.uso, "lingue": m.lingue, "qualita": m.qualita,
+                "licenza": m.licenza, "mega": m.mega, "repo": m.repo,
+                "ora_gpu": round(3600 / m.gpu) if m.gpu else None, "ora_cpu": round(3600 / m.cpu) if m.cpu else None,
+                "dove": "calam" if s.in_calam else "altrove" if s.altrove else "manca",
+                "fonte": s.altrove[0].fonte if s.altrove else None,
+                "byte": s.in_calam.byte if s.in_calam else s.altrove[0].byte if s.altrove else 0,
+                "doppie": len(s.altrove) if s.in_calam else max(0, len(s.altrove) - 1),
+                "consiglio": "serve" if m in servono else "facoltativo" if m in facoltativi else None,
+                "profili": [nome for nome in scelta.PROFILI_NOMI if m.nome in scelta.PROFILI[(dispositivo, nome)]],
+                "riconosce_lingua": m.repo in modelli.WHISPER_TURBO,
+                "lavoro": self._lavori.get(m.nome),
+            })
+        return {"cartella": str(cartella), "libero_gb": round(pc.libero_mb(cartella) / 1024, 1),
+                "fissata": bool(os.environ.get("CALAM_MODELLI")), "avviso_buzz": gestore.AVVISO_BUZZ,
+                "righe": righe}
+
+    def _avvia_lavoro(self, nome: str, cosa: str, fai: Callable[[catalogo.Modello, dict], str | None]) -> bool:
+        """Fa partire un lavoro lungo su un modello in un filo a parte. `fai` restituisce un messaggio se non va."""
+        if nome not in catalogo.NOMI or nome in self._lavori:
+            return False
+        m = catalogo.per_nome(nome)
+        lavoro = {"cosa": cosa, "fatti": 0, "totale": 0}
+        annulla = threading.Event()
+        self._lavori[nome] = lavoro
+
+        def filo() -> None:
+            esito = {"ok": True, "cosa": cosa}
+            try:
+                problema = fai(m, lavoro | {"_annulla": annulla})
+                if annulla.is_set():
+                    esito = {"ok": False, "cosa": cosa, "codice": "annullato"}
+                elif problema:
+                    esito = {"ok": False, "cosa": cosa, "messaggio": problema}
+            except Exception as e:  # "errore": il lavoro non è riuscito (diverso da: ha trovato dei problemi)
+                esito = {"ok": False, "cosa": cosa, "codice": "errore", "messaggio": _prima_riga(e)}
+            finally:
+                self._lavori.pop(nome, None)
+                self._annulla_lavori.pop(nome, None)
+                self._pc = None
+                self._manda({"tipo": "modello", "nome": nome, "lavoro": None, "esito": esito})
+
+        self._annulla_lavori[nome] = annulla
+        threading.Thread(target=filo, daemon=True, name=f"calam-{cosa}-{nome}").start()
+        return True
+
+    def _avanza_lavoro(self, nome: str, fatti: int, totale: int) -> None:
+        lavoro = self._lavori.get(nome)
+        if lavoro is None:
+            return
+        lavoro.update(fatti=fatti, totale=totale)
+        self._manda({"tipo": "modello", "nome": nome, "lavoro": lavoro})
+
+    def scarica_modello(self, nome: str, da_capo: bool = False) -> bool:
+        def fai(m: catalogo.Modello, lavoro: dict) -> str | None:
+            cartella = modelli.cartella_calam()
+            totale, manca = self._pesa(m)  # chiede a internet: se non risponde ci si ferma qui, senza toccare niente
+            if da_capo:
+                gestore.cancella(m)
+                totale, manca = self._pesa(m)
+            if manca and pc.libero_mb(cartella) * 2**20 < manca * 1.05:
+                return "spazio"
+            self._avanza_lavoro(m.nome, totale - manca, totale)
+            if manca:
+                self._scaricatore(m, cartella, lambda arrivati: self._avanza_lavoro(
+                    m.nome, min(totale, totale - manca + arrivati), totale), lavoro["_annulla"])
+            return None
+
+        return self._avvia_lavoro(nome, "scarico", fai)
+
+    def riscarica_modello(self, nome: str) -> bool:
+        if self._lavora.locked():
+            return False
+        return self.scarica_modello(nome, da_capo=True)
+
+    def annulla_lavoro(self, nome: str) -> bool:
+        evento = self._annulla_lavori.get(nome)
+        if evento is None:
+            return False
+        evento.set()
+        return True
+
+    def verifica_modello(self, nome: str) -> bool:
+        def fai(m: catalogo.Modello, lavoro: dict) -> str | None:
+            totale = next((s.in_calam.byte for s in gestore.stato() if s.modello == m and s.in_calam), 0)
+            letti = 0
+            ultimo = 0.0
+
+            def avanza(n: int) -> None:
+                nonlocal letti, ultimo
+                letti += n
+                if time.monotonic() - ultimo > 0.3:
+                    ultimo = time.monotonic()
+                    self._avanza_lavoro(m.nome, min(letti, totale), totale)
+
+            problemi = gestore.verifica(m, online=False, avanzamento=avanza)
+            return "; ".join(problemi) if problemi else None
+
+        return self._avvia_lavoro(nome, "verifico", fai)
+
+    def importa_modello(self, nome: str) -> bool:
+        """Porta in Calam un modello già sul PC (cache di Hugging Face o Buzz) e toglie le copie doppie."""
+        def fai(m: catalogo.Modello, lavoro: dict) -> str | None:
+            porta, doppie = gestore.piano_importazione([s for s in gestore.stato() if s.modello == m])
+            for c in porta:
+                gestore.importa(c)
+            if any(s.in_calam for s in gestore.stato() if s.modello == m):
+                for c in doppie:
+                    gestore.togli_copia(c)
+            return None
+
+        return self._avvia_lavoro(nome, "importo", fai)
+
+    def cancella_modello(self, nome: str) -> dict:
+        if self._lavora.locked():
+            return {"ok": False, "codice": "occupato"}
+        if nome not in catalogo.NOMI or nome in self._lavori:
+            return {"ok": False}
+        liberati = gestore.cancella(catalogo.per_nome(nome))
+        self._pc = None
+        return {"ok": True, "byte": liberati}
 
 
 class _Racconta:
@@ -231,6 +737,10 @@ class _Racconta:
 
     def __init__(self, ponte: Ponte, voci: dict[str, dict], dispositivo: str):
         self.ponte, self.voci, self.dispositivo = ponte, voci, dispositivo
+        self.cambiate = 0
+        self._mandati: list[list] = []   # i blocchi di testo già mandati per il file in corso
+        self._ultimo_testo = 0.0
+        self._da_chiedere: set[str] = set()
 
     def _voce(self, v: Voce) -> dict:
         return self.voci[str(v.file)]
@@ -238,34 +748,108 @@ class _Racconta:
     def _manda(self, voce: dict) -> None:
         self.ponte._manda({"tipo": "voce", "voce": voce})
 
+    def prossimo(self, restanti: list[Voce]) -> Voce | None:
+        """Il primo, nell'ordine della coda di adesso, tra i file ancora in attesa (qualcuno può essere stato tolto)."""
+        per_percorso = {str(v.file): v for v in restanti}
+        with self.ponte._blocco:
+            for d in self.ponte._voci.values():
+                if d["stato"] == "attesa" and d["percorso"] in per_percorso and self.voci.get(d["percorso"]) is d:
+                    return per_percorso[d["percorso"]]
+        return None
+
     def lingua_trovata(self, v: Voce) -> None:
         d = self._voce(v)
-        d.update(lingua=v.lingua.codice, sicurezza=round(v.lingua.sicurezza, 2), durata=v.durata, stato="attesa")
+        d.update(lingua=v.lingua.codice, sicurezza=round(v.lingua.sicurezza, 2), durata=v.durata, stato="attesa",
+                 candidate=list(dict.fromkeys((v.lingua.codice,) + tuple(v.lingua.tratti))))
         self._manda(d)
 
     def conferma_lingua(self, v: Voce) -> str | None:
-        return v.lingua.codice if v.lingua else None  # per ora tiene la lingua più probabile
+        self._da_chiedere.add(str(v.file))  # non blocca la coda: lo chiede alla pagina e va avanti con gli altri
+        return None
+
+    def _aspetta(self, d: dict) -> None:
+        """La pausa: aspetta qui finché non si riprende; poi, se il file è stato annullato, lo lascia."""
+        while self.ponte._pausa.is_set() and self.ponte._annulla != d["id"]:
+            time.sleep(0.1)
+        if self.ponte._annulla == d["id"]:
+            raise Annullata
 
     def inizio(self, v: Voce, indice: int, totale: int) -> None:
         d = self._voce(v)
-        d.update(stato="corso", motore=v.motore, fatti=0, pezzi=0,
+        self._mandati = []
+        d.update(stato="corso", motore=v.motore, fatti=0, pezzi=0, codice=None,
                  stima=scelta.stima_secondi(v.durata, v.motore, self.dispositivo) if v.motore else None)
         d["titolo_motore"] = catalogo.per_nome(v.motore).titolo if v.motore in catalogo.NOMI else v.motore
         d["partito"] = time.time()
         self._manda(d)
 
+    def audio_caricato(self, v: Voce, suono) -> None:
+        if not isinstance(suono, np.ndarray) or suono.size < BARRE_ONDA:
+            return
+        d = self._voce(v)
+        d["onda"] = onda(suono)
+        self.ponte._manda({"tipo": "onda", "id": d["id"], "onda": d["onda"]})
+
     def avanzamento(self, v: Voce, fatti: int, pezzi: int) -> None:
+        d = self._voce(v)
+        self._aspetta(d)
         adesso = time.monotonic()
         if fatti != pezzi and adesso - self.ponte._ultimo < INTERVALLO_AVANZAMENTO:
             return
         self.ponte._ultimo = adesso
-        d = self._voce(v)
         d.update(fatti=fatti, pezzi=pezzi)
         self.ponte._manda({"tipo": "avanzamento", "id": d["id"], "fatti": fatti, "pezzi": pezzi})
 
+    def testo(self, v: Voce, finora: list) -> None:
+        adesso = time.monotonic()
+        if adesso - self._ultimo_testo < INTERVALLO_TESTO:
+            return
+        self._ultimo_testo = adesso
+        blocchi = [[round(b.inizio), b.testo] for b in segmenti.blocchi(finora, v.lingua.codice if v.lingua else "")]
+        da = next((i for i, (a, b) in enumerate(zip(self._mandati, blocchi)) if a != b),
+                  min(len(self._mandati), len(blocchi)))
+        if da == len(blocchi) == len(self._mandati):
+            return
+        self._mandati = blocchi
+        self.ponte._manda({"tipo": "testo", "id": self._voce(v)["id"], "da": da, "blocchi": blocchi[da:]})
+
     def fine(self, v: Voce) -> None:
         d = self._voce(v)
-        stati = {Stato.FATTO: "fatto", Stato.ERRORE: "errore", Stato.SALTATO: "saltato"}
+        self.cambiate += 1
+        self.ponte._giro_fatti.add(d["id"])
+        stati = {Stato.FATTO: "fatto", Stato.ERRORE: "errore", Stato.SALTATO: "saltato", Stato.ANNULLATO: "annullato"}
         d.update(stato=stati[v.stato], messaggio=v.messaggio, uscite=[str(u) for u in v.uscite],
-                 secondi=round(v.secondi, 1), motore=v.motore)
+                 secondi=round(v.secondi, 1), motore=v.motore, codice=None)
+        ponte = self.ponte
+        parole = _PAROLE[ponte._lingua_app()]
+        if v.stato is Stato.ANNULLATO:
+            if ponte._annulla == d["id"]:
+                ponte._annulla = None
+            if ponte._rimetti:
+                d.update(stato="attesa", messaggio="", fatti=0, pezzi=0)
+            else:
+                d["codice"] = "annullato"
+        elif v.stato is Stato.SALTATO and str(v.file) in self._da_chiedere:
+            d.update(stato="chiedi", codice="lingua_incerta")
+            ponte._avvisa("notifica_coda", parole["chiedi"].format(nome=d["nome"]), parole["chiedi_testo"])
+        elif v.stato is Stato.SALTATO and v.motore is None and v.lingua:
+            d["codice"] = "nessun_modello"
+        elif v.stato is Stato.ERRORE:
+            d["codice"] = v.tipo_errore
+        elif v.stato is Stato.FATTO:
+            ponte._avvisa("notifica_file", parole["file"].format(nome=d["nome"]),
+                          Path(d["uscite"][0]).name if d["uscite"] else "")
         self._manda(d)
+        ponte._salva_coda()
+
+
+def onda(suono: np.ndarray, barre: int = BARRE_ONDA) -> list[int]:
+    """L'altezza (da 8 a 100) di ogni barra della forma d'onda: il volume medio di quel tratto di audio."""
+    passo = max(1, suono.size // 2_000_000)  # un campione ogni tanti: per il disegno basta, e non raddoppia la memoria
+    ridotto = np.abs(suono[::passo])
+    lunghezza = ridotto.size // barre
+    if lunghezza == 0:
+        return [8] * barre
+    volumi = ridotto[:lunghezza * barre].reshape(barre, lunghezza).mean(axis=1)
+    tetto = float(np.percentile(volumi, 95)) or 1.0
+    return [int(round(8 + 92 * min(1.0, float(x) / tetto) ** 0.7)) for x in volumi]

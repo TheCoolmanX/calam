@@ -47,6 +47,7 @@ class MotoreParakeet:
         pulita: bool = True,
         orari: bool = False,
         avanzamento: Callable[[int, int], None] | None = None,
+        parziale: Callable[[list[Segmento]], None] | None = None,
     ) -> list[Segmento]:
         """Un segmento per pezzo di parlato, con l'orario di ogni parola (Parakeet lo dà sempre, senza costi)."""
         tagli = pause.pezzi(audio)
@@ -59,6 +60,8 @@ class MotoreParakeet:
                 fini = r.end_timestamps or r.timestamps or []
                 parole = unisci_pezzi(list(zip(r.timestamps or [], fini, r.tokens or [])), inizio)
                 segmenti.append(Segmento(round(inizio, 2), round(f / FREQUENZA, 2), r.text.strip(), parole))
+            if parziale:
+                parziale(segmenti)
             if avanzamento:
                 avanzamento(min(da + GRUPPO, len(tagli)), len(tagli))
         return segmenti

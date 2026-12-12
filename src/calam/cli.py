@@ -416,7 +416,8 @@ def finestra(arg: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     for flusso in (sys.stdout, sys.stderr):
-        flusso.reconfigure(encoding="utf-8")
+        if flusso is not None:  # senza terminale (pythonw, collegamento del menu Start) non ci sono
+            flusso.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(prog="calam", description="Trascrizione locale di lezioni e riunioni.")
     parser.add_argument("--version", action="version", version=f"Calam {__version__}")
     comandi = parser.add_subparsers(dest="comando")

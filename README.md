@@ -3,7 +3,8 @@
 Trascrizione locale di lezioni e riunioni lunghe, per Windows. Lavora sulla scheda video quando c'è, sceglie il
 modello migliore per ogni lingua e non manda niente su internet.
 
-> Stato: motore da riga di comando completo e prima finestra (versione 0.1). L'app per tutti arriva con la 1.0.
+> Stato: versione 0.1, in prova. La finestra ha tutte le schermate della 1.0 (benvenuto, coda, modelli,
+> impostazioni, italiano e inglese); l'installer è scritto ma non ancora provato su un PC pulito.
 > Le decisioni di progetto sono in [docs/progetto.md](docs/progetto.md).
 
 ## Cosa fa oggi
@@ -31,9 +32,19 @@ Su una RTX 4060 (8 GB) con Cohere un'ora di audio si trascrive in meno di un min
 
 ## Uso
 
-La finestra si apre con `calam` (o `calam finestra`): si trascinano dentro audio, video o cartelle e si preme
-Trascrivi. In alto la coda con l'ora in cui finisce e una linea del tempo, sotto i file, a destra il testo.
-Modalità Facile o Esperto (che mostra anche modello e probabilità della lingua), tema chiaro o scuro.
+La finestra si apre con `calam` (o `calam finestra`). La prima volta guarda il PC (scheda video, memoria, spazio) e
+propone i modelli da scaricare, dicendo quanto pesano. Poi si trascinano dentro audio, video o cartelle e si preme
+Trascrivi.
+
+- **Coda**: l'ora in cui finisce, una linea del tempo, la forma d'onda del file in corso e, a destra, il testo che
+  si scrive mentre Calam trascrive. Si può mettere in pausa, annullare un file, cambiare l'ordine trascinando le
+  righe, scegliere la lingua di un file. Se chiudi Calam la coda resta e la ritrovi alla riapertura. A fine coda
+  arriva una notifica di Windows.
+- **Modelli**: quali ci sono, quanto pesano, a cosa servono; scarica, verifica, cancella, porta in Calam quelli già
+  scaricati da altri programmi.
+- **Impostazioni**: profilo, testo pulito o parola per parola, cosa salvare (testo, testo con orari, sottotitoli) e
+  dove, avvisi, tema chiaro o scuro, italiano o inglese, Facile o Esperto (che mostra anche modello e probabilità
+  della lingua), controllo degli aggiornamenti.
 
 Dalla riga di comando:
 
@@ -60,7 +71,21 @@ calam modelli cartella "D:\Modelli"                 # sposta tutti i modelli in 
 
 Senza installazione: `python -m calam …` dalla cartella `src`.
 
-## Requisiti (per ora)
+## Installazione
+
+L'installer per Windows (`Calam-<versione>-installa.exe`) sarà nelle Release. È leggero: installa Calam per il solo
+utente, senza diritti di amministratore, e al primo avvio scarica Python e i componenti adatti al PC (circa 2,8 GB
+con una scheda video NVIDIA, circa 400 MB senza; le cifre sono stime). Lo dice prima e aspetta la conferma. Come
+costruirlo: [installer/LEGGIMI.md](installer/LEGGIMI.md).
+
+### «Windows ha protetto il PC»
+
+L'installer non ha una firma digitale (costa diverse centinaia di euro l'anno e Calam è gratuito), quindi la prima
+volta Windows SmartScreen può mostrare l'avviso «Windows ha protetto il PC». Per installare premi **Ulteriori
+informazioni** e poi **Esegui comunque**. Per controllare il file, confronta la sua impronta SHA-256
+(`Get-FileHash Calam-<versione>-installa.exe` in PowerShell) con quella scritta nella Release.
+
+## Requisiti per usarlo dal codice
 
 - Windows 10 o 11, Python 3.12 o più recente, [ffmpeg](https://ffmpeg.org) nel PATH.
 - Scheda video NVIDIA con almeno 6 GB per Cohere (senza, funziona sul processore ma molto più lentamente).
@@ -80,7 +105,10 @@ I test non usano registrazioni personali: solo suoni generati al momento.
 
 ## Modelli e licenze
 
-- Calam: [GPL-3.0](LICENSE).
+- Calam: [GPL-3.0](LICENSE). I crediti completi dell'installer sono in [installer/crediti.txt](installer/crediti.txt).
+- [FFmpeg](https://ffmpeg.org) legge audio e video. L'installer ne include una build LGPL di
+  [BtbN](https://github.com/BtbN/FFmpeg-Builds); FFmpeg è un marchio di Fabrice Bellard.
+- [uv](https://github.com/astral-sh/uv) di Astral (MIT o Apache-2.0) prepara Python al primo avvio.
 - [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0): Apache-2.0.
 - [Whisper](https://github.com/openai/whisper) (via [faster-whisper](https://github.com/SYSTRAN/faster-whisper)): MIT.
 - Caratteri inclusi nella finestra, licenza [SIL Open Font License 1.1](src/calam/interfaccia/caratteri):
