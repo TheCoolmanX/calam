@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- Una schermata di Calam con i dati di prova, ingrandita 1,6 volte per essere nitida.
+     Tutto quello che segue "?" va alla pagina dell'app, per esempio:
+     finestra.html?prova=1&schermo=modelli  ->  viewport 2112x1440 -->
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Calam · schermata</title>
+<link rel="stylesheet" href="comune.css">
+<style>
+  :root { --scala: 1.6; --l: 1320px; --a: 900px; }
+  body { width: calc(var(--l) * var(--scala)); height: calc(var(--a) * var(--scala)); }
+  .vetro { width: 100%; height: 100%; overflow: hidden; border-radius: 22px; position: relative; }
+  iframe {
+    width: var(--l); height: var(--a); border: 0; display: block;
+    transform: scale(var(--scala)); transform-origin: 0 0;
+  }
+  .vetro::after { content: ""; position: absolute; inset: 0; border-radius: 22px; box-shadow: inset 0 0 0 2px rgb(27 23 20 / .14); pointer-events: none; }
+</style>
+</head>
+<body>
+<div class="vetro"><iframe id="app" title="Calam"></iframe></div>
+<script>
+  // "alto=780" cambia l'altezza della finestra (predefinita 900): viewport 2112 x (alto x 1,6)
+  const q = location.search || "?prova=1";
+  const alto = new URLSearchParams(q).get("alto");
+  if (alto) document.documentElement.style.setProperty("--a", alto + "px");
+  document.getElementById("app").src = "../../../src/calam/interfaccia/index.html" + q;
+</script>
+</body>
+</html>

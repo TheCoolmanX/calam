@@ -1,0 +1,52 @@
+/* Caratteri e colori di Calam per le grafiche del README.
+   Gli stessi file e gli stessi valori di src/calam/interfaccia (stile.css), con percorsi relativi. */
+
+@font-face { font-family: "IM Fell English"; src: url("../../../src/calam/interfaccia/caratteri/IMFellEnglish-Regular.ttf") format("truetype"); font-style: normal; font-display: block; }
+@font-face { font-family: "IM Fell English"; src: url("../../../src/calam/interfaccia/caratteri/IMFellEnglish-Italic.ttf") format("truetype"); font-style: italic; font-display: block; }
+@font-face { font-family: "Atkinson Hyperlegible Next"; src: url("../../../src/calam/interfaccia/caratteri/AtkinsonHyperlegibleNext.ttf") format("truetype"); font-weight: 200 800; font-style: normal; font-display: block; }
+@font-face { font-family: "Atkinson Hyperlegible Next"; src: url("../../../src/calam/interfaccia/caratteri/AtkinsonHyperlegibleNext-Italic.ttf") format("truetype"); font-weight: 200 800; font-style: italic; font-display: block; }
+
+:root {
+  --titoli: "IM Fell English", Georgia, serif;
+  --testo-font: "Atkinson Hyperlegible Next", "Segoe UI", sans-serif;
+  --fondo: #f5efe4;
+  --foglio: #fbf8f1;
+  --filo: #e6dccb;
+  --filo-forte: #cdb995;
+  --inchiostro: #1b1714;
+  --sul-inchiostro: #f6efe2;
+  --testo: #1b1714;
+  --testo-2: #4a3f34;
+  --tenue: #6f6254;
+  --onda-vuota: #d9cbb2;
+  --tratto: #ece2cf;
+  --riga-attiva: #f1e9db;
+  --quercia: #b5824d;
+  --tratteggio: #c4ad86;
+  --ok: #3d5a2f; --ok-fondo: #e3e9d7;
+  --legno: #3b2619;
+  --legno-testo: #eadcc3;
+  --legno-tenue: #c3ab88;
+  --carta-logo: #f3ead8;
+  --ombra: 0 1px 2px rgb(27 23 20 / .05), 0 14px 34px -16px rgb(59 38 25 / .22);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: transparent; }
+body {
+  color: var(--testo); font-family: var(--testo-font); font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased; overflow: hidden;
+}
+.fell { font-family: var(--titoli); font-weight: 400; }
+
+/* la tavola: carta con la barra di legno in alto, angoli arrotondati */
+.tavola {
+  position: relative; overflow: hidden; background: var(--fondo);
+  border-radius: 36px; border: 2px solid #e2d6c1;
+}
+.tavola > .legno {
+  height: 44px; background: var(--legno) url("../../../src/calam/interfaccia/legno.svg") center / cover;
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / .35);
+}
+.foglio { background: var(--foglio); border: 2px solid var(--filo); border-radius: 28px; box-shadow: var(--ombra); }
+.tenue { color: var(--tenue); }

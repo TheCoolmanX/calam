@@ -369,7 +369,8 @@ body.in-benvenuto .schede, body.in-benvenuto .barra .pc, body.in-benvenuto .inte
 .punti i.pieno { background: var(--testo-2); border-color: var(--testo-2); }
 .scelta-accesa .punti i.pieno { background: var(--inchiostro); border-color: var(--inchiostro); }
 .scelta-oltre { color: var(--tenue); font-size: 13.5px; max-width: 76ch; margin-top: 4px; }
-.aggiungi-modello { padding: 20px 24px; flex: none; display: grid; gap: 10px; }
+.aggiungi-modello { padding: 20px 24px; flex: none; gap: 10px; }
+:root[data-modalita="esperto"] .aggiungi-modello { display: grid; }
 .aggiungi-modello > .tenue { max-width: 92ch; font-size: 14px; }
 .aggiungi-riga { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
 .campo { flex: 1 1 320px; max-width: 560px; min-height: 42px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--filo-forte); background: var(--foglio); color: var(--testo); font: inherit; }

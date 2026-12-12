@@ -1,0 +1,110 @@
+<!doctype html>
+<!-- Le tre promesse e i tempi per un'ora di audio. Foto: viewport 2000x960.  ?lingua=en per l'inglese.
+     I tempi sono quelli del README (misure del 12/12 su una RTX 4060 da 8 GB). -->
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Calam · tre promesse</title>
+<link rel="stylesheet" href="comune.css">
+<style>
+  body { width: 2000px; height: 960px; }
+  .tavola { width: 2000px; height: 960px; display: grid; grid-template-rows: 44px 1fr; }
+  .piano { padding: 60px 110px 70px 120px; display: grid; grid-template-columns: 640px 1fr; gap: 90px; }
+
+  .riepilogo { font-size: 26px; color: var(--tenue); }
+  h1 { font: 92px/1 var(--titoli); letter-spacing: -.015em; margin-top: 10px; }
+  .promessa { display: grid; grid-template-columns: 74px 1fr; margin-top: 50px; }
+  .promessa + .promessa { margin-top: 0; padding-top: 38px; border-top: 2px solid var(--filo-forte); margin-top: 40px; }
+  .numero { font: 700 30px/1 var(--testo-font); color: var(--quercia); width: 46px; height: 46px; border: 2px solid var(--quercia); border-radius: 99px; display: grid; place-items: center; margin-top: 4px; }
+  .promessa h2 { font: 48px/1.05 var(--titoli); }
+  .promessa p { grid-column: 2; font-size: 25px; line-height: 1.55; color: var(--testo-2); margin-top: 14px; }
+
+  .foglio { padding: 50px 56px 44px; display: flex; flex-direction: column; }
+  .testa { display: grid; grid-template-columns: 74px 1fr; }
+  .testa h2 { font: 48px/1.05 var(--titoli); }
+  .testa p { text-wrap: balance; grid-column: 2; font-size: 25px; line-height: 1.55; color: var(--testo-2); margin-top: 14px; }
+
+  .grafico { margin-top: 40px; padding-top: 30px; border-top: 2px solid var(--filo); }
+  .titolo-grafico { display: flex; justify-content: space-between; align-items: baseline; font-size: 22px; color: var(--tenue); }
+  .titolo-grafico b { color: var(--testo); font-weight: 700; }
+  .legenda { display: flex; gap: 28px; }
+  .legenda span { display: inline-flex; align-items: center; gap: 10px; }
+  .legenda i { width: 30px; height: 14px; border-radius: 99px; background: var(--inchiostro); }
+  .legenda i.senza { background: var(--tratteggio); }
+
+  .profilo { display: grid; grid-template-columns: 200px 1fr; align-items: center; margin-top: 30px; }
+  .profilo h3 { font: 36px/1 var(--titoli); }
+  .profilo h3 small { display: block; font: 400 18px/1.3 var(--testo-font); color: var(--tenue); margin-top: 8px; }
+  .barre { display: grid; gap: 10px; }
+  .riga { display: flex; align-items: center; gap: 16px; font-size: 21px; color: var(--testo-2); white-space: nowrap; }
+  .tratto { height: 26px; border-radius: 99px; background: var(--inchiostro); flex: none; }
+  .tratto.senza { background: var(--tratteggio); }
+  .riga b { color: var(--testo); font-weight: 700; }
+  .nota { margin-top: auto; font-size: 20px; line-height: 1.5; color: var(--tenue); padding-top: 26px; }
+</style>
+</head>
+<body>
+<div class="tavola">
+  <div class="legno"></div>
+  <div class="piano">
+    <div>
+      <p class="riepilogo" data-en="none traded away for the others">nessuna sacrificata alle altre</p>
+      <h1 data-en="Three promises">Tre promesse</h1>
+
+      <div class="promessa">
+        <span class="numero">1</span>
+        <h2 data-en="Private and reliable">Privata e affidabile</h2>
+        <p data-en="No account, no telemetry: the audio never leaves your PC. Internet is only for downloading the models. If a file is damaged, Calam says so and moves on to the next.">Niente account e niente telemetria: l'audio non lascia il PC. Internet serve solo per scaricare i modelli. Se un file è rovinato, Calam lo segnala e passa al successivo.</p>
+      </div>
+      <div class="promessa">
+        <span class="numero">2</span>
+        <h2 data-en="The most accurate">La più precisa</h2>
+        <p data-en="The best model for each language: Cohere Transcribe 2.0 for its 14 languages, Whisper for about 100 others. Calam recognises the language by itself.">Il modello migliore per ogni lingua: Cohere Transcribe 2.0 per le sue 14 lingue, Whisper per circa altre 100. La lingua la riconosce da sola.</p>
+      </div>
+    </div>
+
+    <div class="foglio">
+      <div class="testa">
+        <span class="numero">3</span>
+        <h2 data-en="Very fast">Molto veloce</h2>
+        <p data-en="With an NVIDIA graphics card, one hour of audio becomes text in about a minute.">Con una scheda video NVIDIA un'ora di audio diventa testo in circa un minuto.</p>
+      </div>
+
+      <div class="grafico" id="grafico">
+        <div class="titolo-grafico">
+          <span><b data-en="One hour of audio">Un'ora di audio</b></span>
+          <span class="legenda"><span><i></i><span data-en="with graphics card">con scheda video</span></span><span><i class="senza"></i><span data-en="processor only">solo processore</span></span></span>
+        </div>
+      </div>
+
+      <p class="nota" data-en="Measured on an RTX 4060 (8 GB): a 2h33 lecture in 1 minute 40 seconds, timestamps included. With the graphics card, languages Cohere does not know take about 2 minutes (6 with Accurate).">Misure su una RTX 4060 (8 GB): una lezione di 2h33 in 1 minuto e 40 secondi, orari compresi. Con la scheda video le lingue che Cohere non conosce richiedono circa 2 minuti (6 con Preciso).</p>
+    </div>
+  </div>
+</div>
+<script>
+  const en = new URLSearchParams(location.search).get("lingua") === "en";
+  // minuti per un'ora di audio, dal README
+  const profili = [
+    { nome: ["Preciso", "Accurate"], nota: ["predefinito con la scheda video", "default with a graphics card"], gpu: 1, cpu: 20 },
+    { nome: ["Equilibrato", "Balanced"], nota: ["predefinito senza", "default without"], gpu: 1, cpu: 9 },
+    { nome: ["Veloce", "Fast"], nota: ["senza scheda è meno preciso", "less accurate without a card"], gpu: 1, cpu: 5 },
+  ];
+  const px = 26; // pixel per minuto
+  const g = document.getElementById("grafico"), L = en ? 1 : 0;
+  const minuti = (m) => en ? `about ${m} min` : `circa ${m} minut${m === 1 ? "o" : "i"}`;
+  for (const p of profili) {
+    const r = document.createElement("div"); r.className = "profilo";
+    r.innerHTML = `<h3>${p.nome[L]}<small>${p.nota[L]}</small></h3>
+      <div class="barre">
+        <div class="riga"><span class="tratto" style="width:${p.gpu * px}px"></span><b>${minuti(p.gpu)}</b></div>
+        <div class="riga"><span class="tratto senza" style="width:${p.cpu * px}px"></span>${minuti(p.cpu)}</div>
+      </div>`;
+    g.append(r);
+  }
+  if (en) {
+    document.documentElement.lang = "en";
+    for (const e of document.querySelectorAll("[data-en]")) e.textContent = e.dataset.en;
+  }
+</script>
+</body>
+</html>

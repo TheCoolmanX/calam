@@ -1,28 +1,57 @@
-# Calam
+**Italiano** · [English](README.en.md)
 
-Trascrizione locale di lezioni e riunioni lunghe, per Windows. Lavora sulla scheda video quando c'è, sceglie il
-modello migliore per ogni lingua e non manda niente su internet.
+<p align="center">
+  <img src="docs/immagini/intestazione.png" width="100%" alt="Calam. A sinistra il logo, quattro barrette dell'audio e il pennino di un calamo, e il nome. Sotto: Trascrive lezioni e riunioni lunghe sul tuo PC. Per Windows, open source. Niente va su internet. A destra un foglio con l'onda di una riunione, già scritta in nero fino al pennino, e sotto la frase trascritta.">
+</p>
 
-> Stato: versione 0.1, in prova. La finestra ha tutte le schermate della 1.0 (benvenuto, coda, modelli,
-> impostazioni, italiano e inglese); l'installer è scritto ma non ancora provato su un PC pulito.
-> Le decisioni di progetto sono in [docs/progetto.md](docs/progetto.md).
+<p align="center">
+  Calam trascrive audio e video lunghi, come lezioni e riunioni, direttamente sul tuo PC Windows.<br>
+  Usa la scheda video quando c'è, sceglie il modello migliore per ogni lingua e non manda niente su internet.
+</p>
 
-## Cosa fa oggi
+<p align="center">
+  <a href="https://github.com/TheCoolmanX/calam/releases/latest"><img src="docs/immagini/scarica.png" width="350" alt="Scarica per Windows (Windows 10 e 11, gratuito)"></a>
+</p>
+
+> [!NOTE]
+> **Versione 0.1, in prova.** La prima Release non c'è ancora: quando ci sarà, il pulsante qui sopra porterà
+> all'installer. La finestra ha già tutte le schermate della 1.0 (benvenuto, coda, modelli, impostazioni, italiano e
+> inglese). L'installer è scritto ma non è ancora stato provato su un PC pulito. Per provare Calam oggi: dal
+> [codice](#requisiti-per-usarlo-dal-codice). Le decisioni di progetto sono in [docs/progetto.md](docs/progetto.md).
+
+<p align="center">
+  <img src="docs/immagini/coda.png" width="100%" alt="La schermata Coda mentre Calam trascrive. In alto l'ora in cui finisce e il riepilogo: 5 file, 5 ore e 24 minuti di audio. Sotto, la linea del tempo dei file e l'onda del file in corso, scritta in nero fino al pennino al 62 per cento. Poi la tabella dei file con lingua, durata e stato: uno fatto, uno in corso, due in attesa, uno che non si apre. A destra il testo che si scrive man mano, con l'orario di ogni paragrafo.">
+</p>
+
+## Come funziona
+
+<p align="center">
+  <img src="docs/immagini/come-funziona.png" width="100%" alt="Come funziona, in tre passi. Uno: trascini i file, audio, video o cartelle intere, che aspettano in coda. Due: Calam ascolta inizio, metà e fine di ogni file, riconosce la lingua (inglese 97 per cento) e sceglie il modello (Cohere Transcribe 2.0); se non è sicuro, te lo chiede. Tre: trovi il testo accanto all'audio, con lo stesso nome, e se vuoi anche orari e sottotitoli; niente viene sovrascritto.">
+</p>
+
+## Cosa fa
 
 - Trascrive file audio e video (mp3, m4a, wav, mp4, mkv, …), uno alla volta, anche intere cartelle.
-- Riconosce la lingua ascoltando inizio, metà e fine del file; se non è chiara la chiede.
+- Riconosce la lingua ascoltando inizio, metà e fine del file. Se non è chiara, la chiede.
 - Usa **Cohere Transcribe 2.0** per le sue 14 lingue (italiano, inglese, francese, tedesco, spagnolo, portoghese,
   greco, olandese, polacco, cinese, giapponese, coreano, vietnamita, arabo) e **Whisper** per le altre (circa 100).
   Senza scheda video usa Whisper, o **Parakeet** compresso nel profilo Veloce.
 - Salva accanto all'audio, con lo stesso nome, il testo semplice (`lezione.txt`), il testo con un orario per ogni
-  blocco di parlato (`lezione - orari.txt`) e i sottotitoli (`lezione.srt`). Se un file esiste già: `lezione (2).txt`.
-- Si adatta alla memoria libera della scheda video; se un file è rovinato lo segnala e passa al successivo.
+  blocco di parlato (`lezione - orari.txt`) e i sottotitoli (`lezione.srt`). Se un file esiste già, scrive
+  `lezione (2).txt`.
+- Si adatta alla memoria libera della scheda video. Se un file è rovinato, lo segnala e passa al successivo.
 - Gestisce i modelli: dice quali servono al tuo PC, li scarica (un download interrotto riparte da dove era), li
   verifica, li cancella. Quelli già scaricati da Buzz o nella cache di Hugging Face li sposta dentro Calam senza
   riscaricarli.
 
-Su una RTX 4060 (8 GB) con Cohere un'ora di audio si trascrive in meno di un minuto, orari compresi
-(una lezione di 2h33 in 1 minuto e 40 secondi). Tre profili, Veloce, Equilibrato e Preciso, scelgono i modelli:
+## Tre promesse
+
+<p align="center">
+  <img src="docs/immagini/promesse.png" width="100%" alt="Tre promesse, nessuna sacrificata alle altre. Uno, privata e affidabile: niente account e niente telemetria, l'audio non lascia il PC. Due, la più precisa: il modello migliore per ogni lingua. Tre, molto veloce: con una scheda video NVIDIA un'ora di audio in circa un minuto. Il grafico mostra il tempo per un'ora di audio: circa 1 minuto con la scheda video per tutti e tre i profili; solo con il processore circa 20 minuti con Preciso, 9 con Equilibrato, 5 con Veloce.">
+</p>
+
+Su una RTX 4060 (8 GB) con Cohere un'ora di audio si trascrive in meno di un minuto, orari compresi (una lezione
+di 2h33 in 1 minuto e 40 secondi). Tre profili, Veloce, Equilibrato e Preciso, scelgono i modelli:
 
 | Un'ora di audio | Con scheda video | Senza |
 |---|---|---|
@@ -30,14 +59,26 @@ Su una RTX 4060 (8 GB) con Cohere un'ora di audio si trascrive in meno di un min
 | Equilibrato (predefinito senza) | circa 1 minuto (2) | circa 9 minuti |
 | Veloce | circa 1 minuto (2) | circa 5 minuti, meno preciso |
 
-## Uso
+Sono misure fatte su un solo PC. Su un altro i tempi cambiano: dopo la prima trascrizione Calam li corregge con la
+velocità vera del tuo.
+
+## Le schermate
 
 La finestra si apre con `calam` (o `calam finestra`). La prima volta guarda il PC (scheda video, memoria, spazio) e
-propone i modelli da scaricare, dicendo quanto pesano. Poi si trascinano dentro audio, video o cartelle e si preme
+propone i modelli da scaricare, dicendo quanto pesano. Poi trascini dentro audio, video o cartelle e premi
 Trascrivi.
 
+<p align="center">
+  <img src="docs/immagini/benvenuto.png" width="49%" alt="Il benvenuto: Prepariamo Calam per questo PC. A sinistra il PC trovato: RTX 4060 Laptop GPU da 8 GB, 16 GB di memoria, 118 GB liberi. A destra cosa serve: Cohere Transcribe 2.0 (4,3 GB) e Whisper Large V3 Turbo (1,6 GB) già scelti, Whisper Large V3 facoltativo. In fondo: da scaricare 5,9 GB, una volta sola, e il pulsante Scarica e prepara.">
+  <img src="docs/immagini/modelli.png" width="49%" alt="La schermata Modelli, nel foglio Come trascrivere: tre scelte, Veloce, Equilibrato e Preciso, ognuna con una riga che dice cosa cambia, i voti di qualità e velocità e il tempo per un'ora di audio su questo PC, circa 50 secondi. Preciso è scelto e segnato come consigliato per questo PC.">
+</p>
+<p align="center">
+  <img src="docs/immagini/impostazioni.png" width="49%" alt="La schermata Impostazioni: velocità e qualità, tipo di testo (pulito o parola per parola), cosa salvare (testo, testo con orari, sottotitoli), dove salvare (accanto all'audio o in una cartella) e l'avviso a fine coda.">
+  <img src="docs/immagini/scuro.png" width="49%" alt="La Coda nel tema scuro e in modalità Esperto: fondo di legno scuro, testo color carta. La tabella mostra per ogni file anche la probabilità della lingua e il modello, per esempio inglese 97 per cento, Cohere Transcribe 2.0.">
+</p>
+
 - **Coda**: l'ora in cui finisce, una linea del tempo, la forma d'onda del file in corso e, a destra, il testo che
-  si scrive mentre Calam trascrive. Si può mettere in pausa, annullare un file, cambiare l'ordine trascinando le
+  si scrive mentre Calam trascrive. Puoi mettere in pausa, annullare un file, cambiare l'ordine trascinando le
   righe, scegliere la lingua di un file. Se chiudi Calam la coda resta e la ritrovi alla riapertura. A fine coda
   arriva una notifica di Windows.
 - **Modelli**: tre scelte pronte (Veloce, Equilibrato, Preciso) con il tempo per un'ora di audio sul tuo PC. In
@@ -45,10 +86,37 @@ Trascrivi.
   già scaricati da altri programmi.
 - **Impostazioni**: profilo, testo pulito o parola per parola, cosa salvare (testo, testo con orari, sottotitoli) e
   dove, avvisi, tema chiaro o scuro, italiano o inglese, controllo degli aggiornamenti.
-- **Facile o Esperto**: Facile mostra l'essenziale; Esperto aggiunge il modello per ogni file, la probabilità della
-  lingua, i singoli modelli e altre impostazioni.
 
-Dalla riga di comando:
+## Facile ed Esperto
+
+Un interruttore in alto cambia quanto si vede. La disposizione resta la stessa.
+
+- **Facile** mostra l'essenziale: Calam sceglie la lingua, il modello e le impostazioni giuste per il tuo PC.
+- **Esperto** aggiunge il modello per ogni file, la probabilità della lingua, i singoli modelli e altre
+  impostazioni (modello fisso per tutti i file, intestazione in cima al testo, avviso a ogni file, cartella dei
+  modelli). Si può anche aggiungere un modello Whisper da Hugging Face.
+
+## Installazione
+
+L'installer per Windows (`Calam-<versione>-installa.exe`) sarà nelle
+[Release](https://github.com/TheCoolmanX/calam/releases/latest). È leggero: installa Calam per il solo utente,
+senza diritti di amministratore, e al primo avvio scarica Python e i componenti adatti al PC (circa 2,8 GB con una
+scheda video NVIDIA, circa 400 MB senza; le cifre sono stime). Lo dice prima e aspetta la conferma. Si disinstalla
+dalle App di Windows. Come costruirlo: [installer/LEGGIMI.md](installer/LEGGIMI.md).
+
+### «Windows ha protetto il PC»
+
+L'installer non ha una firma digitale (costa diverse centinaia di euro l'anno e Calam è gratuito), quindi la prima
+volta Windows SmartScreen può mostrare l'avviso «Windows ha protetto il PC». Per installare premi **Ulteriori
+informazioni** e poi **Esegui comunque**. Per controllare il file, confronta la sua impronta SHA-256
+(`Get-FileHash Calam-<versione>-installa.exe` in PowerShell) con quella scritta nella Release.
+
+## Dalla riga di comando
+
+Calam si usa anche dalla riga di comando.
+
+<details>
+<summary>I comandi</summary>
 
 ```
 calam trascrivi "C:\Registrazioni\lezione.mp4"
@@ -73,19 +141,7 @@ calam modelli cartella "D:\Modelli"                 # sposta tutti i modelli in 
 
 Senza installazione: `python -m calam …` dalla cartella `src`.
 
-## Installazione
-
-L'installer per Windows (`Calam-<versione>-installa.exe`) sarà nelle Release. È leggero: installa Calam per il solo
-utente, senza diritti di amministratore, e al primo avvio scarica Python e i componenti adatti al PC (circa 2,8 GB
-con una scheda video NVIDIA, circa 400 MB senza; le cifre sono stime). Lo dice prima e aspetta la conferma. Come
-costruirlo: [installer/LEGGIMI.md](installer/LEGGIMI.md).
-
-### «Windows ha protetto il PC»
-
-L'installer non ha una firma digitale (costa diverse centinaia di euro l'anno e Calam è gratuito), quindi la prima
-volta Windows SmartScreen può mostrare l'avviso «Windows ha protetto il PC». Per installare premi **Ulteriori
-informazioni** e poi **Esegui comunque**. Per controllare il file, confronta la sua impronta SHA-256
-(`Get-FileHash Calam-<versione>-installa.exe` in PowerShell) con quella scritta nella Release.
+</details>
 
 ## Requisiti per usarlo dal codice
 
@@ -105,18 +161,25 @@ python -m unittest discover -s tests -t .
 
 I test non usano registrazioni personali: solo suoni generati al momento.
 
-## Modelli e licenze
+L'interfaccia si apre anche in un browser, con dati di prova:
+`src/calam/interfaccia/index.html?prova=1` (con `schermo=modelli`, `tema=scuro`, `modalita=esperto`, `lingua=en`).
+Le immagini di questa pagina sono pagine HTML in [docs/immagini/sorgenti](docs/immagini/sorgenti), fotografate a
+2000 px circa: si rifanno da lì.
+
+## Modelli, licenze e crediti
 
 - Calam: [GPL-3.0](LICENSE). I crediti completi dell'installer sono in [installer/crediti.txt](installer/crediti.txt).
-- [FFmpeg](https://ffmpeg.org) legge audio e video. L'installer ne include una build LGPL di
-  [BtbN](https://github.com/BtbN/FFmpeg-Builds); FFmpeg è un marchio di Fabrice Bellard.
-- [uv](https://github.com/astral-sh/uv) di Astral (MIT o Apache-2.0) prepara Python al primo avvio.
 - [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0): Apache-2.0.
 - [Whisper](https://github.com/openai/whisper) (via [faster-whisper](https://github.com/SYSTRAN/faster-whisper)): MIT.
-- Caratteri inclusi nella finestra, licenza [SIL Open Font License 1.1](src/calam/interfaccia/caratteri):
-  [IM Fell English](https://fonts.google.com/specimen/IM+Fell+English) di Igino Marini (titoli) e
-  [Atkinson Hyperlegible Next](https://fonts.google.com/specimen/Atkinson+Hyperlegible+Next) del Braille Institute
-  (testo). La finestra usa [pywebview](https://pywebview.flowrl.com) (BSD-3-Clause).
 - [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) di NVIDIA: CC-BY-4.0. Versione ONNX
   compressa di [istupakov](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx), con
   [onnx-asr](https://github.com/istupakov/onnx-asr) (MIT).
+- [FFmpeg](https://ffmpeg.org) legge audio e video. L'installer ne include una build LGPL di
+  [BtbN](https://github.com/BtbN/FFmpeg-Builds); FFmpeg è un marchio di Fabrice Bellard.
+- [uv](https://github.com/astral-sh/uv) di Astral (MIT o Apache-2.0) prepara Python al primo avvio.
+- Caratteri inclusi nella finestra e usati nelle immagini di questa pagina, licenza
+  [SIL Open Font License 1.1](src/calam/interfaccia/caratteri):
+  [IM Fell English](https://fonts.google.com/specimen/IM+Fell+English) di Igino Marini (titoli) e
+  [Atkinson Hyperlegible Next](https://fonts.google.com/specimen/Atkinson+Hyperlegible+Next) del Braille Institute
+  (testo).
+- La finestra usa [pywebview](https://pywebview.flowrl.com) (BSD-3-Clause).

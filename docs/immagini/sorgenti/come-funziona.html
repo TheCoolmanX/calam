@@ -1,0 +1,127 @@
+<!doctype html>
+<!-- Come funziona, in tre passi. Foto: viewport 2000x860.  ?lingua=en per l'inglese.
+     I nomi dei file sono inventati, come nei dati di prova dell'app. -->
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Calam · come funziona</title>
+<link rel="stylesheet" href="comune.css">
+<style>
+  body { width: 2000px; height: 860px; }
+  .tavola { width: 2000px; height: 860px; display: grid; grid-template-rows: 44px 1fr; }
+  .piano { padding: 56px 110px 70px 120px; display: flex; flex-direction: column; }
+  .cima { display: flex; align-items: flex-end; justify-content: space-between; }
+  .riepilogo { font-size: 26px; color: var(--tenue); }
+  h1 { font: 92px/1 var(--titoli); letter-spacing: -.015em; margin-top: 10px; }
+
+  .foglio { margin-top: 42px; flex: 1; display: grid; grid-template-columns: 1fr 1fr 1fr; }
+  .passo { padding: 44px 48px 40px; display: flex; flex-direction: column; }
+  .passo + .passo { border-left: 2px solid var(--filo); }
+  .testa { display: grid; grid-template-columns: 62px 1fr; align-items: start; }
+  .numero { font: 700 26px/1 var(--testo-font); color: var(--quercia); width: 42px; height: 42px; border: 2px solid var(--quercia); border-radius: 99px; display: grid; place-items: center; margin-top: 2px; }
+  h2 { font: 40px/1.08 var(--titoli); text-wrap: balance; }
+  .passo p { margin: 14px 0 0 62px; font-size: 22px; line-height: 1.5; color: var(--testo-2); text-wrap: pretty; }
+  .scena { margin-top: auto; padding-top: 30px; }
+
+  /* 1: riquadro per trascinare */
+  .trascina { border: 2.5px dashed var(--tratteggio); border-radius: 22px; padding: 22px 24px; background: rgb(251 248 241 / .6); }
+  .trascina .icona { width: 34px; height: 34px; stroke: var(--testo-2); fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .trascina .su { display: flex; align-items: center; gap: 14px; font-size: 21px; font-weight: 700; }
+  .file { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .file span { align-self: flex-start; font-size: 19px; font-weight: 600; background: var(--tratto); color: var(--testo-2); border-radius: 12px; padding: 7px 14px; }
+
+  /* 2: inizio, metà, fine: un'onda sola, ascoltata in tre punti */
+  .ascolta { position: relative; height: 92px; }
+  .ascolta .onda { height: 60px; display: flex; align-items: center; justify-content: space-between; }
+  .ascolta .onda i { width: 6px; border-radius: 99px; background: var(--onda-vuota); }
+  .ascolta .onda i.sentito { background: var(--inchiostro); }
+  .ascolta small { position: absolute; top: 66px; transform: translateX(-50%); font-size: 17px; color: var(--tenue); white-space: nowrap; }
+  .esito { margin-top: 18px; display: flex; align-items: center; gap: 12px; font-size: 21px; flex-wrap: wrap; }
+  .pastiglia { font-size: 18px; font-weight: 700; border-radius: 99px; padding: 5px 14px; background: var(--ok-fondo); color: var(--ok); }
+  .freccia { width: 34px; height: 18px; stroke: var(--quercia); fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .esito b { font-weight: 700; }
+
+  /* 3: la cartella */
+  .cartella { border-top: 2px solid var(--filo); }
+  .cartella div { display: flex; justify-content: space-between; align-items: center; padding: 9px 2px; border-bottom: 2px solid var(--filo); font-size: 20px; }
+  .cartella .audio { color: var(--tenue); }
+  .cartella .nuovo { font-weight: 600; }
+  .cartella .nuovo b { font-size: 16px; font-weight: 700; border-radius: 99px; padding: 3px 12px; background: var(--ok-fondo); color: var(--ok); }
+</style>
+</head>
+<body>
+<div class="tavola">
+  <div class="legno"></div>
+  <div class="piano">
+    <div class="cima">
+      <div>
+        <p class="riepilogo" data-en="three steps, no account">tre passi, nessun account</p>
+        <h1 data-en="How it works">Come funziona</h1>
+      </div>
+    </div>
+
+    <div class="foglio">
+      <section class="passo">
+        <div class="testa"><span class="numero">1</span><h2 data-en="Drop in your files">Trascini i file</h2></div>
+        <p data-en="Audio, video or whole folders. They wait in a queue, and the queue survives closing Calam.">Audio, video o cartelle intere. Aspettano in coda, e la coda resta anche se chiudi Calam.</p>
+        <div class="scena">
+          <div class="trascina">
+            <div class="su"><svg class="icona" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg><span data-en="Drop audio or video here">Trascina qui audio o video</span></div>
+            <div class="file"><span data-en="Lecture 3 December.mp4">Lezione 3 dicembre.mp4</span><span data-en="Meeting 4 December.m4a">Riunione 4 dicembre.m4a</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="passo">
+        <div class="testa"><span class="numero">2</span><h2 data-en="Calam finds the language and picks the model">Calam riconosce la lingua e sceglie il modello</h2></div>
+        <p data-en="It listens to the start, middle and end of each file. If it is not sure, it asks you.">Ascolta inizio, metà e fine di ogni file. Se non è sicuro, te lo chiede.</p>
+        <div class="scena">
+          <div class="ascolta" id="ascolta"></div>
+          <div class="esito"><span class="pastiglia" data-en="English 97%">inglese 97%</span><svg class="freccia" viewBox="0 0 34 18"><path d="M2 9h28M23 3l7 6-7 6"/></svg><b>Cohere Transcribe 2.0</b></div>
+        </div>
+      </section>
+
+      <section class="passo">
+        <div class="testa"><span class="numero">3</span><h2 data-en="The text is next to the audio">Trovi il testo accanto all'audio</h2></div>
+        <p data-en="Same name, same folder: the text and, if you want, timestamps and subtitles. Nothing is overwritten.">Stesso nome, stessa cartella: il testo e, se vuoi, orari e sottotitoli. Niente viene sovrascritto.</p>
+        <div class="scena">
+          <div class="cartella">
+            <div class="audio" data-en="Lecture 3 December.mp4">Lezione 3 dicembre.mp4</div>
+            <div class="nuovo"><span data-en="Lecture 3 December.txt">Lezione 3 dicembre.txt</span><b data-en="new">nuovo</b></div>
+            <div class="nuovo"><span data-en="Lecture 3 December - orari.txt">Lezione 3 dicembre - orari.txt</span><b data-en="new">nuovo</b></div>
+            <div class="nuovo"><span data-en="Lecture 3 December.srt">Lezione 3 dicembre.srt</span><b data-en="new">nuovo</b></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+<script>
+  const en = new URLSearchParams(location.search).get("lingua") === "en";
+  const nomi = en ? ["start", "middle", "end"] : ["inizio", "metà", "fine"];
+  let s = 11;
+  const caso = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  const a = document.getElementById("ascolta"), o = document.createElement("div"), n = 44;
+  o.className = "onda"; a.append(o);
+  const finestre = [[0, 6], [19, 25], [37, 43]];
+  for (let k = 0; k < n; k++) {
+    const i = document.createElement("i");
+    i.style.height = Math.round(12 + 44 * caso() * (0.55 + 0.45 * Math.sin(k / 4) ** 2)) + "px";
+    if (finestre.some(([da, a]) => k >= da && k <= a)) i.className = "sentito";
+    o.append(i);
+  }
+  requestAnimationFrame(() => {
+    const barre = o.querySelectorAll("i");
+    finestre.forEach(([da, fino], j) => {
+      const t = document.createElement("small"); t.textContent = nomi[j];
+      t.style.left = ((barre[da].offsetLeft + barre[fino].offsetLeft + 6) / 2) + "px";
+      a.append(t);
+    });
+  });
+  if (en) {
+    document.documentElement.lang = "en";
+    for (const e of document.querySelectorAll("[data-en]")) e.textContent = e.dataset.en;
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+<!doctype html>
+<!-- Intestazione del README. Foto: viewport 2000x640.  ?lingua=en per la versione inglese. -->
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Calam · intestazione</title>
+<link rel="stylesheet" href="comune.css">
+<style>
+  body { width: 2000px; height: 640px; }
+  .tavola { width: 2000px; height: 640px; display: grid; grid-template-rows: 44px 1fr; }
+  .piano { display: grid; grid-template-columns: 960px 1fr; align-items: center; padding: 0 110px 0 120px; }
+
+  .nome { display: flex; align-items: center; gap: 40px; }
+  .nome svg { width: 172px; height: 172px; flex: none; }
+  .nome h1 { font: 212px/0.9 var(--titoli); letter-spacing: -.01em; margin-top: -14px; }
+  .riga { font-size: 41px; line-height: 1.3; font-weight: 600; margin-top: 34px; letter-spacing: -.003em; }
+  .riga2 { font-size: 31px; line-height: 1.4; color: var(--tenue); margin-top: 10px; }
+
+  .foglio { padding: 44px 50px 40px; box-shadow: 0 2px 3px rgb(27 23 20 / .05), 0 30px 60px -34px rgb(59 38 25 / .35); }
+  .onda { position: relative; height: 112px; display: flex; align-items: center; justify-content: space-between; }
+  .onda i { display: block; width: 8px; border-radius: 99px; background: var(--onda-vuota); }
+  .onda i.fatto { background: var(--inchiostro); }
+  .pennino { position: absolute; top: -26px; width: 24px; height: 82px; margin-left: -12px; color: var(--inchiostro); }
+  .didascalia { margin-top: 20px; font-size: 22px; color: var(--tenue); }
+  .didascalia b { color: var(--testo); font-weight: 700; margin-right: 12px; }
+  .testo { margin-top: 26px; padding-top: 24px; border-top: 2px solid var(--filo); font-size: 25px; line-height: 1.6; color: var(--testo); }
+  .testo .ora { color: var(--tenue); font-size: 20px; margin-right: 12px; }
+  .cursore { display: inline-block; width: 3px; height: 1.05em; background: var(--inchiostro); vertical-align: -0.16em; margin-left: 3px; }
+</style>
+</head>
+<body>
+<div class="tavola">
+  <div class="legno"></div>
+  <div class="piano">
+    <div>
+      <div class="nome">
+        <svg viewBox="0 0 200 200" aria-hidden="true"><rect x="22" y="80" width="16" height="40" rx="8" fill="#1b1714"/><rect x="46" y="58" width="16" height="84" rx="8" fill="#1b1714"/><rect x="70" y="72" width="16" height="56" rx="8" fill="#1b1714"/><rect x="94" y="46" width="16" height="108" rx="8" fill="#1b1714"/><path d="M142 30 C150 30 155 35 155 43 L156 84 C159 92 160 98 159 106 C152 124 146 144 142 168 C138 144 132 124 125 106 C124 98 125 92 128 84 L129 43 C129 35 134 30 142 30 Z" fill="#1b1714"/><path d="M142 94 C146 94 148 97 148 100 C148 104 144 107 142 110 C140 107 136 104 136 100 C136 97 138 94 142 94 Z" fill="#f5efe4"/><path d="M142 110 L142 165" stroke="#f5efe4" stroke-width="2.2" stroke-linecap="round"/><path d="M142 176 C145.5 181 147.5 184 147.5 186.5 A5.5 5.5 0 0 1 136.5 186.5 C136.5 184 138.5 181 142 176 Z" fill="#1b1714"/></svg>
+        <h1>Calam</h1>
+      </div>
+      <p class="riga" data-en="Turns long lectures and meetings into text.">Trascrive lezioni e riunioni lunghe sul tuo PC.</p>
+      <p class="riga2" data-en="On your Windows PC. Open source. Nothing goes online.">Per Windows, open source. Niente va su internet.</p>
+    </div>
+    <div class="foglio">
+      <div class="onda" id="onda"></div>
+      <p class="didascalia"><b data-en="Meeting 4 December">Riunione 4 dicembre</b><span data-en="Italian · 47 min of 1h15">italiano · 47 min di 1h15</span></p>
+      <p class="testo"><span class="ora">00:42</span><span data-en="Then the part about costs, which we will go over next week with the real numbers">Poi la parte sui costi, che rivediamo la settimana prossima con i numeri veri</span><span class="cursore"></span></p>
+    </div>
+  </div>
+</div>
+<script>
+  if (new URLSearchParams(location.search).get("lingua") === "en") {
+    document.documentElement.lang = "en";
+    for (const e of document.querySelectorAll("[data-en]")) e.textContent = e.dataset.en;
+  }
+  // onda fissa: barre a capsula, inchiostro fino al pennino
+  const onda = document.getElementById("onda"), n = 56, fatto = 0.62;
+  let s = 7;
+  const caso = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  for (let k = 0; k < n; k++) {
+    const i = document.createElement("i");
+    const h = 16 + 84 * (0.35 + 0.65 * caso()) * (0.5 + 0.5 * Math.sin(k / 6) ** 2);
+    i.style.height = Math.round(h) + "px";
+    if (k / n < fatto) i.className = "fatto";
+    onda.append(i);
+  }
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  p.setAttribute("viewBox", "120 26 44 150"); p.setAttribute("class", "pennino");
+  p.innerHTML = '<path d="M142 30C150 30 155 35 155 43L156 84C159 92 160 98 159 106C152 124 146 144 142 168C138 144 132 124 125 106C124 98 125 92 128 84L129 43C129 35 134 30 142 30Z" fill="currentColor"/><path d="M142 110L142 165" stroke="#fbf8f1" stroke-width="3"/>';
+  onda.append(p);
+  requestAnimationFrame(() => {
+    const barre = onda.querySelectorAll("i"), ultima = barre[Math.ceil(n * fatto) - 1], prima = barre[Math.ceil(n * fatto)];
+    const x = (ultima.offsetLeft + ultima.offsetWidth + prima.offsetLeft) / 2;
+    p.style.left = x + "px";
+  });
+</script>
+</body>
+</html>

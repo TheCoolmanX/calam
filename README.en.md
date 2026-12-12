@@ -1,0 +1,166 @@
+[Italiano](README.md) · **English**
+
+<p align="center">
+  <img src="docs/immagini/en-intestazione.png" width="100%" alt="Calam. On the left the logo, four audio bars and the nib of a reed pen, and the name. Below: Turns long lectures and meetings into text. On your Windows PC. Open source. Nothing goes online. On the right a sheet with the waveform of a meeting, inked up to the pen nib, and the transcribed sentence underneath.">
+</p>
+
+<p align="center">
+  Calam transcribes long audio and video, such as lectures and meetings, right on your Windows PC.<br>
+  It uses the graphics card when there is one, picks the best model for each language and sends nothing online.
+</p>
+
+<p align="center">
+  <a href="https://github.com/TheCoolmanX/calam/releases/latest"><img src="docs/immagini/en-scarica.png" width="350" alt="Download for Windows (Windows 10 and 11, free)"></a>
+</p>
+
+> [!NOTE]
+> **Version 0.1, in testing.** There is no Release yet: once there is one, the button above will lead to the
+> installer. The window already has every screen planned for 1.0 (welcome, queue, models, settings, Italian and
+> English). The installer is written but has not yet been tested on a clean PC. To try Calam today, run it
+> [from the source](#running-from-the-source). Project decisions (in Italian) are in
+> [docs/progetto.md](docs/progetto.md).
+
+<p align="center">
+  <img src="docs/immagini/en-coda.png" width="100%" alt="The Queue screen while Calam transcribes. At the top the time it will be done and a summary: 5 files, 5 hours 24 minutes of audio. Below, the timeline of the files and the waveform of the current file, inked up to the pen nib at 62 percent. Then the table of files with language, length and status: one done, one in progress, two waiting, one that cannot be opened. On the right the text being written, with the time of each paragraph.">
+</p>
+
+## How it works
+
+<p align="center">
+  <img src="docs/immagini/en-come-funziona.png" width="100%" alt="How it works, in three steps. One: drop in audio, video or whole folders; they wait in a queue. Two: Calam listens to the start, middle and end of each file, finds the language (English 97 percent) and picks the model (Cohere Transcribe 2.0); if it is not sure, it asks you. Three: the text is next to the audio, with the same name, plus timestamps and subtitles if you want them; nothing is overwritten.">
+</p>
+
+## What it does
+
+- Transcribes audio and video files (mp3, m4a, wav, mp4, mkv, …), one at a time, whole folders too.
+- Finds the language by listening to the start, middle and end of the file. If it is unclear, it asks.
+- Uses **Cohere Transcribe 2.0** for its 14 languages (Italian, English, French, German, Spanish, Portuguese,
+  Greek, Dutch, Polish, Chinese, Japanese, Korean, Vietnamese, Arabic) and **Whisper** for the others (about 100).
+  Without a graphics card it uses Whisper, or a compressed **Parakeet** in the Fast profile.
+- Saves next to the audio, with the same name, the plain text (`lecture.txt`), the text with a timestamp for each
+  block of speech (`lecture - orari.txt`) and subtitles (`lecture.srt`). If a file already exists it writes
+  `lecture (2).txt`.
+- Adapts to the free memory on the graphics card. If a file is damaged, it says so and moves on to the next.
+- Manages the models: tells you which ones your PC needs, downloads them (an interrupted download resumes), checks
+  and deletes them. Models already downloaded by Buzz or in the Hugging Face cache are moved into Calam without
+  downloading them again.
+
+## Three promises
+
+<p align="center">
+  <img src="docs/immagini/en-promesse.png" width="100%" alt="Three promises, none traded away for the others. One, private and reliable: no account, no telemetry, the audio never leaves your PC. Two, the most accurate: the best model for each language. Three, very fast: with an NVIDIA graphics card one hour of audio in about a minute. The chart shows the time for one hour of audio: about 1 minute with a graphics card for all three profiles; with the processor only about 20 minutes with Accurate, 9 with Balanced, 5 with Fast.">
+</p>
+
+On an RTX 4060 (8 GB) with Cohere, one hour of audio is transcribed in under a minute, timestamps included (a
+2h33 lecture in 1 minute 40 seconds).
+
+| One hour of audio | With graphics card | Without |
+|---|---|---|
+| Accurate (default with a graphics card) | about 1 minute (6 for languages Cohere does not know) | about 20 minutes |
+| Balanced (default without) | about 1 minute (2) | about 9 minutes |
+| Fast | about 1 minute (2) | about 5 minutes, less accurate |
+
+These were measured on one PC. On yours the times will differ: after the first transcription Calam corrects them
+with the real speed of your PC.
+
+## Screens
+
+<p align="center">
+  <img src="docs/immagini/en-modelli.png" width="49%" alt="The Models screen, How to transcribe: three ready choices, Fast, Balanced and Accurate, each with a line on what changes, quality and speed ratings, and the time for one hour of audio on this PC, about 50 seconds. Accurate is selected and marked as recommended for this PC.">
+  <img src="docs/immagini/en-scuro.png" width="49%" alt="The Queue in the dark theme and in Expert mode: dark wood background, paper-coloured text. For each file the table also shows the language probability and the model, for example English 97 percent, Cohere Transcribe 2.0.">
+</p>
+
+- **Queue**: when it will be done, a timeline, the waveform of the current file and, on the right, the text as it is
+  written. Pause, cancel a file, drag rows to reorder, choose the language of a file. If you close Calam the queue
+  stays. A Windows notification arrives when the queue is done.
+- **Models**: three ready choices (Fast, Balanced, Accurate) with the time for one hour of audio on your PC. In
+  Expert also the single models: size, purpose; download, check, delete, move in models from other programs.
+- **Settings**: profile, clean text or word for word, what to save (text, text with timestamps, subtitles) and
+  where, notifications, light or dark theme, Italian or English, update check.
+
+**Simple and Expert.** A switch at the top changes how much you see; the layout stays the same. Simple shows the
+essentials and Calam chooses for you. Expert adds the model for each file, the language probability, the single
+models and more settings. In Expert you can also add a Whisper model from Hugging Face.
+
+## Installing
+
+The Windows installer (`Calam-<version>-installa.exe`) will be in the
+[Releases](https://github.com/TheCoolmanX/calam/releases/latest). It is small: it installs Calam for the current
+user, without administrator rights, and on first launch downloads Python and the right components for the PC
+(about 2.8 GB with an NVIDIA graphics card, about 400 MB without; these are estimates). It tells you first and
+waits for your OK. It uninstalls from Windows Apps. How to build it (in Italian):
+[installer/LEGGIMI.md](installer/LEGGIMI.md).
+
+### "Windows protected your PC"
+
+The installer has no digital signature (it costs several hundred euros a year and Calam is free), so the first time
+Windows SmartScreen may show "Windows protected your PC". To install, click **More info** and then **Run anyway**.
+To check the file, compare its SHA-256 hash (`Get-FileHash Calam-<version>-installa.exe` in PowerShell) with the
+one written in the Release.
+
+## Command line
+
+The commands are in Italian.
+
+<details>
+<summary>The commands</summary>
+
+```
+calam trascrivi "C:\Registrazioni\lezione.mp4"     # transcribe a file
+calam trascrivi "C:\Registrazioni"                 # every file in the folder
+calam trascrivi lezione.mp4 --formati txt,orari,srt  # text, text with timestamps, subtitles
+calam trascrivi lezione.mp4 --lingua en            # set the language, no detection
+calam trascrivi lezione.mp4 --profilo veloce       # veloce, equilibrato or preciso (calam pc shows the times)
+calam trascrivi lezione.mp4 --modello whisper      # Whisper for Cohere's languages too
+calam trascrivi lezione.mp4 --cpu                  # processor only, as on a PC without a graphics card
+calam trascrivi lezione.mp4 --parola-per-parola    # keep hesitations and repetitions
+calam trascrivi lezione.mp4 --intestazione         # model, language, date and time at the top of the text
+calam lingua "C:\Registrazioni"                    # only tell the language of each file
+
+calam pc                                           # graphics card, memory, space and recommended models
+calam modelli                                      # which models there are, where, and their size
+calam modelli scarica cohere whisper-turbo         # show their size and download them
+calam modelli importa                              # move in models from Buzz or Hugging Face, remove duplicates
+calam modelli verifica                             # check that no file is missing or damaged
+calam modelli cancella whisper-large               # free up space (download again to get it back)
+calam modelli cartella "D:\Modelli"                 # move every model to another folder
+```
+
+Without installing: `python -m calam …` from the `src` folder.
+
+</details>
+
+## Running from the source
+
+- Windows 10 or 11, Python 3.12 or newer, [ffmpeg](https://ffmpeg.org) in the PATH.
+- An NVIDIA graphics card with at least 6 GB for Cohere (without one it runs on the processor, much more slowly).
+- Internet only to download the models (from Hugging Face). Calam keeps them in `%USERPROFILE%\.calam\models`, or
+  in the folder set with `calam modelli cartella`; if some are missing it also looks in the Hugging Face and Buzz
+  caches.
+
+```
+uv venv --python 3.13
+uv pip install -e .
+python -m unittest discover -s tests -t .
+```
+
+The tests use no personal recordings, only sounds generated on the spot. The images on this page are HTML pages in
+[docs/immagini/sorgenti](docs/immagini/sorgenti) and can be remade from there.
+
+## Models, licences and credits
+
+- Calam: [GPL-3.0](LICENSE). Full installer credits in [installer/crediti.txt](installer/crediti.txt).
+- [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0): Apache-2.0.
+- [Whisper](https://github.com/openai/whisper) (via [faster-whisper](https://github.com/SYSTRAN/faster-whisper)): MIT.
+- [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA: CC-BY-4.0. Compressed ONNX
+  version by [istupakov](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx), with
+  [onnx-asr](https://github.com/istupakov/onnx-asr) (MIT).
+- [FFmpeg](https://ffmpeg.org) reads audio and video. The installer includes an LGPL build by
+  [BtbN](https://github.com/BtbN/FFmpeg-Builds); FFmpeg is a trademark of Fabrice Bellard.
+- [uv](https://github.com/astral-sh/uv) by Astral (MIT or Apache-2.0) sets up Python on first launch.
+- Fonts included in the window and used in the images on this page, under the
+  [SIL Open Font License 1.1](src/calam/interfaccia/caratteri):
+  [IM Fell English](https://fonts.google.com/specimen/IM+Fell+English) by Igino Marini (headings) and
+  [Atkinson Hyperlegible Next](https://fonts.google.com/specimen/Atkinson+Hyperlegible+Next) by the Braille Institute
+  (text).
+- The window uses [pywebview](https://pywebview.flowrl.com) (BSD-3-Clause).
