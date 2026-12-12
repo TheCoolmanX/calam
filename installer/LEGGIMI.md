@@ -67,13 +67,13 @@ disegnare l'SVG, niente da scaricare).
 3. Con uv, mostrando i passi, le righe di uv e il tempo passato:
    - `uv python install 3.13 --no-bin --no-registry` (Python dentro la cartella del programma, niente voci nel
      registro di Windows né collegamenti fuori);
-   - `uv venv ambiente --python 3.13 --managed-python --allow-existing`;
+   - `uv venv ambiente --python 3.13 --allow-existing`;
    - `uv pip install calam-….whl --torch-backend cu128|cpu --excludes escludi-….txt --reinstall-package calam`;
    - un controllo: `import calam, calam.interfaccia, torch, webview` e se PyTorch vede la scheda video.
 4. Scrive `ambiente\calam-pronto.txt`, cancella i file scaricati da uv (`uv cache clean`) e apre Calam.
 
 Le variabili per uv: `UV_PYTHON_INSTALL_DIR=<programma>\python`, `UV_CACHE_DIR=<programma>\scaricati`,
-`UV_NO_CONFIG=1` (niente `uv.toml` dell'utente), `UV_PYTHON_PREFERENCE=only-managed`, `UV_HTTP_TIMEOUT=300`.
+`UV_NO_CONFIG=1` (niente `uv.toml` dell'utente), `UV_PYTHON_PREFERENCE=only-managed` (al posto di `--managed-python`, che uv non accetta insieme), `UV_HTTP_TIMEOUT=300`.
 Così tutto resta nella cartella del programma e la disinstallazione lo toglie.
 
 **ONNX Runtime.** In `pyproject.toml` l'esclusione di `onnxruntime` sta in `[tool.uv] override-dependencies`, che
@@ -132,7 +132,13 @@ Provato il 12/12/2026 sul PC di prova (RTX 4060):
 - [x] Calam.exe si apre con la domanda giusta per la scheda video (2,8 GB da scaricare, 6 GB sul disco). La casella
       «Usa solo il processore» era tagliata: ora la spiegazione sta in una riga sua e le misure seguono il carattere.
 
-Inno Setup non è ancora installato e il primo avvio non è stato fatto fino in fondo, quindi resta da provare:
+- [x] Installer con Inno Setup 6.7.3 (54 MB), installazione silenziosa per l'utente, voce nel menu Start e nelle App
+      di Windows, reinstallazione sopra la versione già installata.
+- [x] Primo avvio vero con la scheda video: circa un minuto e mezzo con una connessione veloce, «torch … cuda True»,
+      4,8 GB sul disco (ambiente 4,76 GB, Python 0,06 GB; la stima era 6, ora 5). Corretto un errore che lo fermava:
+      `--managed-python` insieme a `UV_PYTHON_PREFERENCE` fa rifiutare il comando a uv.
+
+Resta da provare:
 
 - [ ] La compilazione con ISCC e l'installer: lingue, icona, menu Start, desktop, voce nelle App di Windows.
 - [ ] Il primo avvio vero su un PC con scheda NVIDIA e su uno senza: tempi, la riga «torch … cuda True/False» nel

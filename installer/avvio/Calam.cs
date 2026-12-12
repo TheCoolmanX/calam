@@ -39,10 +39,22 @@ namespace Calam
 
     // Quanto si scarica e quanto spazio serve. Sono stime: vanno ricontrollate con un'installazione vera
     // (vedi installer/LEGGIMI.md). Python 3.13 e i pacchetti comuni sono compresi.
+    // Il pacchetto di Calam si riconosce dal nome e dall'impronta: anche con lo stesso numero di versione, un
+    // pacchetto cambiato (una prova, una correzione) va reinstallato.
+    static class Pacchetto
+    {
+        public static string Firma(string wheel)
+        {
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            using (var f = File.OpenRead(wheel))
+                return Path.GetFileName(wheel) + " " + BitConverter.ToString(sha.ComputeHash(f)).Replace("-", "").Substring(0, 16).ToLowerInvariant();
+        }
+    }
+
     static class Pesi
     {
         public const double ScaricaSchedaGB = 2.8;
-        public const double DiscoSchedaGB = 6.0;
+        public const double DiscoSchedaGB = 5.0;    // misurato il 12/12/2026: 4,8 GB (ambiente e Python)
         public const double ScaricaProcessoreMB = 400;
         public const double DiscoProcessoreGB = 1.5;
         // Spazio in più durante l'installazione: i file scaricati restano nella cartella "scaricati" finché non è finita.
@@ -208,7 +220,7 @@ namespace Calam
 
             string wheel = c.Wheel();
             string pronto = Cartelle.Leggi(c.FilePronto);
-            bool aggiornato = wheel != null && pronto != null && pronto.Contains("pacchetto=" + Path.GetFileName(wheel));
+            bool aggiornato = wheel != null && pronto != null && pronto.Contains("pacchetto=" + Pacchetto.Firma(wheel));
             if (!daCapo && aggiornato && File.Exists(c.FinestraCalam))
                 return ApriCalam(c) ? 0 : 1;
 
@@ -343,7 +355,7 @@ namespace Calam
             soloProcessore.AutoSize = true;
             notaProcessore.AutoSize = true;
             notaProcessore.Left = 44;
-            Load += delegate { notaProcessore.Top = soloProcessore.Bottom; };
+            Load += delegate { Impagina(); };
             notaProcessore.ForeColor = Tenue;
             notaProcessore.Text = Testi.T("Scaricamento più piccolo, trascrizioni più lente.",
                                           "Smaller download, slower transcriptions.");
@@ -384,6 +396,27 @@ namespace Calam
             else MostraDomanda();
         }
 
+        // La domanda ha un testo di lunghezza variabile: le misure si prendono dal carattere vero (dopo la scala
+        // dello schermo) e la finestra si allunga quanto serve, con i pulsanti sempre in fondo.
+        void Impagina()
+        {
+            if (!testo.Visible || barra.Visible) return;
+            var misura = TextRenderer.MeasureText(testo.Text, testo.Font, new Size(testo.Width, 0),
+                                                  TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl);
+            int spazio = soloProcessore.Height / 2;
+            testo.Height = misura.Height + 4;
+            int fondo = testo.Bottom;
+            if (soloProcessore.Visible)
+            {
+                soloProcessore.Top = fondo + spazio;
+                notaProcessore.Top = soloProcessore.Bottom;
+                fondo = notaProcessore.Bottom;
+            }
+            int sotto = fondo + spazio * 2;
+            principale.Top = secondario.Top = registro.Top = sotto;
+            ClientSize = new Size(ClientSize.Width, sotto + principale.Height + spazio * 2);
+        }
+
         // --- 1. La domanda ---------------------------------------------------------------------------------------
 
         void MostraDomanda()
@@ -393,14 +426,11 @@ namespace Calam
             var t = new StringBuilder();
             if (scheda != null && scheda.Adatta)
             {
-                t.AppendFormat(Testi.T("Ho trovato la scheda video {0} ({1} GB). ",
-                                       "Found the graphics card {0} ({1} GB). "),
-                               scheda.Nome, Testi.Numero(scheda.MemoriaMB / 1024.0));
-                t.Append(Testi.T("Calam scaricherà Python e i componenti per usarla (PyTorch per schede NVIDIA): ",
-                                 "Calam will download Python and the components to use it (PyTorch for NVIDIA cards): "));
-                t.AppendFormat(Testi.T("circa {0} GB da scaricare, circa {1} GB sul disco.",
-                                       "about {0} GB to download, about {1} GB on disk."),
-                               Testi.Numero(Pesi.ScaricaSchedaGB), Testi.Numero(Pesi.DiscoSchedaGB));
+                t.AppendFormat(Testi.T("Per trascrivere con la scheda video {0} Calam deve scaricare il suo motore di trascrizione: " +
+                                       "circa {1} GB, una volta sola ({2} GB sul disco).",
+                                       "To transcribe with the graphics card {0} Calam needs to download its transcription engine: " +
+                                       "about {1} GB, only once ({2} GB on disk)."),
+                               scheda.Nome, Testi.Numero(Pesi.ScaricaSchedaGB), Testi.Numero(Pesi.DiscoSchedaGB));
                 soloProcessore.Visible = notaProcessore.Visible = true;
             }
             else
@@ -413,8 +443,8 @@ namespace Calam
                                            "The graphics card {0} has {1} GB of memory, at least 6 are needed: Calam will use the processor. "),
                                    scheda.Nome, Testi.Numero(scheda.MemoriaMB / 1024.0));
                 else if (!scheda.ArchitetturaRecente)
-                    t.AppendFormat(Testi.T("La scheda video {0} è troppo vecchia per la versione di PyTorch che usa Calam: Calam userà il processore. ",
-                                           "The graphics card {0} is too old for the PyTorch version Calam uses: Calam will use the processor. "),
+                    t.AppendFormat(Testi.T("La scheda video {0} è troppo vecchia per il motore di trascrizione: Calam userà il processore. ",
+                                           "The graphics card {0} is too old for the transcription engine: Calam will use the processor. "),
                                    scheda.Nome);
                 else
                     t.AppendFormat(Testi.T("Il driver della scheda video {0} è troppo vecchio ({1}): Calam userà il processore. " +
@@ -422,14 +452,16 @@ namespace Calam
                                            "The driver of the graphics card {0} is too old ({1}): Calam will use the processor. " +
                                            "After updating the NVIDIA driver you can redo the setup with \"Calam.exe --prepara-di-nuovo\". "),
                                    scheda.Nome, scheda.Driver);
-                t.AppendFormat(Testi.T("Scaricherà Python e i componenti per il processore: circa {0} MB da scaricare, circa {1} GB sul disco.",
-                                       "It will download Python and the components for the processor: about {0} MB to download, about {1} GB on disk."),
+                t.AppendFormat(Testi.T("Per trascrivere deve scaricare il suo motore di trascrizione: circa {0} MB, una volta sola ({1} GB sul disco).",
+                                       "To transcribe it needs to download its transcription engine: about {0} MB, only once ({1} GB on disk)."),
                                Testi.Numero(Pesi.ScaricaProcessoreMB), Testi.Numero(Pesi.DiscoProcessoreGB));
                 soloProcessore.Visible = notaProcessore.Visible = false;
             }
             t.Append("\n\n");
-            t.Append(Testi.T("Serve internet solo adesso; i modelli per trascrivere si scelgono dopo, dentro Calam.",
-                             "Internet is needed only now; the transcription models are chosen later, inside Calam."));
+            t.Append(Testi.T("Poi scegli Veloce, Equilibrato o Preciso, con i tempi per questo PC, e Calam scarica il modello " +
+                             "di trascrizione. Dopo, internet non serve più.",
+                             "Then you choose Fast, Balanced or Accurate, with the times for this PC, and Calam downloads the " +
+                             "transcription model. After that no internet is needed."));
             if (ripresa)
                 t.Append(Testi.T(" La preparazione si era interrotta: riparte da dove era arrivata.",
                                  " The setup was interrupted: it will resume where it stopped."));
@@ -513,15 +545,15 @@ namespace Calam
                 Passo(Testi.T("Scarico Python 3.13", "Downloading Python 3.13"),
                       "python install 3.13 --no-bin --no-registry");   // niente collegamenti né voci nel registro di Windows
                 Passo(Testi.T("Creo l'ambiente di Calam", "Creating the Calam environment"),
-                      "venv " + Q(c.Ambiente) + " --python 3.13 --managed-python --allow-existing");
-                string pytorch = scelta == Scelte.Scheda ? Testi.T("PyTorch per la scheda video", "PyTorch for the graphics card")
-                                                         : Testi.T("PyTorch per il processore", "PyTorch for the processor");
-                Passo(Testi.T("Scarico e installo Calam e ", "Downloading and installing Calam and ") + pytorch,
+                      "venv " + Q(c.Ambiente) + " --python 3.13 --allow-existing");
+                string motore = scelta == Scelte.Scheda ? Testi.T("il motore per la scheda video", "the engine for the graphics card")
+                                                        : Testi.T("il motore per il processore", "the engine for the processor");
+                Passo(Testi.T("Scarico Calam e ", "Downloading Calam and ") + motore,
                       "pip install --python " + Q(c.PythonAmbiente) + " " + Q(wheel) +
                       " --torch-backend " + scelta + " --excludes " + Q(c.Escludi(scelta)) +
                       " --reinstall-package calam");
                 Controlla();
-                File.WriteAllText(c.FilePronto, "pacchetto=" + Path.GetFileName(wheel) + "\r\nscelta=" + scelta + "\r\n");
+                File.WriteAllText(c.FilePronto, "pacchetto=" + Pacchetto.Firma(wheel) + "\r\nscelta=" + scelta + "\r\n");
                 // Finito: i file scaricati non servono più (2-3 GB con la scheda video)
                 try { Esegui(c.Uv, "cache clean", true); } catch (Exception) { }
                 Scrivi("== " + Testi.T("pronto", "ready"));

@@ -125,6 +125,9 @@ class TestPonte(unittest.TestCase):
         self.assertEqual([v["stato"] for v in voci], ["fatto", "fatto"])
         self.assertEqual([v["lingua"] for v in voci], ["it", "en"])
         self.assertEqual(self.ponte.testo(voci[1]["id"]).strip(), "Testo in en.")
+        for u in voci[1]["uscite"]:  # spostato o cancellato dopo: non è un file senza parole
+            Path(u).unlink()
+        self.assertIsNone(self.ponte.testo(voci[1]["id"]))
         self.assertTrue(any("avanzamento" in e for e in self.finestra.eventi))
         self.assertFalse(self.ponte.trascrivi())  # niente più in attesa
         self.assertEqual(self.ponte.svuota_fatti(), 2)

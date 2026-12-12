@@ -113,6 +113,8 @@ try {
     foreach ($i in $immagini) { $w.Write([byte[]]$i[1]) }
     $w.Flush()
     [IO.File]::WriteAllBytes($uscita, $m.ToArray())
+    # la stessa icona per la finestra di Calam (src/calam/interfaccia/calam.ico, va nel pacchetto)
+    Copy-Item $uscita (Join-Path $radice 'src\calam\interfaccia\calam.ico') -Force
     Write-Host "Creata $uscita ($($immagini.Count) misure, da 16 a 256 pixel)."
 }
 finally {

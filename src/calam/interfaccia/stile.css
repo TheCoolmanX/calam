@@ -431,3 +431,9 @@ body.in-benvenuto .schede, body.in-benvenuto .barra .pc, body.in-benvenuto .inte
 #dida .collegamento { margin-left: 14px; }
 .tratto.scelto { outline: 2px solid var(--quercia); outline-offset: 2px; }
 tbody tr.in-vista td { box-shadow: inset 0 1.5px 0 var(--quercia), inset 0 -1.5px 0 var(--quercia); }
+
+/* Benvenuto: le tre scelte come nella schermata Modelli, dentro il foglio "Come vuoi trascrivere?" */
+.ben-scelte .scelta-riga:first-child { border-top: 0; }
+.ben-scelte .scelta-lato { justify-self: end; text-align: right; font-size: 13.5px; }
+.ben-scelte .scelta-bottone[disabled] { cursor: default; opacity: .55; }
+.ben-esperto { font-size: 13.5px; margin: 6px 0 14px; }

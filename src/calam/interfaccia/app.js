@@ -163,10 +163,17 @@ function disegna() {
 }
 
 /* --- benvenuto ------------------------------------------------------------------------------------------------------ */
-const benScelti = new Set();  // modelli facoltativi che la persona ha deciso di prendere
+/* Al primo avvio si sceglie come trascrivere (Veloce, Equilibrato, Preciso) con i tempi di questo PC; Calam scarica i
+   modelli di quella scelta più quello che riconosce la lingua. Chi vuole scegliere i modelli uno per uno va in Esperto. */
 let benPartito = false;
+function benModelli(nome) {
+  const m = stato.modelli;
+  if (!m) return [];
+  const nomi = new Set([...(m.scelte?.[nome] || []), ...m.righe.filter((x) => x.riconosce_lingua).map((x) => x.nome)]);
+  return m.righe.filter((x) => nomi.has(x.nome));
+}
 function benRighe() {
-  return (stato.modelli?.righe || []).filter((m) => m.consiglio);
+  return benModelli(stato.info.profilo);
 }
 function disegnaBenvenuto() {
   const i = stato.info, m = stato.modelli;
@@ -180,31 +187,40 @@ function disegnaBenvenuto() {
     el("li", {}, icona(ic), el("div", {}, el("b", {}, testo), sotto && el("span", { class: "tenue" }, sotto)))));
 
   const righe_ = benRighe();
-  const presi = righe_.filter((x) => x.consiglio === "serve" || benScelti.has(x.nome));
-  const daScaricare = presi.filter((x) => x.dove === "manca" && !x.lavoro);
-  const daPortare = presi.filter((x) => x.dove === "altrove" && !x.lavoro);
+  const daScaricare = righe_.filter((x) => x.dove === "manca" && !x.lavoro);
+  const daPortare = righe_.filter((x) => x.dove === "altrove" && !x.lavoro);
   const inCorso = righe_.some((x) => x.lavoro || stato.inCoda.some((c) => c.nome === x.nome));
   const mega = daScaricare.reduce((a, x) => a + x.mega, 0);
-  $("#ben-serve-sotto").textContent = t(i.dispositivo === "cuda" ? "ben.serve_scheda" : "ben.serve_processore");
-  $("#ben-modelli").replaceChildren(...righe_.map((x) => {
-    const facoltativo = x.consiglio === "facoltativo";
-    const preso = !facoltativo || benScelti.has(x.nome);
-    const lavoro = x.lavoro || (stato.inCoda.some((c) => c.nome === x.nome) ? { cosa: "coda" } : null);
-    const esito = stato.esiti.get(x.nome);
-    let lato;
-    if (lavoro) lato = barraLavoro(x, lavoro);
-    else if (esito && !esito.ok && esito.codice !== "annullato") lato = el("span", { class: "pastiglia errore" }, testoEsito(esito));
-    else if (x.dove === "calam") lato = el("span", { class: "pastiglia ok" }, icona("fatto"), t("mod.pronto"));
-    else if (x.dove === "altrove") lato = el("span", { class: "pastiglia" }, t("ben.gia_sul_pc", { fonte: x.fonte }));
-    else lato = el("span", { class: "peso" }, gb(x.mega * 1e6));
-    const scelta = facoltativo && x.dove !== "calam" && !lavoro
-      ? el("button", { class: "casella", role: "checkbox", "aria-checked": String(preso), "aria-label": t("ben.prendi", { nome: x.titolo }),
-          onclick: () => { preso ? benScelti.delete(x.nome) : benScelti.add(x.nome); disegnaBenvenuto(); } }, icona("fatto"))
-      : el("span", { class: "casella fissa" + (x.dove === "calam" ? " fatta" : ""), "aria-hidden": "true" }, icona("fatto"));
-    return el("li", { class: preso ? "" : "non-preso" }, scelta,
-      el("div", { class: "chi" }, el("b", {}, x.titolo), facoltativo && el("span", { class: "pastiglia" }, t("mod.facoltativo")),
-        el("span", { class: "tenue" }, t(`m.${x.nome}.breve`))), lato);
-  }));
+  const cuda = i.dispositivo === "cuda";
+  $("#ben-serve-sotto").textContent = t(cuda ? "ben.serve_scheda" : "ben.serve_processore");
+  const nomi = i.profili || ["veloce", "equilibrato", "preciso"];
+  const tempo = (x) => { const s = x && (cuda ? x.ora_gpu : x.ora_cpu); return s ? circa(s) : t("tempo.da_misurare"); };
+  const bloccata = inCorso || benPartito;
+  $("#ben-scelte").replaceChildren(...(m ? nomi.map((nome, k) => {
+    const usati = benModelli(nome);
+    const primo = usati.find((x) => x.nome === (m.scelte?.[nome] || [])[0]);
+    const scelto = i.profilo === nome;
+    const uguale = nomi.slice(0, k).find((altro) => (m.scelte?.[altro] || []).join() === (m.scelte?.[nome] || []).join());
+    const manca = usati.filter((x) => x.dove === "manca").reduce((a, x) => a + x.mega, 0);
+    const lavoro = scelto && righe_.find((x) => x.lavoro || stato.inCoda.some((c) => c.nome === x.nome));
+    const esito = scelto && righe_.map((x) => stato.esiti.get(x.nome)).find((e) => e && !e.ok && e.codice !== "annullato");
+    let peso;
+    if (lavoro) peso = barraLavoro(lavoro, lavoro.lavoro || { cosa: "coda" });
+    else if (esito) peso = el("span", { class: "pastiglia errore" }, testoEsito(esito));
+    else if (manca) peso = el("span", { class: "tenue" }, t("ben.da_scaricare", { peso: gb(manca * 1e6) }));
+    else if (usati.some((x) => x.dove === "altrove")) peso = el("span", { class: "tenue" }, t("ben.gia_pc"));
+    else peso = el("span", { class: "pastiglia ok" }, icona("fatto"), t("mod.pronto"));
+    return el("div", { class: "scelta-riga" + (scelto ? " scelta-accesa" : "") },
+      el("button", { class: "scelta-bottone", role: "radio", "aria-checked": String(scelto), disabled: bloccata && !scelto,
+          tabindex: scelto ? 0 : -1, onclick: () => imposta("profilo", nome), onkeydown: (e) => tastiScelte(e, nomi, k, "#ben-scelte") },
+        el("span", { class: "pallino-scelta", "aria-hidden": "true" }),
+        el("span", { class: "scelta-chi" },
+          el("span", { class: "scelta-testa-riga" }, el("span", { class: "scelta-nome" }, t(`profilo.${nome}`)),
+            m.consigliata === nome && el("span", { class: "pastiglia ok" }, t("scelta.consigliata"))),
+          el("span", { class: "scelta-cosa" }, uguale ? t("scelta.uguale", { altro: t(`profilo.${uguale}`) }) : t(`scelta.${cuda ? "cuda" : "cpu"}.${nome}`))),
+        el("span", { class: "scelta-tempo" }, el("b", {}, tempo(primo)), el("span", {}, t("scelta.ora")))),
+      el("div", { class: "scelta-lato" }, peso));
+  }) : [el("p", { class: "tenue" }, t("mod.leggo"))]));
   const buzz = daPortare.some((x) => x.fonte === "Buzz");
   $("#ben-buzz").hidden = !buzz;
   if (buzz) $("#ben-buzz").textContent = t("mod.buzz", { n: daPortare.length });
@@ -227,8 +243,7 @@ function disegnaBenvenuto() {
   }
 }
 function benVai() {
-  const righe_ = benRighe().filter((x) => x.consiglio === "serve" || benScelti.has(x.nome));
-  const daFare = righe_.filter((x) => x.dove !== "calam" && !x.lavoro);
+  const daFare = benRighe().filter((x) => x.dove !== "calam" && !x.lavoro);
   const inCorso = benRighe().some((x) => x.lavoro) || stato.inCoda.length;
   if (!benPartito && !inCorso && daFare.length) {
     benPartito = true;
@@ -610,6 +625,7 @@ function disegnaTesto() {
     return;
   }
   const testo = testi.get(v.id);
+  if (testo === null) return vuoto(t("testo.manca"));
   if (!testo.trim()) return vuoto(t("testo.vuoto"));
   scritto.replaceChildren(...testo.split(/\n+/).filter((r) => r.trim()).map((r) => {
     const m = r.match(/^\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s+(.*)$/);
@@ -714,13 +730,13 @@ function disegnaScelte() {
       el("div", { class: "scelta-lato" }, lato));
   }));
 }
-function tastiScelte(e, nomi, k) {
+function tastiScelte(e, nomi, k, dove = "#scelte-profilo") {
   const passo = ["ArrowDown", "ArrowRight"].includes(e.key) ? 1 : ["ArrowUp", "ArrowLeft"].includes(e.key) ? -1 : 0;
   if (!passo) return;
   e.preventDefault();
   const nuovo = (k + passo + nomi.length) % nomi.length;
   imposta("profilo", nomi[nuovo]);
-  $$("#scelte-profilo .scelta-bottone")[nuovo]?.focus();
+  $$(`${dove} .scelta-bottone`)[nuovo]?.focus();
 }
 
 const daConfermare = new Set();  // modelli per cui è stato premuto Cancella una volta
@@ -1128,6 +1144,7 @@ function collega() {
   $("#copia-testo").addEventListener("click", (e) => { const v = voceDelTesto(); if (v && v.stato === "fatto") copia(v.id, e.currentTarget); });
   $("#ben-vai").addEventListener("click", benVai);
   $("#ben-salta").addEventListener("click", chiudiBenvenuto);
+  $("#ben-esperto").addEventListener("click", () => { imposta("modalita", "esperto"); chiudiBenvenuto(); vai("modelli"); });
   $("#apri-modelli").addEventListener("click", () => stato.modelli && api.apri(stato.modelli.cartella));
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") { nascondiSpiega(); if (stato.allargato) allarga(false); } });
 

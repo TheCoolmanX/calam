@@ -476,8 +476,9 @@ class Ponte:
 
     # --- la coda: i testi ----------------------------------------------------------------------------------------
 
-    def testo(self, id: str) -> str:
-        """Il testo trascritto: il .txt semplice se c'è, altrimenti quello con gli orari o i sottotitoli."""
+    def testo(self, id: str) -> str | None:
+        """Il testo trascritto: il .txt semplice se c'è, altrimenti quello con gli orari o i sottotitoli.
+        None se Calam aveva scritto dei file ma non ce n'è più nessuno (spostati o cancellati)."""
         with self._blocco:
             scritte = list((self._voci.get(id) or {}).get("uscite", []))
         ordine = sorted(scritte, key=lambda u: (not u.endswith(".txt"), u.endswith(" - orari.txt")))
@@ -486,7 +487,7 @@ class Ponte:
                 return Path(u).read_text(encoding="utf-8")
             except OSError:
                 continue
-        return ""
+        return None if scritte else ""
 
     def apri(self, percorso: str) -> bool:
         if not Path(percorso).exists():
