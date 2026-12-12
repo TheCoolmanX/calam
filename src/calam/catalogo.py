@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from calam import modelli
+from calam import impostazioni, modelli
 
 
 # Qualità: quanto il testo si discosta da quello di Cohere sugli stessi 10 minuti (12/12, una lezione in inglese e
@@ -34,6 +34,7 @@ class Modello:
     cpu: float | None = None      # volte il tempo reale sul processore
     solo: tuple[str, ...] | None = None    # file da scaricare (tutti se None)
     salta: tuple[str, ...] | None = None   # file da non scaricare
+    aggiunto: bool = False        # aggiunto dall'utente da Hugging Face (un Whisper in formato faster-whisper)
 
     @property
     def repo(self) -> str:
@@ -77,8 +78,30 @@ class ModelloSconosciuto(Exception):
     pass
 
 
+PREFISSO_AGGIUNTI = "hf:"
+QUALITA_VOTO = {OTTIMA: 5, MOLTO_BUONA: 4, BUONA: 3, DISCRETA: 2}
+
+
+def aggiunti() -> tuple[Modello, ...]:
+    """I modelli che l'utente ha aggiunto da Hugging Face (in Esperto), ricordati nelle impostazioni."""
+    trovati = []
+    for voce in impostazioni.leggi().get("modelli_aggiunti") or ():
+        try:
+            repo, mega = str(voce["repo"]), int(voce.get("mega") or 0)
+        except (KeyError, TypeError, ValueError):
+            continue
+        trovati.append(Modello(PREFISSO_AGGIUNTI + repo.lower(), repo.split("/")[-1], (repo,),
+                               "aggiunto da te da Hugging Face", mega, str(voce.get("licenza") or "non indicata"),
+                               lingue="circa 100 lingue", aggiunto=True))
+    return tuple(trovati)
+
+
+def tutti() -> tuple[Modello, ...]:
+    return CATALOGO + aggiunti()
+
+
 def per_nome(nome: str) -> Modello:
-    for m in CATALOGO:
+    for m in tutti():
         if m.nome == nome.strip().lower():
             return m
     raise ModelloSconosciuto(f"Non conosco il modello «{nome}». Quelli che conosco: {', '.join(NOMI)}.")

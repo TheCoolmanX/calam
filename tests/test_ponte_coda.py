@@ -370,6 +370,54 @@ class TestModelli(Base):
         self.assertIn("it", righe["cohere"]["codici"])
         self.assertIsNone(righe["whisper-turbo"]["codici"])
 
+    def test_voti_e_consiglio_delle_tre_scelte(self):
+        m = self.ponte().modelli()
+        self.assertEqual(m["consigliata"], "preciso")
+        self.assertEqual(m["voti"]["preciso"], {"qualita": 5, "velocita": 5})
+        self.assertFalse(m["oltre"])       # con la scheda video Preciso usa già il modello più preciso
+        self.assertFalse(m["corretti"])
+        senza = Ponte(riconosci=lambda: pc.PC((), 16000, 50000), durata=lambda f: 60.0, crea_coda=lambda d, p: None)
+        m = senza.modelli()
+        self.assertEqual(m["consigliata"], "equilibrato")
+        self.assertEqual(m["voti"]["preciso"], {"qualita": 4, "velocita": 2})
+        self.assertGreater(m["voti"]["veloce"]["velocita"], m["voti"]["equilibrato"]["velocita"])
+        self.assertTrue(m["oltre"])        # in Esperto si può scegliere un modello più preciso, ma lentissimo
+
+    def test_i_tempi_seguono_le_trascrizioni_fatte_qui(self):
+        from calam import misure
+        p = self.ponte()
+        prima = {r["nome"]: r for r in p.modelli()["righe"]}
+        self.assertEqual((prima["cohere"]["ora_gpu"], prima["cohere"]["misurato"]), (48, False))
+        misure.registra("cohere", "cuda", 3600, 96)
+        m = p.modelli()
+        dopo = {r["nome"]: r for r in m["righe"]}
+        self.assertEqual((dopo["cohere"]["ora_gpu"], dopo["cohere"]["misurato"]), (96, True))
+        self.assertEqual((dopo["whisper-turbo"]["ora_gpu"], dopo["whisper-turbo"]["misurato"]), (240, False))
+        self.assertTrue(m["corretti"])
+
+    def test_aggiunge_un_modello_da_hugging_face(self):
+        from unittest import mock
+        p = self.ponte()
+        f, = self.file("lezione.mp3")
+        voce, = p.aggiungi([f])
+        self.assertEqual(p.controlla_modello("non è un indirizzo")["codice"], "forma")
+        self.assertEqual(p.controlla_modello("Systran/faster-whisper-small")["codice"], "gia")
+        with mock.patch.object(modulo_ponte.gestore, "esamina", lambda repo: {"ok": True, "repo": repo, "mega": 1500,
+                                                                               "licenza": "mit"}):
+            trovato = p.controlla_modello("https://huggingface.co/Autore/whisper-it")
+        self.assertEqual(trovato["repo"], "Autore/whisper-it")
+        self.assertEqual(p.aggiungi_modello(trovato["repo"], trovato["mega"], trovato["licenza"]),
+                         {"ok": True, "nome": "hf:autore/whisper-it"})
+        riga = next(r for r in p.modelli()["righe"] if r["nome"] == "hf:autore/whisper-it")
+        self.assertEqual((riga["aggiunto"], riga["dove"], riga["mega"], riga["codici"]), (True, "manca", 1500, None))
+        self.assertEqual(p.imposta_modello(voce["id"], "hf:autore/whisper-it")["modello_scelto"], "hf:autore/whisper-it")
+        self.assertTrue(p.imposta("modello", "hf:autore/whisper-it"))
+        self.assertEqual(p.togli_modello("cohere"), {"ok": False})
+        self.assertTrue(p.togli_modello("hf:autore/whisper-it")["ok"])
+        self.assertEqual(p.stato_iniziale()["modello"], "auto")
+        self.assertIsNone(p.stato_iniziale()["voci"][0]["modello_scelto"])
+        self.assertNotIn("hf:autore/whisper-it", [r["nome"] for r in p.modelli()["righe"]])
+
     def test_scarica_con_avanzamento_e_annulla(self):
         via = threading.Event()
 

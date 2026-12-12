@@ -89,6 +89,18 @@ def motore_per(lingua: str, dispositivo: str, profilo: str | None = None, forzat
 
 
 def stima_secondi(durata: float, modello: str, dispositivo: str) -> float | None:
-    """Quanto ci mette `modello` a trascrivere `durata` secondi di audio (caricamento escluso); None se non misurato."""
-    velocita = VELOCITA.get((modello, dispositivo))
+    """Quanto ci mette `modello` a trascrivere `durata` secondi di audio su questo PC; None se non si sa.
+
+    Usa la velocità vista su questo PC (vedi `misure`); per un modello mai usato qui, quella del catalogo.
+    """
+    from calam import misure
+
+    velocita, _ = misure.velocita(modello, dispositivo)
     return durata / velocita if velocita else None
+
+
+def voto_velocita(secondi_per_ora: float | None) -> int | None:
+    """Da 1 a 5: quanto in fretta si trascrive un'ora di audio."""
+    if not secondi_per_ora:
+        return None
+    return next((voto for limite, voto in ((120, 5), (360, 4), (720, 3), (1800, 2)) if secondi_per_ora <= limite), 1)

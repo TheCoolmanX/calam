@@ -17,7 +17,7 @@ import sys
 import time
 from pathlib import Path
 
-from calam import __version__, audio, catalogo, cohere, gestore, modelli, scelta, uscite
+from calam import __version__, audio, catalogo, cohere, gestore, misure, modelli, scelta, uscite
 from calam.coda import Coda, Opzioni, Stato, Voce
 from calam.lingua import RiconoscitoreLingua
 
@@ -90,6 +90,7 @@ class Stampa:
     def fine(self, v: Voce) -> None:
         if v.stato is Stato.FATTO:
             velocita = v.durata / v.secondi if v.secondi else 0
+            misure.registra(v.motore, self.dispositivo, v.durata, v.secondi)
             print(f"      fatto con {v.motore} in {_durata_leggibile(v.secondi)} ({velocita:.0f} volte il tempo reale):")
             for u in v.uscite:
                 print(f"        {u}")
@@ -125,6 +126,13 @@ def _whisper(quale: str, dispositivo: str):
     return MotoreWhisper(cartella, nome, dispositivo)
 
 
+def _aggiunto(m: catalogo.Modello, dispositivo: str):
+    from calam.whisper import MotoreWhisper
+
+    print(f"Carico {m.titolo}…", flush=True)
+    return MotoreWhisper(modelli.trova(m.repo), m.titolo, dispositivo)
+
+
 def _parakeet(dispositivo: str):
     from calam.parakeet import NOME, MotoreParakeet
 
@@ -155,6 +163,8 @@ def crea_coda(dispositivo: str, profilo: str, modello: str | None = None) -> Cod
               scelta.PARAKEET: lambda: _parakeet(dispositivo)}
     for quale in scelta.WHISPER_TUTTI:
         motori[quale] = lambda q=quale: _whisper(q, dispositivo)
+    for m in catalogo.aggiunti():  # i Whisper aggiunti dall'utente: si scelgono a mano, file per file o per tutti
+        motori[m.nome] = lambda m=m: _aggiunto(m, dispositivo)
     presenti = frozenset(s.modello.nome for s in gestore.stato() if s.in_calam or s.altrove)
     return Coda(lambda: _riconoscitore(dispositivo), motori,
                 lambda lingua: scelta.motore_per(lingua, dispositivo, profilo, modello, presenti=presenti))

@@ -663,7 +663,10 @@ function disegnaScelte() {
   const riga = (nome) => m.righe.find((x) => x.nome === nome);
   const tempo = (x) => { const s = x && (cuda ? x.ora_gpu : x.ora_cpu); return s ? circa(s) : t("tempo.da_misurare"); };
   $("#scelte-pc").textContent = t("scelta.pc", { pc: cuda ? `${i.scheda}, ${i.memoria_scheda_gb} GB` : t("scelta.pc_processore") });
-  $("#scelte-nota").textContent = t(cuda ? "scelta.nota.cuda" : "scelta.nota.cpu");
+  const primoScelto = riga((m.scelte?.[i.profilo] || [])[0]);
+  $("#scelte-nota").textContent = t(primoScelto?.misurato ? "scelta.nota.misurati" : m.corretti ? "scelta.nota.corretti" : cuda ? "scelta.nota.cuda" : "scelta.nota.cpu");
+  const voto = (chiave, n) => n && el("span", { class: "voto" }, t(chiave), " ",
+    el("span", { class: "punti", role: "img", "aria-label": t("scelta.voto", { n }) }, ...[1, 2, 3, 4, 5].map((k) => el("i", { class: k <= n ? "pieno" : "" }))));
   const nomi = i.profili || ["veloce", "equilibrato", "preciso"];
   const aFuoco = $("#scelte-profilo").contains(document.activeElement) && document.activeElement.matches(".scelta-bottone");
   setTimeout(() => { if (aFuoco) $("#scelte-profilo [aria-checked=true]")?.focus(); });
@@ -685,8 +688,11 @@ function disegnaScelte() {
           onclick: () => imposta("profilo", nome), onkeydown: (e) => tastiScelte(e, nomi, k) },
         el("span", { class: "pallino-scelta", "aria-hidden": "true" }),
         el("span", { class: "scelta-chi" },
-          el("span", { class: "scelta-nome" }, t(`profilo.${nome}`)),
+          el("span", { class: "scelta-testa-riga" }, el("span", { class: "scelta-nome" }, t(`profilo.${nome}`)),
+            m.consigliata === nome && el("span", { class: "pastiglia ok" }, t("scelta.consigliata"))),
           el("span", { class: "scelta-cosa" }, uguale ? t("scelta.uguale", { altro: t(`profilo.${uguale}`) }) : t(`scelta.${cuda ? "cuda" : "cpu"}.${nome}`)),
+          m.voti?.[nome] && el("span", { class: "voti" }, voto("scelta.qualita", m.voti[nome].qualita), voto("scelta.velocita", m.voti[nome].velocita)),
+          nome === "preciso" && m.oltre && el("span", { class: "scelta-oltre" }, t("scelta.oltre")),
           el("span", { class: "scelta-modelli solo-esperto" }, t("scelta.usa", { modelli: usati.map((x) => x.titolo).join(" · ") }))),
         el("span", { class: "scelta-tempo" },
           el("b", {}, tempo(primo)), el("span", {}, t("scelta.ora")),
@@ -713,6 +719,7 @@ function disegnaModelli() {
     : t("mod.sotto_facile");
   disegnaScelte();
   $("#modelli-piede").textContent = t("mod.cartella", { cartella: m.cartella });
+  $("#aggiungi-form").onsubmit = controllaModello;
 
   const altrove = m.righe.filter((x) => (x.dove === "altrove" || x.doppie) && !x.lavoro);
   const avviso = $("#da-importare");
@@ -734,7 +741,9 @@ function disegnaModelli() {
     const etichette = [
       x.consiglio === "serve" && el("span", { class: "pastiglia ok", "data-spiega": t("spiega.serve") }, t("mod.consigliato")),
       x.consiglio === "facoltativo" && el("span", { class: "pastiglia", "data-spiega": t("spiega.facoltativo") }, t("mod.facoltativo")),
-      x.riconosce_lingua && el("span", { class: "pastiglia", "data-spiega": t("spiega.lingua") }, t("mod.riconosce"))].filter(Boolean);
+      x.riconosce_lingua && el("span", { class: "pastiglia", "data-spiega": t("spiega.lingua") }, t("mod.riconosce")),
+      x.aggiunto && el("span", { class: "pastiglia" }, t("mod.aggiunto"))].filter(Boolean);
+    const chiave = x.aggiunto ? "aggiunto" : x.nome;
     let lato;
     if (lavoro) lato = [barraLavoro(x, lavoro)];
     else if (x.dove === "calam") {
@@ -763,14 +772,15 @@ function disegnaModelli() {
     return el("article", { class: "modello" },
       el("div", { class: "chi" },
         el("div", { class: "nome-modello" }, el("h2", {}, x.titolo), ...etichette),
-        el("p", { class: "uso" }, t(`m.${x.nome}.uso`)),
+        el("p", { class: "uso" }, t(`m.${chiave}.uso`)),
         el("div", { class: "fatti" },
-          fatto("mod.lingue", t(`lingue.${x.lingue}`), t(`m.${x.nome}.lingue`)),
+          fatto("mod.lingue", t(`lingue.${x.lingue}`), t(`m.${chiave}.lingue`)),
           fatto("mod.qualita", t(`qualita.${x.qualita}`), t("spiega.qualita")),
           fatto("mod.ora", tempi.join(" · ") || t("tempo.da_misurare"), t("spiega.ora")),
           x.profili.length ? el("span", { class: "solo-esperto" }, `${t("mod.profili")} `, el("b", {}, x.profili.map((p) => t(`profilo.${p}`)).join(", "))) : null,
           el("span", { class: "solo-esperto" }, `${t("mod.licenza")} `, el("b", {}, x.licenza)),
-          el("span", { class: "solo-esperto" }, `${t("mod.origine")} `, el("b", {}, x.repo))),
+          el("span", { class: "solo-esperto" }, `${t("mod.origine")} `, el("b", {}, x.repo)),
+          x.aggiunto && !lavoro ? el("button", { class: "collegamento piccolo", onclick: () => togliModello(x.nome) }, t("mod.togli")) : null),
         messaggio || null),
       el("div", { class: "lato" }, ...lato));
   }));
@@ -808,6 +818,35 @@ function cancellaModello(nome) {
     aggiornaModelli();
   });
 }
+function togliModello(nome) {
+  api.togli_modello(nome).then((r) => {
+    if (!r.ok) stato.esiti.set(nome, { ok: false, cosa: "cancello", messaggio: r.codice === "occupato" ? t("mod.occupato") : "" });
+    else annuncia(t("mod.tolto"));
+    aggiornaModelli();
+  });
+}
+
+/* Aggiungere un modello da Hugging Face (Esperto): prima si controlla, poi si aggiunge all'elenco; scaricarlo è un
+   passo a parte, con il suo pulsante. */
+async function controllaModello(e) {
+  e.preventDefault();
+  const campo = $("#aggiungi-campo"), esito = (...figli) => $("#aggiungi-esito").replaceChildren(...figli);
+  const testo = campo.value.trim();
+  if (!testo) return;
+  esito(el("p", { class: "esito" }, t("agg.controllo")));
+  const r = await api.controlla_modello(testo);
+  if (!r.ok) return esito(el("p", { class: "esito errore" }, t(`agg.no.${r.codice}`)));
+  esito(el("p", { class: "esito" },
+    el("span", {}, el("b", {}, r.repo), " ", t("agg.si", { peso: gb(r.mega * 1e6), licenza: r.licenza || t("agg.licenza_ignota") })),
+    el("button", { class: "btn primario", onclick: async () => {
+      const a = await api.aggiungi_modello(r.repo, r.mega, r.licenza);
+      if (!a.ok) return esito(el("p", { class: "esito errore" }, t("agg.no.forma")));
+      campo.value = "";
+      esito(el("p", { class: "esito ok" }, icona("fatto"), t("agg.fatto")));
+      aggiornaModelli();
+    } }, t("agg.aggiungi"))));
+}
+
 function aggiornaModelli() {
   return api.modelli().then((m) => { stato.modelli = m; prossimoLavoro(); disegna(); });
 }
@@ -1155,7 +1194,14 @@ function provaApi(p) {
   const scelte = pcSenza
     ? { veloce: ["parakeet", "whisper-small"], equilibrato: ["whisper-small"], preciso: ["whisper-turbo"] }
     : { veloce: ["cohere", "whisper-turbo"], equilibrato: ["cohere", "whisper-turbo"], preciso: ["cohere", "whisper-large"] };
-  const modelli = { cartella: info.cartella_modelli, libero_gb: 118.4, fissata: false, avviso_buzz: "", scelte, righe };
+  if (p.get("aggiunto")) righe.push(m("hf:autore/whisper-large-v3-italiano", "whisper-large-v3-italiano", "circa 100 lingue", "da misurare", "apache-2.0", 3090, null, null, "manca",
+    { aggiunto: true, repo: "autore/whisper-large-v3-italiano", codici: null }));
+  if (p.get("misure")) for (const x of righe) { x.misurato = x.dove === "calam"; if (x.ora_gpu) x.ora_gpu = Math.round(x.ora_gpu * 1.4); if (x.ora_cpu) x.ora_cpu = Math.round(x.ora_cpu * 1.4); }
+  const voti = pcSenza
+    ? { veloce: { qualita: 2, velocita: 4 }, equilibrato: { qualita: 2, velocita: 3 }, preciso: { qualita: 4, velocita: 2 } }
+    : { veloce: { qualita: 5, velocita: 5 }, equilibrato: { qualita: 5, velocita: 5 }, preciso: { qualita: 5, velocita: 5 } };
+  const modelli = { cartella: info.cartella_modelli, libero_gb: 118.4, fissata: false, avviso_buzz: "", scelte, voti,
+    consigliata: pcSenza ? "equilibrato" : "preciso", oltre: pcSenza, corretti: !!p.get("misure"), righe };
   const testo = "[00:00:00] Allora, partiamo dai tempi di consegna: la proposta è chiudere entro fine gennaio con una prima versione da far provare a tre persone.\n\n[00:00:42] Poi la parte sui costi, che rivediamo la settimana prossima con i numeri veri.\n";
   const fai = (x) => Promise.resolve(x);
   if (info.lavora) setTimeout(() => {
@@ -1172,5 +1218,9 @@ function provaApi(p) {
     scegli_cartella: () => fai({ ok: true, cartella: "D:\\Trascrizioni" }), controlla_aggiornamenti: () => fai(p.get("versione") ? { versione: p.get("versione"), url: "" } : null),
     apri_pagina_rilasci: () => fai(true), scarica_modello: () => fai(true), importa_modello: () => fai(true), verifica_modello: () => fai(true),
     riscarica_modello: () => fai(true), annulla_lavoro: () => fai(true), cancella_modello: () => fai({ ok: true, byte: 0 }),
+    controlla_modello: (testo) => fai(/whisper/i.test(testo) ? { ok: true, repo: testo.replace(/^.*\.co\//, ""), mega: 3090, licenza: "apache-2.0" }
+      : { ok: false, codice: testo.includes("/") ? "tipo" : "forma" }),
+    aggiungi_modello: (repo, mega) => { righe.push(m(`hf:${repo.toLowerCase()}`, repo.split("/").pop(), "circa 100 lingue", "da misurare", "apache-2.0", mega, null, null, "manca", { aggiunto: true, repo, codici: null })); return fai({ ok: true }); },
+    togli_modello: (nome) => { righe.splice(righe.findIndex((x) => x.nome === nome), 1); return fai({ ok: true }); },
   };
 }

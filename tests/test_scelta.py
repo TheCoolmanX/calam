@@ -56,6 +56,13 @@ class Forzato(unittest.TestCase):
 
 class Stima(unittest.TestCase):
     def test_un_ora_con_cohere(self):
+        import os, tempfile
+        from unittest import mock
+        vuota = tempfile.TemporaryDirectory()
+        self.addCleanup(vuota.cleanup)
+        casa = mock.patch.dict(os.environ, {"CALAM_HOME": vuota.name})  # senza le misure di questo PC
+        casa.start()
+        self.addCleanup(casa.stop)
         self.assertLess(scelta.stima_secondi(3600, COHERE, "cuda"), 60)
         self.assertGreater(scelta.stima_secondi(3600, WHISPER_TURBO, "cpu"), 600)
 

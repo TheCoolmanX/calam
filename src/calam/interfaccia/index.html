@@ -151,6 +151,15 @@
     </section>
     <h2 class="titolo-elenco solo-esperto" data-t="mod.tutti"></h2>
     <div class="foglio elenco-modelli solo-esperto" id="elenco-modelli"></div>
+    <section class="foglio aggiungi-modello solo-esperto" aria-labelledby="aggiungi-titolo">
+      <h2 id="aggiungi-titolo" data-t="agg.titolo"></h2>
+      <p class="tenue" data-t="agg.testo"></p>
+      <form class="aggiungi-riga" id="aggiungi-form">
+        <input class="campo" id="aggiungi-campo" type="text" spellcheck="false" autocomplete="off" data-t-aria="agg.campo" placeholder="huggingface.co/autore/modello">
+        <button class="btn" type="submit" data-t="agg.controlla"></button>
+      </form>
+      <div id="aggiungi-esito" role="status"></div>
+    </section>
     <p class="tenue piccolo" id="modelli-piede"></p>
   </section>
 

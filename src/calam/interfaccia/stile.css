@@ -361,6 +361,20 @@ body.in-benvenuto .schede, body.in-benvenuto .barra .pc, body.in-benvenuto .inte
 .scelta-tempo b { font: 400 24px/1.15 var(--titoli); color: var(--testo); }
 .scelta-riga:not(.scelta-accesa) .scelta-nome, .scelta-riga:not(.scelta-accesa) .scelta-tempo b { color: var(--testo-2); }
 .scelta-lato { display: flex; justify-content: flex-end; }
+.scelta-testa-riga { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.voti { display: flex; gap: 6px 22px; flex-wrap: wrap; font-size: 13px; color: var(--tenue); margin-top: 3px; }
+.voto { display: inline-flex; align-items: center; gap: 7px; }
+.punti { display: inline-flex; gap: 4px; }
+.punti i { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--filo-forte); }
+.punti i.pieno { background: var(--testo-2); border-color: var(--testo-2); }
+.scelta-accesa .punti i.pieno { background: var(--inchiostro); border-color: var(--inchiostro); }
+.scelta-oltre { color: var(--tenue); font-size: 13.5px; max-width: 76ch; margin-top: 4px; }
+.aggiungi-modello { padding: 20px 24px; flex: none; display: grid; gap: 10px; }
+.aggiungi-modello > .tenue { max-width: 92ch; font-size: 14px; }
+.aggiungi-riga { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.campo { flex: 1 1 320px; max-width: 560px; min-height: 42px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--filo-forte); background: var(--foglio); color: var(--testo); font: inherit; }
+.campo::placeholder { color: var(--tenue); }
+#aggiungi-esito .esito { margin-top: 2px; gap: 12px; }
 #scelte-nota { border-top: 1px solid var(--filo); padding-top: 12px; max-width: 90ch; }
 .titolo-elenco { margin: 8px 0 -6px 2px; }
 .con-valore { display: flex; align-items: center; gap: 14px; flex: none; }

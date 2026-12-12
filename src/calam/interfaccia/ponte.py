@@ -22,7 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
-from calam import __version__, audio, catalogo, gestore, impostazioni, modelli, pc, scelta, segmenti, uscite
+from calam import __version__, audio, catalogo, gestore, impostazioni, misure, modelli, pc, scelta, segmenti, uscite
 from calam.coda import Annullata, Coda, Opzioni, Stato, Voce
 from calam.interfaccia import servizi
 
@@ -170,13 +170,23 @@ class Ponte:
         valori = {}
         for chiave, (ammessi, base) in SCELTE.items():
             v = salvati.get(chiave)
-            valori[chiave] = v if (isinstance(v, bool) if ammessi is bool else v in ammessi) else base
+            valori[chiave] = v if self._ammesso(chiave, v) else base
         valori["profilo"] = valori["profilo"] or scelta.predefinito(self._dispositivo())
         formati = [f for f in uscite.FORMATI if f in (salvati.get("formati") or ())]
         valori["formati"] = formati or list(FORMATI_BASE)
         uscita = salvati.get("cartella_uscita")
         valori["cartella_uscita"] = uscita if isinstance(uscita, str) and uscita else None
         return valori
+
+    def _trascrittori(self) -> tuple[str, ...]:
+        """I modelli con cui si può trascrivere: quelli di Calam e quelli aggiunti dall'utente."""
+        return scelta.TRASCRITTORI + tuple(m.nome for m in catalogo.aggiunti())
+
+    def _ammesso(self, chiave: str, valore) -> bool:
+        ammessi = SCELTE[chiave][0]
+        if ammessi is bool:
+            return isinstance(valore, bool)
+        return valore in ammessi or (chiave == "modello" and valore in self._trascrittori())
 
     def _profilo(self, dispositivo: str | None = None) -> str:
         return self._valori()["profilo"]
@@ -229,8 +239,7 @@ class Ponte:
             return True
         if chiave not in SCELTE:
             return False
-        ammessi = SCELTE[chiave][0]
-        if not (isinstance(valore, bool) if ammessi is bool else valore in ammessi):
+        if not self._ammesso(chiave, valore):
             return False
         impostazioni.salva(**{chiave: valore})
         if chiave in ("profilo", "modello"):
@@ -384,7 +393,7 @@ class Ponte:
             if voce is None or voce["stato"] not in ("attesa", "chiedi", "saltato", "errore", "annullato"):
                 return None
             if nome is not None:
-                if nome not in scelta.TRASCRITTORI:
+                if nome not in self._trascrittori():
                     return None
                 if voce["lingua"] and not scelta.conosce(nome, voce["lingua"], self._lingue_whisper()):
                     return None
@@ -562,7 +571,7 @@ class Ponte:
                 if not racconta.cambiate and not self._ancora:  # niente è andato avanti: meglio fermarsi
                     break
         except Exception as e:  # un modello che manca o un errore di caricamento: lo dice alla pagina
-            mancano = [m.nome for m in catalogo.CATALOGO if set(m.repos) & set(getattr(e, "repos", ()))]
+            mancano = [m.nome for m in catalogo.tutti() if set(m.repos) & set(getattr(e, "repos", ()))]
             with self._blocco:
                 for v in giro or list(self._voci.values()):  # senza giro: non è partito niente, vale per tutti
                     if v["stato"] in ("attesa", "lingua", "corso"):
@@ -649,33 +658,96 @@ class Ponte:
         dispositivo = self._dispositivo()
         servono, facoltativi = pc.consigliati(p)
         cartella = modelli.cartella_calam()
+        viste = misure.leggi()
+
+        def ora(nome: str, su: str) -> int | None:
+            velocita, _ = misure.velocita(nome, su, viste)
+            return round(3600 / velocita) if velocita else None
+
         righe = []
         for s in gestore.stato():
             m = s.modello
             righe.append({
                 "nome": m.nome, "titolo": m.titolo, "uso": m.uso, "lingue": m.lingue, "qualita": m.qualita,
                 "licenza": m.licenza, "mega": m.mega, "repo": m.repo,
-                "ora_gpu": round(3600 / m.gpu) if m.gpu else None, "ora_cpu": round(3600 / m.cpu) if m.cpu else None,
+                "ora_gpu": ora(m.nome, "cuda"), "ora_cpu": ora(m.nome, "cpu"),
+                "misurato": misure.velocita(m.nome, dispositivo, viste)[1], "aggiunto": m.aggiunto,
                 "dove": "calam" if s.in_calam else "altrove" if s.altrove else "manca",
                 "fonte": s.altrove[0].fonte if s.altrove else None,
                 "byte": s.in_calam.byte if s.in_calam else s.altrove[0].byte if s.altrove else 0,
                 "doppie": len(s.altrove) if s.in_calam else max(0, len(s.altrove) - 1),
                 "consiglio": "serve" if m in servono else "facoltativo" if m in facoltativi else None,
                 "profili": [nome for nome in scelta.PROFILI_NOMI if m.nome in scelta.PROFILI[(dispositivo, nome)]],
-                "riconosce_lingua": m.repo in modelli.WHISPER_TURBO,
+                "riconosce_lingua": m.repo in modelli.WHISPER_TURBO and not m.aggiunto,
                 "codici": _codici(m.nome),
                 "lavoro": self._lavori.get(m.nome),
             })
         return {"cartella": str(cartella), "libero_gb": round(pc.libero_mb(cartella) / 1024, 1),
                 "fissata": bool(os.environ.get("CALAM_MODELLI")), "avviso_buzz": gestore.AVVISO_BUZZ,
                 "scelte": {nome: list(scelta.PROFILI[(dispositivo, nome)]) for nome in scelta.PROFILI_NOMI},
+                **self._voti(dispositivo, ora), "corretti": misure.fattore(dispositivo, viste) is not None,
                 "righe": righe}
+
+    def _voti(self, dispositivo: str, ora: Callable[[str, str], int | None]) -> dict:
+        """Per le tre scelte pronte: voto di qualità e di velocità (da 1 a 5) su questo PC, quale consigliamo, e se
+        fuori dalle scelte pronte c'è un modello più preciso di quello di Preciso (si sceglie in Esperto)."""
+        voti = {}
+        for nome in scelta.PROFILI_NOMI:
+            primo = catalogo.per_nome(scelta.PROFILI[(dispositivo, nome)][0])
+            voti[nome] = {"qualita": catalogo.QUALITA_VOTO.get(primo.qualita),
+                          "velocita": scelta.voto_velocita(ora(primo.nome, dispositivo))}
+        migliore = max(catalogo.QUALITA_VOTO.get(m.qualita, 0) for m in catalogo.CATALOGO)
+        return {"voti": voti, "consigliata": scelta.predefinito(dispositivo),
+                "oltre": migliore > (voti[scelta.PRECISO]["qualita"] or 0)}
+
+    def controlla_modello(self, testo: str) -> dict:
+        """Guarda su Hugging Face se il modello indicato (indirizzo o «autore/nome») si può aggiungere. Non scarica."""
+        repo = gestore.repo_da(testo or "")
+        if repo is None:
+            return {"ok": False, "codice": "forma"}
+        if any(repo.lower() in [r.lower() for r in m.repos] for m in catalogo.tutti()):
+            return {"ok": False, "codice": "gia", "repo": repo}
+        return gestore.esamina(repo)
+
+    def aggiungi_modello(self, repo: str, mega: int, licenza: str | None = None) -> dict:
+        """Mette nell'elenco un modello già controllato. Il download parte solo quando l'utente preme Scarica."""
+        try:
+            m = gestore.aggiungi(str(repo), int(mega), licenza if isinstance(licenza, str) else None)
+        except (gestore.ErroreGestore, TypeError, ValueError):
+            return {"ok": False, "codice": "forma"}
+        return {"ok": True, "nome": m.nome}
+
+    def togli_modello(self, nome: str) -> dict:
+        """Toglie dall'elenco un modello aggiunto dall'utente e ne cancella i file."""
+        if self._lavora.locked():
+            return {"ok": False, "codice": "occupato"}
+        m = self._modello(nome)
+        if m is None or not m.aggiunto or nome in self._lavori:
+            return {"ok": False}
+        liberati = gestore.togli(m)
+        if self._valori()["modello"] == nome:
+            impostazioni.salva(modello="auto")
+        with self._blocco:
+            for v in self._voci.values():
+                if v.get("modello_scelto") == nome:
+                    v["modello_scelto"] = None
+            self._ristima()
+            self._salva_coda()
+        self._pc = None
+        return {"ok": True, "byte": liberati}
+
+    @staticmethod
+    def _modello(nome: str) -> catalogo.Modello | None:
+        try:
+            return catalogo.per_nome(nome) if isinstance(nome, str) else None
+        except catalogo.ModelloSconosciuto:
+            return None
 
     def _avvia_lavoro(self, nome: str, cosa: str, fai: Callable[[catalogo.Modello, dict], str | None]) -> bool:
         """Fa partire un lavoro lungo su un modello in un filo a parte. `fai` restituisce un messaggio se non va."""
-        if nome not in catalogo.NOMI or nome in self._lavori:
+        m = self._modello(nome)
+        if m is None or nome in self._lavori:
             return False
-        m = catalogo.per_nome(nome)
         lavoro = {"cosa": cosa, "fatti": 0, "totale": 0}
         annulla = threading.Event()
         self._lavori[nome] = lavoro
@@ -770,9 +842,10 @@ class Ponte:
     def cancella_modello(self, nome: str) -> dict:
         if self._lavora.locked():
             return {"ok": False, "codice": "occupato"}
-        if nome not in catalogo.NOMI or nome in self._lavori:
+        m = self._modello(nome)
+        if m is None or nome in self._lavori:
             return {"ok": False}
-        liberati = gestore.cancella(catalogo.per_nome(nome))
+        liberati = gestore.cancella(m)
         self._pc = None
         return {"ok": True, "byte": liberati}
 
@@ -824,7 +897,8 @@ class _Racconta:
         self._mandati = []
         d.update(stato="corso", motore=v.motore, fatti=0, pezzi=0, codice=None,
                  stima=scelta.stima_secondi(v.durata, v.motore, self.dispositivo) if v.motore else None)
-        d["titolo_motore"] = catalogo.per_nome(v.motore).titolo if v.motore in catalogo.NOMI else v.motore
+        m = Ponte._modello(v.motore)
+        d["titolo_motore"] = m.titolo if m else v.motore
         d["partito"] = time.time()
         self._manda(d)
 
@@ -882,6 +956,8 @@ class _Racconta:
         elif v.stato is Stato.ERRORE:
             d["codice"] = v.tipo_errore
         elif v.stato is Stato.FATTO:
+            if v.motore:
+                misure.registra(v.motore, self.dispositivo, v.durata, v.secondi)  # le prossime stime usano questo PC
             ponte._avvisa("notifica_file", parole["file"].format(nome=d["nome"]),
                           Path(d["uscite"][0]).name if d["uscite"] else "")
         self._manda(d)

@@ -16,12 +16,13 @@ import fnmatch
 import hashlib
 import json
 import os
+import re
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from calam import impostazioni, modelli
+from calam import catalogo, impostazioni, modelli
 from calam.catalogo import CATALOGO, Modello
 
 CALAM = "Calam"
@@ -88,11 +89,74 @@ def stato(dove: list[tuple[str, Path]] | None = None) -> list[StatoModello]:
     dove = fonti() if dove is None else dove
     calam = dove[0][1]
     risultato = []
-    for m in CATALOGO:
+    for m in CATALOGO + catalogo.aggiunti():
         trovate = copie(m, dove)
         in_calam = next((c for c in trovate if c.base == calam), None)
         risultato.append(StatoModello(m, in_calam, [c for c in trovate if c.base != calam]))
     return risultato
+
+
+# --- aggiungere un modello da Hugging Face ----------------------------------------------------------------------------
+
+FORMA_REPO = re.compile(r"^[A-Za-z0-9][\w.-]*/[\w.-]+$")
+SERVONO_WHISPER = ("model.bin", "config.json", "tokenizer.json")  # un Whisper in formato faster-whisper (CTranslate2)
+
+
+def repo_da(testo: str) -> str | None:
+    """«autore/nome» da un indirizzo di Hugging Face o da un nome già scritto così; None se non ha quella forma."""
+    testo = testo.strip().split("?")[0].split("#")[0]
+    testo = re.sub(r"^(https?://)?(www\.)?(huggingface\.co|hf\.co)/", "", testo, flags=re.I).strip("/")
+    pezzi = testo.split("/")
+    repo = "/".join(pezzi[:2])
+    return repo if len(pezzi) >= 2 and pezzi[0] not in ("datasets", "spaces") and FORMA_REPO.match(repo) else None
+
+
+def esamina(repo: str, informazioni: Callable | None = None) -> dict:
+    """Chiede a Hugging Face cosa c'è in `repo` e dice se Calam lo sa usare. Serve internet; non scarica niente.
+
+    Calam ha tre motori (faster-whisper, Cohere, Parakeet): un modello qualunque non basta scaricarlo, serve il
+    codice che lo fa girare. Per ora si aggiungono i Whisper in formato faster-whisper, anche ritoccati per una lingua.
+    """
+    _telemetria_spenta()
+    if informazioni is None:
+        from huggingface_hub import HfApi
+
+        informazioni = lambda r: HfApi().model_info(r, files_metadata=True)  # noqa: E731
+    try:
+        info = informazioni(repo)
+    except Exception as e:
+        codice = "non_trovato" if type(e).__name__ in ("RepositoryNotFoundError", "GatedRepoError") else "internet"
+        return {"ok": False, "codice": codice, "repo": repo}
+    file = {s.rfilename: s.size or 0 for s in info.siblings or ()}
+    compito = getattr(info, "pipeline_tag", None)
+    if not all(nome in file for nome in SERVONO_WHISPER) or compito not in (None, "automatic-speech-recognition"):
+        return {"ok": False, "codice": "tipo", "repo": repo, "compito": compito}
+    scheda = getattr(info, "card_data", None)
+    licenza = getattr(scheda, "license", None) if scheda is not None else None
+    return {"ok": True, "repo": repo, "mega": round(sum(file.values()) / 1e6),
+            "licenza": licenza if isinstance(licenza, str) else None}
+
+
+def aggiungi(repo: str, mega: int, licenza: str | None) -> Modello:
+    """Mette `repo` tra i modelli di Calam (senza scaricarlo)."""
+    if not FORMA_REPO.match(repo):
+        raise ErroreGestore(f"«{repo}» non è il nome di un modello di Hugging Face.")
+    noti = [r.lower() for m in catalogo.tutti() for r in m.repos]
+    if repo.lower() not in noti:
+        vecchi = [v for v in impostazioni.leggi().get("modelli_aggiunti") or () if isinstance(v, dict)]
+        impostazioni.salva(modelli_aggiunti=vecchi + [{"repo": repo, "mega": int(mega), "licenza": licenza}])
+    return next(m for m in catalogo.tutti() if repo.lower() in [r.lower() for r in m.repos])
+
+
+def togli(m: Modello, cartella: Path | None = None) -> int:
+    """Toglie dall'elenco un modello aggiunto dall'utente e ne cancella i file. Restituisce i byte liberati."""
+    if not m.aggiunto:
+        raise ErroreGestore(f"{m.titolo} fa parte di Calam: si può cancellare, non togliere dall'elenco.")
+    liberati = cancella(m, cartella)
+    restano = [v for v in impostazioni.leggi().get("modelli_aggiunti") or ()
+               if isinstance(v, dict) and str(v.get("repo", "")).lower() != m.repo.lower()]
+    impostazioni.salva(modelli_aggiunti=restano)
+    return liberati
 
 
 # --- importare -------------------------------------------------------------------------------------------------------
