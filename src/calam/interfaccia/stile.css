@@ -213,7 +213,7 @@ tr.attiva td { background: var(--riga-attiva); font-weight: 700; }
 tr.attiva td:first-child { border-radius: 10px 0 0 10px; }
 tr.attiva td:last-child { border-radius: 0 10px 10px 0; }
 tbody tr { cursor: default; }
-tbody tr.scelta td { background: color-mix(in srgb, var(--riga-attiva) 60%, transparent); }
+tbody tr.in-vista td { background: color-mix(in srgb, var(--riga-attiva) 60%, transparent); }
 td.azioni-riga { text-align: right; overflow: visible; text-overflow: clip; padding-left: 0; }
 .togli { border: 0; background: none; color: var(--tenue); padding: 3px; border-radius: 6px; vertical-align: middle; opacity: 0; }
 tr:hover .togli, tr:focus-within .togli, .togli:focus-visible { opacity: 1; }
@@ -414,3 +414,20 @@ body.in-benvenuto .schede, body.in-benvenuto .barra .pc, body.in-benvenuto .inte
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* impostazioni: indice a sinistra, esempio dei file, rimando a Esperto */
+.imp-corpo { display: grid; grid-template-columns: 190px minmax(0, 860px); gap: 36px; align-items: start; }
+.indice-imp { position: sticky; top: 0; display: grid; gap: 2px; padding-top: 36px; }
+.indice-imp button { text-align: left; border: 0; background: none; padding: 9px 12px; border-radius: 10px; color: var(--tenue); font-weight: 600; font-size: 14.5px; }
+.indice-imp button:hover { color: var(--testo); }
+.indice-imp button[aria-current="true"] { color: var(--testo); background: var(--tratto); font-weight: 700; }
+@media (max-width: 1180px) { .imp-corpo { grid-template-columns: minmax(0, 860px); } .indice-imp { display: none; } }
+.impostazione h3 .pastiglia { margin-left: 10px; font-size: 11.5px; padding: 2px 8px; vertical-align: 2px; }
+.riga-esempio { padding: 12px 0 14px; }
+.impostazione .esempio { max-width: none; color: var(--testo-2); }
+.esempio b { color: var(--testo); font-weight: 700; }
+.altre-in-esperto { color: var(--tenue); font-size: 14px; margin: -6px 2px 0; }
+:root[data-modalita="esperto"] .solo-facile { display: none; }
+#dida .collegamento { margin-left: 14px; }
+.tratto.scelto { outline: 2px solid var(--quercia); outline-offset: 2px; }
+tbody tr.in-vista td { box-shadow: inset 0 1.5px 0 var(--quercia), inset 0 -1.5px 0 var(--quercia); }

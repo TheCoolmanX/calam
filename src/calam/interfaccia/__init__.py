@@ -29,7 +29,7 @@ def avvia(debug: bool = False) -> int:
     from calam import impostazioni
     from calam.interfaccia.ponte import Ponte
 
-    ponte = Ponte()
+    ponte = Ponte(prepara=True)
     scuro = impostazioni.leggi().get("tema") == "scuro"
     finestra = webview.create_window(
         "Calam", str(PAGINA), js_api=ponte, width=1320, height=860, min_size=(1040, 680),

@@ -275,7 +275,8 @@ function disegnaCoda() {
     else if (chiedi) titolo.textContent = t("coda.serve_lingua", { n: chiedi });
     else if (fatti === voci.length) titolo.textContent = t("coda.tutto");
     else titolo.textContent = fatti ? t("coda.finita_con_errori") : t("coda.niente");
-    sotto.textContent = riepilogo;
+    const anticipo = !stato.lavora && attesa && (stato.prepara ? t(`prepara.${stato.prepara}`) : stato.pronta ? t("prepara.pronta") : "");
+    sotto.textContent = riepilogo + (anticipo ? ` · ${anticipo}` : "");
   }
 
   // pulsanti: mai un principale spento
@@ -314,7 +315,7 @@ function disegnaTempo(totale) {
     const riempito = el("i", { class: "riempito" });
     const nome = senzaEstensione(v.nome);
     const sotto = el("span", { class: "etichetta" }, nome), sopra = el("span", { class: "etichetta su", "aria-hidden": "true" }, nome);
-    const b = el("button", { class: "tratto", onclick: () => { stato.scelta = v.id; disegnaCoda(); } }, riempito, sotto, sopra);
+    const b = el("button", { class: "tratto", onclick: () => scegli(v.id) }, riempito, sotto, sopra);
     return { el: b, riempito, sopra };
   }, (v, x) => {
     const f = (frazione(v) * 100).toFixed(1);
@@ -322,6 +323,8 @@ function disegnaTempo(totale) {
     x.el.title = `${v.nome} · ${v.durata ? durata(v.durata) : t("durata.sconosciuta")}`;
     x.el.classList.toggle("errore", v.stato === "errore");
     x.el.classList.toggle("nuova", v.id === stato.nuova);
+    x.el.classList.toggle("scelto", v.id === stato.scelta);
+    x.el.setAttribute("aria-pressed", String(v.id === stato.scelta));
     x.riempito.style.width = `${f}%`;
     x.sopra.style.clipPath = `inset(0 ${(100 - f).toFixed(1)}% 0 0)`;
   });
@@ -335,11 +338,20 @@ function durataScala(s) {
   return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
 }
 
+/* Il file «in vista»: quello scelto con un clic (sulla riga o sulla linea del tempo), altrimenti quello che Calam sta
+   trascrivendo. L'onda in alto e il testo a destra mostrano sempre lo stesso file. Un secondo clic toglie la scelta. */
+function inVista() {
+  return stato.voci.find((x) => x.id === stato.scelta) || corrente() || null;
+}
+function scegli(id) {
+  stato.scelta = stato.scelta === id ? null : id;
+  disegnaCoda();
+}
+
 const BARRE = 110;
 let ondaDi_ = null;  // "id:vera" del file di cui è disegnata l'onda
 function disegnaOnda() {
-  const v = corrente() || stato.voci.find((x) => x.id === stato.scelta) || stato.voci.find((x) => x.stato === "chiedi")
-    || stato.voci.find((x) => x.stato === "attesa") || stato.voci[0];
+  const v = inVista() || stato.voci.find((x) => x.stato === "chiedi") || stato.voci.find((x) => x.stato === "attesa") || stato.voci[0];
   const onda = $("#onda");
   const chiave = `${v.id}:${v.onda ? "vera" : "stimata"}`;
   if (ondaDi_ !== chiave) {
@@ -367,7 +379,9 @@ function disegnaOnda() {
   else if (v.stato === "chiedi") parti.push(t("stato.chiedi"));
   else if (v.stato === "annullato") parti.push(t("stato.annullato"));
   else parti.push(motivo(v));
-  $("#dida").replaceChildren(el("b", {}, senzaEstensione(v.nome)), el("span", { class: "tenue" }, parti.filter(Boolean).join(" · ")));
+  const altro = corrente() && corrente().id !== v.id;  // si guarda un altro file mentre Calam lavora: un clic per tornare
+  $("#dida").replaceChildren(el("b", {}, senzaEstensione(v.nome)), el("span", { class: "tenue" }, parti.filter(Boolean).join(" · ")),
+    altro ? el("button", { class: "collegamento piccolo", onclick: () => scegli(stato.scelta) }, t("onda.torna")) : "");
 }
 function ondaDi(nome, n) {  // finché l'audio non è stato letto: una forma fissa per ogni file, ricavata dal nome
   let h = 2166136261;
@@ -449,11 +463,12 @@ function disegnaRighe() {
     const presa = el("button", { class: "presa", "aria-label": t("riga.sposta", { nome: v.nome }), title: t("riga.sposta_titolo"),
       onpointerdown: (e) => trascinaRiga(e, v.id), onkeydown: (e) => tastiRiga(e, v.id), onclick: (e) => e.stopPropagation() }, icona("presa"));
     const c = { file: el("td", { class: "c-file" }, el("div", { class: "file-riga" }, presa, nome)), lingua: el("td"), durata: el("td", { class: "c-durata" }), stato: el("td"), azioni: el("td", { class: "azioni-riga" }) };
-    const tr = el("tr", { onclick: () => { stato.scelta = v.id; disegnaCoda(); } }, c.file, c.lingua, c.durata, c.stato, c.azioni);
+    const tr = el("tr", { onclick: () => scegli(v.id) }, c.file, c.lingua, c.durata, c.stato, c.azioni);
     return { el: tr, c, nome, chiaveAzioni: null, chiaveLingua: null };
   }, (v, x) => {
     const { c } = x;
-    x.el.className = [v.stato === "corso" && "attiva", v.id === stato.scelta && v.stato !== "corso" && "scelta",
+    x.el.setAttribute("aria-selected", String(v.id === stato.scelta));
+    x.el.className = [v.stato === "corso" && "attiva", v.id === stato.scelta && "in-vista",
       v.id === stato.trascinata && "trascinata", v.id === stato.nuova && "nuova"].filter(Boolean).join(" ");
     x.nome.textContent = v.nome; c.file.title = v.nome;
 
@@ -550,8 +565,7 @@ const testi = new Map();     // id → testo già letto dal file
 const parziali = new Map();  // id → [[secondi, testo], …] mentre il file è in corso
 let testoDi = null;          // chiave di quello che è mostrato
 function voceDelTesto() {
-  return stato.voci.find((x) => x.id === stato.scelta && x.stato === "fatto") || corrente()
-    || stato.voci.find((x) => x.id === stato.scelta) || [...stato.voci].reverse().find((x) => x.stato === "fatto");
+  return inVista() || [...stato.voci].reverse().find((x) => x.stato === "fatto");
 }
 function paragrafo(orario, testo) {
   return el("p", {}, orario != null && el("span", { class: "orario" }, orario), el("span", { class: "frase" }, testo));
@@ -859,8 +873,9 @@ function disegnaImpostazioni() {
     impostazioniFatte = true;
     aggiornatori.length = 0;
     const i = () => stato.info;
+    const soloEsperto = () => el("span", { class: "pastiglia" }, t("esperto"));
     const riga = (chiave, controllo, classe) => el("div", { class: "impostazione" + (classe ? ` ${classe}` : "") },
-      el("div", { class: "cosa" }, el("h3", {}, t(`imp.${chiave}`)), el("p", { id: `imp-${chiave}-testo` }, t(`imp.${chiave}.testo`))), controllo);
+      el("div", { class: "cosa" }, el("h3", {}, t(`imp.${chiave}`), classe === "solo-esperto" && soloEsperto()), el("p", { id: `imp-${chiave}-testo` }, t(`imp.${chiave}.testo`))), controllo);
     const scelte = (chiave, valori, etichetta = (v) => t(`${chiave}.${v}`), spiega) => {
       const g = el("div", { class: "scelta", role: "group", "aria-label": t(`imp.${chiave}`) }, valori.map((v) =>
         el("button", { "data-valore": String(v), "data-spiega": spiega ? spiega(v) : null, onclick: () => imposta(chiave, v) }, etichetta(v))));
@@ -872,7 +887,27 @@ function disegnaImpostazioni() {
       aggiornatori.push(() => b.setAttribute("aria-checked", String(!!i()[chiave])));
       return b;
     };
-    const gruppo = (chiave, ...righe_) => el("section", { class: "gruppo" }, el("h2", {}, t(`imp.g.${chiave}`)), el("div", { class: "foglio" }, righe_));
+    const GRUPPI = ["trascrizione", "file", "avvisi", "aspetto", "calam"];
+    const gruppo = (chiave, ...righe_) => el("section", { class: "gruppo", id: `g-${chiave}` }, el("h2", {}, t(`imp.g.${chiave}`)), el("div", { class: "foglio" }, righe_));
+    const schermo = $("#schermo-impostazioni");
+    const voci_ = GRUPPI.map((g) => el("button", { onclick: () => $(`#g-${g}`).scrollIntoView({ behavior: "smooth", block: "start" }) }, t(`imp.g.${g}`)));
+    $("#indice-imp").replaceChildren(...voci_);
+    const segna = () => {  // nell'indice è acceso il gruppo che si sta leggendo
+      const cima = schermo.getBoundingClientRect().top + 140;
+      const fondo = schermo.scrollTop + schermo.clientHeight >= schermo.scrollHeight - 4;
+      let k = GRUPPI.findLastIndex((g) => $(`#g-${g}`).getBoundingClientRect().top <= cima);
+      if (fondo) k = GRUPPI.length - 1;
+      voci_.forEach((b, n) => b.setAttribute("aria-current", String(n === Math.max(k, 0))));
+    };
+    schermo.onscroll = segna;
+    aggiornatori.push(segna);
+    // cosa scrive Calam, con un nome d'esempio: cambia con le scelte qui sopra
+    const esempio = el("p", { class: "esempio" });
+    aggiornatori.push(() => {
+      const nomi = { txt: "lezione.txt", orari: "lezione - orari.txt", srt: "lezione.srt" };
+      esempio.replaceChildren(t("imp.esempio", { dove: i().cartella_uscita ? t("imp.esempio.cartella") : t("imp.esempio.accanto") }), " ",
+        ...(i().formati || []).flatMap((f, n) => [n ? " · " : "", el("b", {}, nomi[f])]));
+    });
 
     // formati: più di uno, almeno uno
     const formati = el("div", { class: "scelta piu", role: "group", "aria-label": t("imp.formati") }, ["txt", "orari", "srt"].map((f) =>
@@ -936,10 +971,12 @@ function disegnaImpostazioni() {
       gruppo("trascrizione",
         riga("profilo_riga", profilo),
         riga("pulita", scelte("pulita", [true, false], (v) => t(v ? "imp.pulita.si" : "imp.pulita.no"))),
-        riga("modello", tendina, "solo-esperto")),
+        riga("modello", tendina, "solo-esperto"),
+        riga("prepara", levetta("prepara"), "solo-esperto")),
       gruppo("file",
         riga("formati", formati),
         riga("uscita", dove),
+        el("div", { class: "impostazione riga-esempio" }, esempio),
         riga("intestazione", levetta("intestazione"), "solo-esperto")),
       gruppo("avvisi",
         riga("notifica_coda", levetta("notifica_coda")),
@@ -952,9 +989,11 @@ function disegnaImpostazioni() {
         el("div", { class: "impostazione" }, el("div", { class: "cosa" }, el("h3", {}, t("imp.versione", { versione: i().versione })), el("p", {}, t("imp.versione.testo"))), aggiorna),
         riga("aggiornamenti", levetta("aggiornamenti"), "solo-esperto"),
         riga("cartella_modelli", cartella, "solo-esperto"),
-        el("div", { class: "impostazione solo-esperto" }, el("div", { class: "cosa" }, el("h3", {}, t("imp.benvenuto")), el("p", {}, t("imp.benvenuto.testo"))),
+        el("div", { class: "impostazione solo-esperto" }, el("div", { class: "cosa" }, el("h3", {}, t("imp.benvenuto"), soloEsperto()), el("p", {}, t("imp.benvenuto.testo"))),
           el("button", { class: "btn", onclick: () => { stato.benvenuto = true; benPartito = false; disegna(); } }, t("imp.benvenuto.apri"))),
-        el("div", { class: "impostazione" }, el("div", { class: "cosa" }, el("h3", {}, t("imp.licenza")), el("p", {}, t("imp.licenza.testo"))))));
+        el("div", { class: "impostazione" }, el("div", { class: "cosa" }, el("h3", {}, t("imp.licenza")), el("p", {}, t("imp.licenza.testo"))))),
+      el("p", { class: "altre-in-esperto solo-facile" }, t("imp.altre"), " ",
+        el("button", { class: "collegamento", onclick: () => imposta("modalita", "esperto") }, t("imp.altre.mostra"))));
   }
   aggiornatori.forEach((f) => f());
 }
@@ -1012,6 +1051,7 @@ function riprova(id) {
   });
 }
 function parti() {
+  stato.scelta = null;
   api.trascrivi().then((ok) => { if (ok) { stato.lavora = true; stato.pausa = false; stato.fermando = false; disegnaCoda(); } });
 }
 async function copia(id, bottone) {
@@ -1055,8 +1095,10 @@ window.calam = {
       const v = stato.voci.find((x) => x.id === e.id);
       if (v) v.onda = e.onda;
     } else if (e.tipo === "aggiunte") return aggiunte(e.voci);
+    else if (e.tipo === "prepara") { stato.prepara = e.cosa; if (e.pronta !== undefined) stato.pronta = e.pronta; }
     else if (e.tipo === "via") {
-      stato.lavora = true;
+      stato.lavora = true; stato.prepara = null;
+      stato.scelta = null;  // parte un giro: la vista segue il file che Calam trascrive
       for (const nuova of e.voci) Object.assign(stato.voci.find((v) => v.id === nuova.id) || {}, nuova);
     } else if (e.tipo === "pausa") stato.pausa = e.si;
     else if (e.tipo === "finito") { stato.lavora = false; stato.pausa = false; stato.fermando = false; }
@@ -1115,6 +1157,8 @@ async function avvia(ponte) {
   api = ponte;
   stato.info = await api.stato_iniziale();
   stato.voci = stato.info.voci || [];
+  const prova_ = new URLSearchParams(location.search);  // solo per le foto di prova: un file scelto, il modello pronto
+  if (prova_.get("prova")) { stato.scelta = stato.voci[Number(prova_.get("scelta")) - 1]?.id ?? null; stato.pronta = !!prova_.get("pronta"); }
   stato.lavora = !!stato.info.lavora;
   stato.pausa = !!stato.info.in_pausa;
   stato.benvenuto = !stato.info.benvenuto_fatto;
@@ -1168,7 +1212,7 @@ function provaApi(p) {
   const info = { versione: "0.1.0", scheda: pcSenza ? null : "RTX 4060 Laptop GPU", memoria_scheda_gb: pcSenza ? null : 8, ram_gb: 16,
     dispositivo: pcSenza ? "cpu" : "cuda", profilo: pcSenza ? "equilibrato" : "preciso", profili: ["veloce", "equilibrato", "preciso"],
     tema: p.get("tema") || "chiaro", modalita: p.get("modalita") || "facile", lingua_app: p.get("lingua") || "it", lingua_sistema: "it",
-    modello: "auto", pulita: true, intestazione: false, notifica_file: false, notifica_coda: true, aggiornamenti: true,
+    modello: "auto", pulita: true, intestazione: false, notifica_file: false, notifica_coda: true, aggiornamenti: true, prepara: true,
     benvenuto_fatto: !prova.startsWith("benvenuto"), formati: ["txt"], cartella_uscita: null,
     cartella_modelli: "C:\\Users\\tu\\.calam\\models", lavora: voci.some((v) => v.stato === "corso"), in_pausa: prova === "pausa", voci };
   const m = (nome, titolo, lingue, qualita, licenza, mega, gpu, cpu, dove, altro = {}) => ({ nome, titolo, uso: "", lingue, qualita, licenza, mega, repo: `autore/${nome}`,

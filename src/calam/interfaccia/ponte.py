@@ -46,7 +46,9 @@ SCELTE: dict[str, tuple] = {
     "notifica_coda": (bool, True),
     "aggiornamenti": (bool, True),
     "benvenuto_fatto": (bool, False),
+    "prepara": (bool, True),   # si porta avanti (lingua e modello) appena ci sono file in coda
 }
+RIPOSO = 600.0  # secondi senza lavorare dopo i quali il modello tenuto caricato si lascia (libera la scheda video)
 FORMATI_BASE = ("txt",)
 TRANSITORI = ("onda", "partito")  # campi di una voce che non si ricordano alla chiusura
 
@@ -98,6 +100,32 @@ def _prima_riga(e: BaseException) -> str:
     return testo.splitlines()[0][:300] if testo else type(e).__name__
 
 
+class _Caldi:
+    """Tiene caricato l'ultimo modello usato per trascrivere, così il giro dopo parte subito. Uno solo alla volta:
+    prima di caricarne un altro lascia quello di prima (la memoria della scheda video è poca)."""
+
+    def __init__(self) -> None:
+        self.nome: str | None = None
+        self._motore = None
+        self._chiudi: Callable[[], None] | None = None
+
+    def prendi(self, nome: str, crea: Callable[[], object]):
+        if self._motore is None or self.nome != nome:
+            self.lascia()
+            motore = crea()
+            self._chiudi, motore.chiudi = motore.chiudi, lambda: None  # la coda lo «chiude» a fine giro: resta qui
+            self.nome, self._motore = nome, motore
+        return self._motore
+
+    def lascia(self) -> None:
+        chiudi, self._motore, self.nome, self._chiudi = self._chiudi, None, None, None
+        if chiudi is not None:
+            try:
+                chiudi()
+            except Exception:
+                pass
+
+
 class Ponte:
     def __init__(self, crea_coda: Callable[[str, str], Coda] | None = None,
                  durata: Callable[[Path], float] = audio.durata,
@@ -106,8 +134,18 @@ class Ponte:
                  = servizi.scarica_in_un_processo,
                  pesa: Callable[[catalogo.Modello], tuple[int, int]] = gestore.da_scaricare,
                  notifica: Callable[[str, str], None] = servizi.notifica_windows,
-                 ultima_versione: Callable[[], dict | None] = servizi.ultima_versione):
+                 ultima_versione: Callable[[], dict | None] = servizi.ultima_versione,
+                 prepara: bool = False):
         self._crea_coda = crea_coda
+        self._prepara_attiva = prepara       # la finestra vera si porta avanti; nelle prove solo dove serve
+        self._motori = threading.Lock()      # chi carica o usa i modelli: il lavoro o la preparazione, mai insieme
+        self._prepara_ferma = threading.Event()
+        self._prepara_filo: threading.Thread | None = None
+        self._prepara_ancora = False
+        self._caldi = _Caldi()
+        self._coda_pronta: tuple | None = None   # (chiave, coda): la coda costruita per queste impostazioni
+        self._riposo: threading.Timer | None = None
+        self._da_lasciare = False            # un errore nel giro: meglio ricaricare il modello la prossima volta
         self._durata = durata
         self._riconosci = riconosci or (lambda: pc.riconosci(modelli.cartella_calam()))
         self._scaricatore = scaricatore
@@ -137,11 +175,15 @@ class Ponte:
 
     def _collega(self, finestra) -> None:
         self._finestra = finestra
+        self._prepara()
 
     def _chiudi(self) -> None:
         """La finestra si chiude: i download in corso si fermano (ripartiranno da dove erano)."""
         for evento in list(self._annulla_lavori.values()):
             evento.set()
+        self._prepara_ferma.set()
+        if self._riposo is not None:
+            self._riposo.cancel()
 
     def _manda(self, evento: dict) -> None:
         if self._finestra is not None:
@@ -242,7 +284,7 @@ class Ponte:
         if not self._ammesso(chiave, valore):
             return False
         impostazioni.salva(**{chiave: valore})
-        if chiave in ("profilo", "modello"):
+        if chiave in ("profilo", "modello", "prepara"):
             self._ristima()
         return True
 
@@ -266,11 +308,12 @@ class Ponte:
             return {"ok": False, "codice": "occupato"}
         if os.environ.get("CALAM_MODELLI"):
             return {"ok": False, "codice": "fissata"}
+        self._lascia_i_modelli()
         try:
             nuova = gestore.sposta_cartella(cartella)
         except gestore.ErroreGestore as e:
             return {"ok": False, "messaggio": str(e)}
-        self._pc = None  # lo spazio libero è cambiato
+        self._pc = self._coda_pronta = None  # lo spazio libero è cambiato
         return {"ok": True, "cartella": str(nuova)}
 
     def fuoco(self, si: bool) -> None:
@@ -520,7 +563,124 @@ class Ponte:
         scelto = self._valori()["modello"]
         return None if scelto == "auto" else scelto
 
+    def _coda(self) -> tuple[Coda, str]:
+        """La coda per le impostazioni di adesso, costruita una volta e riusata: i suoi modelli restano caricati
+        tra un giro e l'altro (vedi _Caldi)."""
+        if self._crea_coda is None:
+            from calam import cli
+
+            dispositivo = "cuda" if self._dispositivo() == "cuda" and cli._dispositivo(False) == "cuda" else "cpu"
+            chiave = (dispositivo, self._profilo(), self._modello_scelto(), self._trascrittori())
+            crea = lambda: cli.crea_coda(dispositivo, self._profilo(), self._modello_scelto())  # noqa: E731
+        else:
+            dispositivo = self._dispositivo()
+            chiave = (dispositivo, self._profilo())
+            crea = lambda: self._crea_coda(dispositivo, self._profilo())  # noqa: E731
+        pronta = self._coda_pronta
+        if pronta is None or pronta[0] != chiave:
+            coda = crea()
+            coda.motori = {nome: (lambda nome=nome, f=f: self._caldi.prendi(nome, f)) for nome, f in coda.motori.items()}
+            pronta = self._coda_pronta = (chiave, coda)
+        return pronta[1], dispositivo
+
+    # --- portarsi avanti -----------------------------------------------------------------------------------------
+
+    def _prepara(self) -> None:
+        """Si porta avanti in un filo a parte: riconosce la lingua dei file in attesa e carica il modello del primo,
+        così «Trascrivi» parte subito. È solo un anticipo: se qualcosa non va, se ne occupa il giro vero."""
+        if not self._prepara_attiva or self._lavora.locked() or not self._valori()["prepara"]:
+            return
+        with self._blocco:
+            if self._prepara_filo is not None:
+                self._prepara_ancora = True   # sta già lavorando: quando finisce rifà un giro
+                return
+            self._prepara_ancora = False
+            self._prepara_ferma.clear()
+            self._prepara_filo = threading.Thread(target=self._prepara_lavoro, daemon=True, name="calam-prepara")
+            self._prepara_filo.start()
+
+    def _prepara_lavoro(self) -> None:
+        try:
+            with self._motori:
+                if not self._prepara_ferma.is_set() and not self._lavora.locked():
+                    self._prepara_un_giro()
+        except Exception:
+            pass
+        finally:
+            with self._blocco:
+                ancora, self._prepara_filo = self._prepara_ancora, None
+            self._manda({"tipo": "prepara", "cosa": None, "pronta": self._caldi.nome is not None})
+            self._riposa()
+            if ancora:
+                self._prepara()
+
+    def _prepara_un_giro(self) -> None:
+        fermo = self._prepara_ferma.is_set
+        coda, dispositivo = self._coda()   # la prima volta prepara anche la scheda video (qualche secondo)
+        with self._blocco:
+            senza = [dict(v) for v in self._voci.values() if v["stato"] == "attesa" and not v["lingua"]]
+        if senza and not fermo():
+            self._manda({"tipo": "prepara", "cosa": "lingua"})
+            if dispositivo == "cuda":
+                self._caldi.lascia()   # riconoscitore e modello insieme stringono la memoria della scheda video
+            riconoscitore = coda.crea_riconoscitore()
+            try:
+                for copia in senza:
+                    if fermo():
+                        break
+                    try:
+                        lingua = riconoscitore.rileva(Path(copia["percorso"]), copia["durata"])
+                    except Exception:
+                        continue  # un file che non si legge: lo dirà il giro vero
+                    with self._blocco:
+                        v = self._voci.get(copia["id"])
+                        if v is None or v["stato"] != "attesa" or v["lingua"]:
+                            continue
+                        v.update(lingua=lingua.codice, sicurezza=round(lingua.sicurezza, 2),
+                                 candidate=list(dict.fromkeys((lingua.codice,) + tuple(lingua.tratti))))
+                        if lingua.incerta:
+                            v.update(stato="chiedi", codice="lingua_incerta")
+                        self._ristima()
+                        self._salva_coda()
+                        self._manda({"tipo": "voce", "voce": dict(v)})
+            finally:
+                riconoscitore.chiudi()
+        if fermo():
+            return
+        with self._blocco:
+            prima = next((dict(v) for v in self._voci.values() if v["stato"] == "attesa" and v["lingua"]), None)
+        if prima is None:
+            return
+        a_mano = prima.get("modello_scelto")
+        nome = a_mano if a_mano in coda.motori else coda.scegli(prima["lingua"])
+        if nome in coda.motori and self._caldi.nome != nome:
+            self._manda({"tipo": "prepara", "cosa": "modello"})
+            coda.motori[nome]()
+
+    def _riposa(self) -> None:
+        """Dopo un po' che non si lavora il modello tenuto caricato si lascia: la scheda video torna libera."""
+        if self._riposo is not None:
+            self._riposo.cancel()
+        self._riposo = threading.Timer(RIPOSO, self._lascia_se_fermo)
+        self._riposo.daemon = True
+        self._riposo.start()
+
+    def _lascia_se_fermo(self) -> None:
+        if not self._lavora.locked() and self._motori.acquire(blocking=False):
+            try:
+                self._caldi.lascia()
+                self._manda({"tipo": "prepara", "cosa": None, "pronta": False})
+            finally:
+                self._motori.release()
+
+    def _lascia_i_modelli(self) -> None:
+        """Prima di cancellare o spostare modelli: niente deve tenerli aperti."""
+        self._prepara_ferma.set()
+        with self._motori:
+            self._caldi.lascia()
+
     def _ristima(self) -> None:
+        self._prepara()
         dispositivo = self._dispositivo()
         forzato = self._modello_scelto()
         primo = forzato or scelta.PROFILI[(dispositivo, self._profilo())][0]
@@ -535,17 +695,17 @@ class Ponte:
         return self._ferma.is_set()
 
     def _lavoro(self) -> None:
+        self._prepara_ferma.set()   # la preparazione si ferma al primo punto utile; quello che ha caricato resta
+        with self._motori:
+            self._lavoro_vero()
+        self._riposa()
+
+    def _lavoro_vero(self) -> None:
         giro: list[dict] = []
         self._giro_fatti = set()
+        self._da_lasciare = False
         try:
-            if self._crea_coda is None:
-                from calam import cli
-
-                dispositivo = "cuda" if self._dispositivo() == "cuda" and cli._dispositivo(False) == "cuda" else "cpu"
-                coda = cli.crea_coda(dispositivo, self._profilo(), self._modello_scelto())
-            else:
-                dispositivo = self._dispositivo()
-                coda = self._crea_coda(dispositivo, self._profilo())
+            coda, dispositivo = self._coda()
             while not self._ferma.is_set():
                 with self._blocco:
                     giro = [v for v in self._voci.values() if v["stato"] == "attesa"]
@@ -571,6 +731,7 @@ class Ponte:
                 if not racconta.cambiate and not self._ancora:  # niente è andato avanti: meglio fermarsi
                     break
         except Exception as e:  # un modello che manca o un errore di caricamento: lo dice alla pagina
+            self._da_lasciare = True
             mancano = [m.nome for m in catalogo.tutti() if set(m.repos) & set(getattr(e, "repos", ()))]
             with self._blocco:
                 for v in giro or list(self._voci.values()):  # senza giro: non è partito niente, vale per tutti
@@ -582,6 +743,8 @@ class Ponte:
                         self._manda({"tipo": "voce", "voce": v})
                 self._salva_coda()
         finally:
+            if self._da_lasciare:
+                self._caldi.lascia()
             fermata = self._ferma.is_set()
             self._ferma.clear()
             self._pausa.clear()
@@ -724,6 +887,7 @@ class Ponte:
         m = self._modello(nome)
         if m is None or not m.aggiunto or nome in self._lavori:
             return {"ok": False}
+        self._lascia_i_modelli()
         liberati = gestore.togli(m)
         if self._valori()["modello"] == nome:
             impostazioni.salva(modello="auto")
@@ -733,7 +897,7 @@ class Ponte:
                     v["modello_scelto"] = None
             self._ristima()
             self._salva_coda()
-        self._pc = None
+        self._pc = self._coda_pronta = None
         return {"ok": True, "byte": liberati}
 
     @staticmethod
@@ -765,7 +929,7 @@ class Ponte:
             finally:
                 self._lavori.pop(nome, None)
                 self._annulla_lavori.pop(nome, None)
-                self._pc = None
+                self._pc = self._coda_pronta = None
                 self._manda({"tipo": "modello", "nome": nome, "lavoro": None, "esito": esito})
 
         self._annulla_lavori[nome] = annulla
@@ -845,8 +1009,9 @@ class Ponte:
         m = self._modello(nome)
         if m is None or nome in self._lavori:
             return {"ok": False}
+        self._lascia_i_modelli()
         liberati = gestore.cancella(m)
-        self._pc = None
+        self._pc = self._coda_pronta = None
         return {"ok": True, "byte": liberati}
 
 
@@ -955,6 +1120,7 @@ class _Racconta:
             d["codice"] = "nessun_modello"
         elif v.stato is Stato.ERRORE:
             d["codice"] = v.tipo_errore
+            ponte._da_lasciare = v.tipo_errore != "illeggibile"  # un file rotto non c'entra con il modello
         elif v.stato is Stato.FATTO:
             if v.motore:
                 misure.registra(v.motore, self.dispositivo, v.durata, v.secondi)  # le prossime stime usano questo PC

@@ -370,6 +370,48 @@ class TestModelli(Base):
         self.assertIn("it", righe["cohere"]["codici"])
         self.assertIsNone(righe["whisper-turbo"]["codici"])
 
+    def finche(self, condizione, secondi=5):
+        fine = time.monotonic() + secondi
+        while not condizione() and time.monotonic() < fine:
+            time.sleep(0.02)
+        self.assertTrue(condizione())
+
+    def test_si_porta_avanti_appena_ci_sono_file(self):
+        creati = []
+
+        class Contato(Motore):
+            def __init__(self):
+                creati.append(self)
+
+        p = self.ponte(motore=Contato, prepara=True)
+        chiara, incerta = p.aggiungi(self.file("lezione.mp3", "incerta.mp3"))
+        self.finche(lambda: p._caldi.nome == "finto" and p._prepara_filo is None)
+        voci = {v["id"]: v for v in p.stato_iniziale()["voci"]}
+        self.assertEqual((voci[chiara["id"]]["lingua"], voci[chiara["id"]]["stato"]), ("it", "attesa"))
+        self.assertEqual((voci[incerta["id"]]["stato"], voci[incerta["id"]]["codice"]), ("chiedi", "lingua_incerta"))
+        finito = self.aspetta(p)
+        self.assertTrue(p.trascrivi())
+        self.assertTrue(finito.wait(5))
+        self.assertEqual(self.stati(p)[0], "fatto")
+        self.assertEqual(len(creati), 1)   # il modello caricato in anticipo è quello usato, e resta caricato
+        nuovo, = p.aggiungi(self.file("seconda.mp3"))
+        finito = self.aspetta(p)
+        self.finche(lambda: p._prepara_filo is None and p._caldi.nome == "finto")
+        pronti = len(creati)   # per riconoscere la lingua del file nuovo la scheda video si libera e si ricarica
+        p.trascrivi()
+        self.assertTrue(finito.wait(5))
+        self.assertEqual(len(creati), pronti)   # «Trascrivi» non ricarica niente
+        p._lascia_i_modelli()
+        self.assertIsNone(p._caldi.nome)
+
+    def test_senza_portarsi_avanti_non_tocca_niente(self):
+        p = self.ponte(prepara=True)
+        p.imposta("prepara", False)
+        voce, = p.aggiungi(self.file("lezione.mp3"))
+        time.sleep(0.2)
+        self.assertIsNone(p.stato_iniziale()["voci"][0]["lingua"])
+        self.assertIsNone(p._caldi.nome)
+
     def test_voti_e_consiglio_delle_tre_scelte(self):
         m = self.ponte().modelli()
         self.assertEqual(m["consigliata"], "preciso")

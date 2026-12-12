@@ -172,6 +172,13 @@ PAROLE.it = {
   "imp.cartella_modelli.fissata": "La cartella è fissata dalla variabile CALAM_MODELLI.",
 
   // impostazioni
+  "onda.torna": "Torna al file in corso",
+  "prepara.lingua": "riconosco le lingue…", "prepara.modello": "carico il modello…", "prepara.pronta": "modello già caricato: parte subito",
+  "imp.indice": "Gruppi di impostazioni",
+  "imp.prepara": "Prepararsi in anticipo", "imp.prepara.testo": "Appena aggiungi i file Calam riconosce la lingua e carica il modello, così Trascrivi parte subito. Tiene occupata la scheda video e la libera dopo dieci minuti senza lavorare.",
+  "imp.esempio": (p) => `Per «lezione.mp4» Calam scrive ${p.dove}:`, "imp.esempio.accanto": "accanto all'audio", "imp.esempio.cartella": "nella cartella scelta",
+  "imp.altre": "In Esperto ci sono altre impostazioni: modello fisso per tutti i file, intestazione, avviso a ogni file, cartella dei modelli.",
+  "imp.altre.mostra": "Mostrale",
   "imp.titolo": "Impostazioni", "imp.sotto": "Ogni scelta vale subito e resta anche alla prossima apertura.", "imp.quanto": "Quanto mostrare",
   "imp.g.trascrizione": "Trascrizione", "imp.g.file": "File salvati", "imp.g.avvisi": "Avvisi", "imp.g.aspetto": "Aspetto", "imp.g.calam": "Calam",
   "imp.profilo": "Profilo", "imp.profilo.testo": "Veloce finisce prima, Preciso sbaglia meno parole. Equilibrato sta in mezzo.",
@@ -357,6 +364,13 @@ PAROLE.en = {
   "imp.cartella_modelli.occupato": "Calam is working: try again when it has finished.",
   "imp.cartella_modelli.fissata": "The folder is fixed by the CALAM_MODELLI variable.",
 
+  "onda.torna": "Back to the file in progress",
+  "prepara.lingua": "detecting languages…", "prepara.modello": "loading the model…", "prepara.pronta": "model already loaded: starts at once",
+  "imp.indice": "Settings groups",
+  "imp.prepara": "Get ready in advance", "imp.prepara.testo": "As soon as you add files Calam detects the language and loads the model, so Transcribe starts at once. It keeps the graphics card busy and frees it after ten minutes without work.",
+  "imp.esempio": (p) => `For "lecture.mp4" Calam writes ${p.dove}:`, "imp.esempio.accanto": "next to the audio", "imp.esempio.cartella": "in the chosen folder",
+  "imp.altre": "Expert has more settings: one model for all files, header, a notice for each file, models folder.",
+  "imp.altre.mostra": "Show them",
   "imp.titolo": "Settings", "imp.sotto": "Every choice applies right away and is kept for next time.", "imp.quanto": "How much to show",
   "imp.g.trascrizione": "Transcription", "imp.g.file": "Saved files", "imp.g.avvisi": "Notifications", "imp.g.aspetto": "Appearance", "imp.g.calam": "Calam",
   "imp.profilo": "Profile", "imp.profilo.testo": "Fast finishes sooner, Accurate gets fewer words wrong. Balanced sits in between.",
