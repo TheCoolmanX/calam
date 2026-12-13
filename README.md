@@ -14,10 +14,11 @@
 </p>
 
 > [!NOTE]
-> **Versione 0.1, in prova.** La prima Release non c'è ancora: quando ci sarà, il pulsante qui sopra porterà
-> all'installer. La finestra ha già tutte le schermate della 1.0 (benvenuto, coda, modelli, impostazioni, italiano e
-> inglese). L'installer è scritto ma non è ancora stato provato su un PC pulito. Per provare Calam oggi: dal
-> [codice](#requisiti-per-usarlo-dal-codice). Le decisioni di progetto sono in [docs/progetto.md](docs/progetto.md).
+> **Versione 0.1, anteprima.** La finestra ha già tutte le schermate previste per la 1.0 (benvenuto, coda, modelli,
+> impostazioni, italiano e inglese) e l'installer funziona, ma finora è stato provato su un solo PC, con una scheda
+> video NVIDIA. Su PC senza scheda video, con schede piccole o su un PC appena installato non è ancora stato provato:
+> se qualcosa non va, apri una [segnalazione](https://github.com/TheCoolmanX/calam/issues). La 1.0 è prevista per
+> fine febbraio 2027. Le decisioni di progetto sono in [docs/progetto.md](docs/progetto.md).
 
 <p align="center">
   <img src="docs/immagini/coda.png" width="100%" alt="La schermata Coda mentre Calam trascrive. In alto l'ora in cui finisce e il riepilogo: 5 file, 5 ore e 24 minuti di audio. Sotto, la linea del tempo dei file e l'onda del file in corso, scritta in nero fino al pennino al 62 per cento. Poi la tabella dei file con lingua, durata e stato: uno fatto, uno in corso, due in attesa, uno che non si apre. A destra il testo che si scrive man mano, con l'orario di ogni paragrafo.">
@@ -98,11 +99,17 @@ Un interruttore in alto cambia quanto si vede. La disposizione resta la stessa.
 
 ## Installazione
 
-L'installer per Windows (`Calam-<versione>-installa.exe`) sarà nelle
-[Release](https://github.com/TheCoolmanX/calam/releases/latest). È leggero: installa Calam per il solo utente,
-senza diritti di amministratore, e al primo avvio scarica Python e i componenti adatti al PC (circa 2,8 GB con una
-scheda video NVIDIA, circa 400 MB senza; le cifre sono stime). Lo dice prima e aspetta la conferma. Si disinstalla
-dalle App di Windows. Come costruirlo: [installer/LEGGIMI.md](installer/LEGGIMI.md).
+L'installer per Windows (`Calam-<versione>-installa.exe`, circa 55 MB) è nelle
+[Release](https://github.com/TheCoolmanX/calam/releases/latest). Installa Calam per il solo utente, senza diritti
+di amministratore.
+
+1. **Primo avvio.** Calam scarica il suo motore di trascrizione, una volta sola: circa 2,8 GB con una scheda video
+   NVIDIA (5 GB sul disco), circa 400 MB senza. Lo dice prima e aspetta la conferma. Sul PC di prova ci è voluto un
+   minuto e mezzo.
+2. **Benvenuto.** Scegli Veloce, Equilibrato o Preciso, con il tempo per un'ora di audio sul tuo PC, e Calam scarica
+   il modello di trascrizione. Da lì in poi internet non serve più.
+
+Si disinstalla dalle App di Windows. Come costruire l'installer: [installer/LEGGIMI.md](installer/LEGGIMI.md).
 
 ### «Windows ha protetto il PC»
 

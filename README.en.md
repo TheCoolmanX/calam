@@ -14,11 +14,11 @@
 </p>
 
 > [!NOTE]
-> **Version 0.1, in testing.** There is no Release yet: once there is one, the button above will lead to the
-> installer. The window already has every screen planned for 1.0 (welcome, queue, models, settings, Italian and
-> English). The installer is written but has not yet been tested on a clean PC. To try Calam today, run it
-> [from the source](#running-from-the-source). Project decisions (in Italian) are in
-> [docs/progetto.md](docs/progetto.md).
+> **Version 0.1, preview.** The window already has every screen planned for 1.0 (welcome, queue, models, settings,
+> Italian and English) and the installer works, but so far it has been tested on one PC only, with an NVIDIA
+> graphics card. It has not yet been tried on PCs without a graphics card, with small cards or on a freshly installed
+> PC: if something goes wrong, please open an [issue](https://github.com/TheCoolmanX/calam/issues). Version 1.0 is
+> planned for the end of February 2027. Project decisions (in Italian) are in [docs/progetto.md](docs/progetto.md).
 
 <p align="center">
   <img src="docs/immagini/en-coda.png" width="100%" alt="The Queue screen while Calam transcribes. At the top the time it will be done and a summary: 5 files, 5 hours 24 minutes of audio. Below, the timeline of the files and the waveform of the current file, inked up to the pen nib at 62 percent. Then the table of files with language, length and status: one done, one in progress, two waiting, one that cannot be opened. On the right the text being written, with the time of each paragraph.">
@@ -84,12 +84,17 @@ models and more settings. In Expert you can also add a Whisper model from Huggin
 
 ## Installing
 
-The Windows installer (`Calam-<version>-installa.exe`) will be in the
-[Releases](https://github.com/TheCoolmanX/calam/releases/latest). It is small: it installs Calam for the current
-user, without administrator rights, and on first launch downloads Python and the right components for the PC
-(about 2.8 GB with an NVIDIA graphics card, about 400 MB without; these are estimates). It tells you first and
-waits for your OK. It uninstalls from Windows Apps. How to build it (in Italian):
-[installer/LEGGIMI.md](installer/LEGGIMI.md).
+The Windows installer (`Calam-<version>-installa.exe`, about 55 MB) is in the
+[Releases](https://github.com/TheCoolmanX/calam/releases/latest). It installs Calam for the current user, without
+administrator rights.
+
+1. **First launch.** Calam downloads its transcription engine, once: about 2.8 GB with an NVIDIA graphics card
+   (5 GB on disk), about 400 MB without. It tells you first and waits for your OK. On the test PC it took a minute
+   and a half.
+2. **Welcome.** Pick Fast, Balanced or Accurate, with the time for one hour of audio on your PC, and Calam downloads
+   the transcription model. From then on no internet is needed.
+
+It uninstalls from Windows Apps. How to build the installer (in Italian): [installer/LEGGIMI.md](installer/LEGGIMI.md).
 
 ### "Windows protected your PC"
 
