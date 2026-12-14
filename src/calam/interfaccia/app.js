@@ -1435,7 +1435,7 @@ function provaApi(p) {
   }
   if (prova === "pronta") voci = voci.slice(2, 4).concat({ ...base, id: "v6", nome: "Colloquio tesi 2 dicembre.m4a", durata: 2640, stato: "attesa", stima: 35, lingua: "it", lingua_scelta: true });
   const pcSenza = p.get("pc") === "processore";
-  const info = { versione: "0.2.0b1", prova: true, scheda: pcSenza ? null : "RTX 4060 Laptop GPU", memoria_scheda_gb: pcSenza ? null : 8, ram_gb: Number(p.get("ram")) || 16,
+  const info = { versione: "0.2.0", prova: true, scheda: pcSenza ? null : "RTX 4060 Laptop GPU", memoria_scheda_gb: pcSenza ? null : 8, ram_gb: Number(p.get("ram")) || 16,
     dispositivo: pcSenza ? "cpu" : "cuda", profilo: pcSenza ? "equilibrato" : "preciso", profili: ["veloce", "equilibrato", "preciso"],
     tema: p.get("tema") || "chiaro", modalita: p.get("modalita") || "facile", lingua_app: p.get("lingua") || "it", lingua_sistema: "it",
     modello: "auto", pulita: true, intestazione: false, notifica_file: false, notifica_coda: true, aggiornamenti: true, prepara: true,
@@ -1491,7 +1491,7 @@ function provaApi(p) {
     annulla: () => fai(true), sposta: () => fai(true), svuota_fatti: () => fai(0), riprova: () => fai(null), fuoco: () => fai(null),
     imposta_modello: (id, nome) => fai({ ...voci.find((v) => v.id === id), modello_scelto: nome }),
     imposta_lingua: (id, codice) => fai({ ...voci.find((v) => v.id === id), lingua: codice, lingua_scelta: !!codice, stato: "attesa", candidate: [], codice: null }),
-    scegli_cartella: () => fai({ ok: true, cartella: "D:\\Trascrizioni" }), salva_rapporto: () => fai({ ok: true, nome: "Calam 0.2.0b1 - rapporto di prova 2026-12-14 1030.txt" }), controlla_aggiornamenti: () => fai(p.get("versione") ? { versione: p.get("versione"), url: "" } : p.has("senzarete") ? { errore: true } : null),
+    scegli_cartella: () => fai({ ok: true, cartella: "D:\\Trascrizioni" }), salva_rapporto: () => fai({ ok: true, nome: "Calam 0.2.0 - rapporto di prova 2026-12-14 1030.txt" }), controlla_aggiornamenti: () => fai(p.get("versione") ? { versione: p.get("versione"), url: "" } : p.has("senzarete") ? { errore: true } : null),
     aggiorna_ora: () => { let f = 0; const passo = () => { f += 9e6; window.calam.evento(f < 54e6 ? { tipo: "aggiorno", fatti: f, totale: 54e6 } : { tipo: "aggiorno", installo: true }); if (f < 54e6) setTimeout(passo, 400); }; setTimeout(passo, 300); return fai({ ok: true, codice: "scarico" }); },
     prova_pc: () => {
       let q = 0;
