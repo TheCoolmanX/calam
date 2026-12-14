@@ -25,6 +25,7 @@ from typing import Protocol
 import numpy as np
 
 from calam import audio as _audio
+from calam import giri
 from calam import uscite
 from calam.lingua import Lingua
 from calam.segmenti import Segmento
@@ -192,6 +193,7 @@ class Coda:
                             audio, v.lingua.codice, opzioni.pulita, orari,
                             avanzamento=lambda fatti, n, v=v: a.avanzamento(v, fatti, n), **in_piu,
                         )
+                        segmenti = giri.senza_giri(segmenti)
                         del audio
                         intestazione = uscite.Intestazione(trascrittore.nome, v.lingua.codice, datetime.now(),
                                                            v.file.name) if opzioni.intestazione else None

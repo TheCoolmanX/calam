@@ -16,11 +16,16 @@ from pathlib import Path
 
 import numpy as np
 
+from calam import giri
 from calam.segmenti import Parola, Segmento
 
 LINGUE = frozenset({"ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"})
 NOME = "Cohere Transcribe 2.0"
 GRUPPO = 16  # pezzi per volta al massimo
+# Pezzo incastrato in un giro («acidic acidic acidic…», vedi `giri`): si rifà vietando di ripetere 4 parole di fila,
+# che sul caso del 14/12 recupera il testo vero; se non basta, 3 parole e una piccola penalità. Il resto lo toglie
+# `giri.senza_giri` per tutti i motori.
+RIPROVE_GIRO = ({"no_repeat_ngram_size": 4}, {"no_repeat_ngram_size": 3, "repetition_penalty": 1.2})
 MEMORIA_PEZZO = 0.13 * 2**30  # misurato 0,11 GB a pezzo su RTX 4060, più un po' di scorta
 MARGINE = 1.0 * 2**30  # memoria da lasciare libera per cuBLAS e il resto del sistema
 
@@ -126,20 +131,31 @@ class MotoreCohere:
         tensori = {k: v for k, v in ingressi.items() if k != "audio_chunk_index"}
         finora: list[Segmento] = []
 
-        def esegui(da: int, a: int) -> list[Segmento]:
+        def genera(da: int, a: int, **divieti) -> tuple[list[str], list[tuple[Parola, ...]]]:
             gruppo = {
                 k: v[da:a].to(self.dispositivo, dtype=self._modello.dtype) if v.is_floating_point()
                 else v[da:a].to(self.dispositivo)
                 for k, v in tensori.items()
             }
             with torch.inference_mode():
-                uscita = self._modello.generate(**gruppo, return_alignment_logits=orari)
+                uscita = self._modello.generate(**gruppo, return_alignment_logits=orari, **divieti)
             sequenze = uscita.sequences if orari else uscita
             testi = p.decode(sequenze, skip_special_tokens=True)
             parole: list[tuple[Parola, ...]] = [()] * len(testi)
             if orari:
                 allineati = p.align_word_timestamps(testi, uscita.alignment_logits, maschera[da:a], language=lingua)
                 parole = [_parole(x, inizi[da + k]) for k, x in enumerate(allineati)]
+            return testi, parole
+
+        def esegui(da: int, a: int) -> list[Segmento]:
+            testi, parole = genera(da, a)
+            for k, testo in enumerate(testi):
+                # un pezzo incastrato in un giro si rifà da solo, vietando di ripetere 4 parole di fila (poi 3)
+                for divieti in RIPROVE_GIRO:
+                    if not giri.ha_giro(testo):
+                        break
+                    altri, altre_parole = genera(da + k, da + k + 1, **divieti)
+                    testo, testi[k], parole[k] = altri[0], altri[0], altre_parole[0]
             nuovi = [Segmento(round(inizi[da + k], 2), round(inizi[da + k] + durate[da + k], 2), t.strip(), parole[k])
                      for k, t in enumerate(testi)]
             if parziale:
