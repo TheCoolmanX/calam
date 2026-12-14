@@ -542,10 +542,27 @@ namespace Calam
                     Scrivi("nvidia-smi: " + scheda.Nome + ", " + scheda.MemoriaMB + " MB, driver " + scheda.Driver +
                            ", capacità " + scheda.Capacita.ToString(CultureInfo.InvariantCulture));
 
-                Passo(Testi.T("Scarico Python 3.13", "Downloading Python 3.13"),
-                      "python install 3.13 --no-bin --no-registry");   // niente collegamenti né voci nel registro di Windows
+                // Dopo lo scarico uv crea un collegamento (junction) «cpython-3.13-…» verso «cpython-3.13.N-…». Su alcuni
+                // Windows non ci riesce: errore 448, «punto di montaggio non attendibile». Succede quando Calam parte da un
+                // programma che attiva la protezione RedirectionGuard (per esempio l'installatore, che lancia Calam alla
+                // fine) e la trasmette ai processi figli: con la protezione attiva quel collegamento non si può nemmeno
+                // attraversare. Python però è già scaricato e completo. Allora il collegamento si toglie e Python si usa
+                // per percorso: l'ambiente punta alla cartella vera e funziona comunque Calam venga avviato.
+                int codicePython = Passo(Testi.T("Scarico Python 3.13", "Downloading Python 3.13"),
+                                         "python install 3.13 --no-bin --no-registry",   // niente voci nel registro di Windows
+                                         true);
+                TogliCollegamentiPython();
+                string pythonBase = PythonScaricato();
+                if (codicePython != 0)
+                {
+                    if (pythonBase == null)
+                        throw new InvalidOperationException(string.Format(Testi.T("«{0}» non è riuscito (codice {1}).",
+                            "\"{0}\" failed (code {1})."), Testi.T("Scarico Python 3.13", "Downloading Python 3.13"), codicePython));
+                    Scrivi(Testi.T("uv non ha creato il collegamento, ma Python è scaricato: uso ",
+                                   "uv did not create the link, but Python is downloaded: using ") + pythonBase);
+                }
                 Passo(Testi.T("Creo l'ambiente di Calam", "Creating the Calam environment"),
-                      "venv " + Q(c.Ambiente) + " --python 3.13 --allow-existing");
+                      "venv " + Q(c.Ambiente) + " --python " + (pythonBase != null ? Q(pythonBase) : "3.13") + " --allow-existing");
                 string motore = scelta == Scelte.Scheda ? Testi.T("il motore per la scheda video", "the engine for the graphics card")
                                                         : Testi.T("il motore per il processore", "the engine for the processor");
                 Passo(Testi.T("Scarico Calam e ", "Downloading Calam and ") + motore,
@@ -569,15 +586,62 @@ namespace Calam
 
         void Passo(string descrizione, string argomenti)
         {
+            Passo(descrizione, argomenti, false);
+        }
+
+        // Con tollera = true un codice d'uscita diverso da zero non ferma la preparazione: lo restituisce.
+        int Passo(string descrizione, string argomenti, bool tollera)
+        {
             if (interrotta) throw new InvalidOperationException(Testi.T("Interrotta.", "Stopped."));
             Ui(() => { stato.Tag = descrizione; ultimaRiga = ""; AggiornaStato(); });
             Scrivi("-- " + DateTime.Now.ToString("s"), false);   // quando parte ogni passo (rapporto di prova)
             Scrivi("> uv " + argomenti);
             int codice = Esegui(c.Uv, argomenti, false);
             if (interrotta) throw new InvalidOperationException(Testi.T("Interrotta.", "Stopped."));
-            if (codice != 0)
+            if (codice != 0 && !tollera)
                 throw new InvalidOperationException(string.Format(Testi.T("«{0}» non è riuscito (codice {1}).",
                                                                           "\"{0}\" failed (code {1})."), descrizione, codice));
+            return codice;
+        }
+
+        // Toglie i collegamenti (junction) che uv crea dentro la cartella di Python: toglie il collegamento, non
+        // la cartella a cui punta.
+        void TogliCollegamentiPython()
+        {
+            if (!Directory.Exists(c.Python)) return;
+            foreach (string cartella in Directory.GetDirectories(c.Python, "cpython-*"))
+            {
+                try
+                {
+                    if ((File.GetAttributes(cartella) & FileAttributes.ReparsePoint) != 0)
+                        Directory.Delete(cartella, false);
+                }
+                catch (Exception e) { Scrivi("(" + Path.GetFileName(cartella) + ": " + e.Message + ")", false); }
+            }
+        }
+
+        // Il python.exe di Python 3.13 scaricato da uv, nella versione più recente; null se non c'è.
+        // Salta i collegamenti (junction): potrebbero puntare a una cartella che non c'è più.
+        string PythonScaricato()
+        {
+            if (!Directory.Exists(c.Python)) return null;
+            string migliore = null;
+            Version piuAlta = null;
+            foreach (string cartella in Directory.GetDirectories(c.Python, "cpython-3.13.*-windows-*"))
+            {
+                try
+                {
+                    if ((File.GetAttributes(cartella) & FileAttributes.ReparsePoint) != 0) continue;
+                    string exe = Path.Combine(cartella, "python.exe");
+                    if (!File.Exists(exe)) continue;
+                    string numero = Path.GetFileName(cartella).Split('-')[1];   // cpython-3.13.18-windows-… → 3.13.18
+                    Version v;
+                    if (!Version.TryParse(numero, out v)) continue;
+                    if (piuAlta == null || v > piuAlta) { piuAlta = v; migliore = exe; }
+                }
+                catch (Exception) { }
+            }
+            return migliore;
         }
 
         // Prova che l'ambiente funzioni: Calam si importa e PyTorch vede (o no) la scheda video.
