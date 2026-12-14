@@ -18,4 +18,4 @@ Scaricati al primo avvio, nella cartella del programma:
   CTranslate2, ONNX Runtime, onnx-asr, pywebview e le loro dipendenze).
 
 I caratteri dell'interfaccia (Atkinson Hyperlegible Next, IM Fell English) hanno la licenza SIL Open Font License:
-i testi sono accanto ai file dei caratteri.
+Calam.exe li contiene per la finestra di preparazione; i testi delle licenze sono nei file OFL-*.txt.

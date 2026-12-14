@@ -69,6 +69,23 @@ class TestPonte(unittest.TestCase):
         self.finestra = Finestra()
         self.ponte._collega(self.finestra)
 
+    def test_la_prova_del_pc_aggiorna_il_consiglio(self):
+        from unittest import mock
+        with mock.patch("calam.prova_pc.fattore", side_effect=lambda d, avanza, ferma: (avanza(0.5), avanza(1.0), 0.8)[-1]):
+            self.assertEqual(self.ponte.prova_pc()["codice"], "partita")
+            self.ponte._prova_filo.join(5)
+        eventi = "".join(self.finestra.eventi)
+        self.assertIn('"avanzamento": 0.5', eventi)
+        self.assertIn('"esito": {"ok": true, "fattore": 0.8}', eventi)
+        m = self.ponte.modelli()
+        self.assertEqual(m["prova"], {"fattore": 0.8, "in_corso": False})
+        self.assertTrue(m["verificato"])
+
+    def test_la_prova_del_pc_aspetta_la_trascrizione(self):
+        with self.ponte._lavora:
+            self.assertEqual(self.ponte.prova_pc(), {"ok": False, "codice": "occupato"})
+        self.assertIsNone(self.ponte._prova_filo)
+
     def test_stato_iniziale(self):
         s = self.ponte.stato_iniziale()
         self.assertEqual(s["scheda"], "RTX 4060 Laptop GPU")

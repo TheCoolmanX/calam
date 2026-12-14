@@ -71,6 +71,31 @@ def predefinito(dispositivo: str) -> str:
     return PRECISO if dispositivo == "cuda" else EQUILIBRATO
 
 
+# Il consiglio dopo la prova del PC: la scelta più precisa che trascrive un'ora di audio entro questo tempo.
+LIMITE_CONSIGLIO = 15 * 60
+# Cohere intero sul processore usa circa 8,5 GB: lo consigliamo solo con memoria in abbondanza (24 GB, che Windows
+# mostra come circa 23,7). Con meno Preciso resta possibile, ma non è il consiglio.
+MEMORIA_CONSIGLIO_COHERE_CPU_MB = 23_000
+
+
+def consigliata(dispositivo: str, secondi_per_ora: dict[str, float | None], ram_mb: int, verificato: bool) -> str:
+    """Quale delle tre scelte consigliare su questo PC.
+
+    Senza la prova del PC (o trascrizioni fatte qui) il consiglio è quello generale, `predefinito`. Con la prova
+    vince la scelta più precisa che resta entro `LIMITE_CONSIGLIO` per un'ora di audio; `secondi_per_ora` dà, per
+    ogni scelta, il tempo del suo primo modello su questo PC.
+    """
+    if not verificato:
+        return predefinito(dispositivo)
+    for nome in (PRECISO, EQUILIBRATO, VELOCE):
+        if dispositivo == "cpu" and COHERE in PROFILI[(dispositivo, nome)] and ram_mb < MEMORIA_CONSIGLIO_COHERE_CPU_MB:
+            continue
+        secondi = secondi_per_ora.get(nome)
+        if secondi and secondi <= LIMITE_CONSIGLIO:
+            return nome
+    return VELOCE
+
+
 def lingue_whisper() -> frozenset[str]:
     from faster_whisper.tokenizer import _LANGUAGE_CODES
 

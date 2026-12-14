@@ -22,7 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
-from calam import __version__, audio, catalogo, gestore, impostazioni, misure, modelli, pc, prova, scelta, segmenti, uscite
+from calam import __version__, audio, catalogo, gestore, impostazioni, misure, modelli, pc, prova, prova_pc, scelta, segmenti, uscite
 from calam.coda import Annullata, Coda, Opzioni, Stato, Voce
 from calam.interfaccia import servizi
 
@@ -145,6 +145,8 @@ class Ponte:
         self._prepara_ferma = threading.Event()
         self._prepara_filo: threading.Thread | None = None
         self._prepara_ancora = False
+        self._prova_filo: threading.Thread | None = None   # la prova del PC, mentre gira
+        self._prova_ferma = threading.Event()
         self._caldi = _Caldi()
         self._coda_pronta: tuple | None = None   # (chiave, coda): la coda costruita per queste impostazioni
         self._riposo: threading.Timer | None = None
@@ -190,6 +192,7 @@ class Ponte:
         for evento in list(self._annulla_lavori.values()):
             evento.set()
         self._prepara_ferma.set()
+        self._prova_ferma.set()
         if self._riposo is not None:
             self._riposo.cancel()
 
@@ -925,20 +928,66 @@ class Ponte:
         return {"cartella": str(cartella), "libero_gb": round(pc.libero_mb(cartella) / 1024, 1),
                 "fissata": bool(os.environ.get("CALAM_MODELLI")), "avviso_buzz": gestore.AVVISO_BUZZ,
                 "scelte": {nome: list(scelta.ordine(dispositivo, nome, self._computer().ram_mb)) for nome in scelta.PROFILI_NOMI},
-                **self._voti(dispositivo, ora), "corretti": misure.fattore(dispositivo, viste) is not None,
+                **self._voti(dispositivo, ora, viste), "corretti": misure.fattore(dispositivo, viste) is not None,
+                "prova": {"fattore": misure.prova(dispositivo, viste), "in_corso": self._prova_filo is not None},
                 "righe": righe}
 
-    def _voti(self, dispositivo: str, ora: Callable[[str, str], int | None]) -> dict:
+    def _voti(self, dispositivo: str, ora: Callable[[str, str], int | None], viste: dict) -> dict:
         """Per le tre scelte pronte: voto di qualità e di velocità (da 1 a 5) su questo PC, quale consigliamo, e se
-        fuori dalle scelte pronte c'è un modello più preciso di quello di Preciso (si sceglie in Esperto)."""
-        voti = {}
+        fuori dalle scelte pronte c'è un modello più preciso di quello di Preciso (si sceglie in Esperto).
+
+        Il consiglio è quello generale finché non si sa quanto è veloce questo PC: dalla prova del PC o dalle
+        trascrizioni fatte qui."""
+        ram_mb = self._computer().ram_mb
+        voti, secondi = {}, {}
         for nome in scelta.PROFILI_NOMI:
-            primo = catalogo.per_nome(scelta.ordine(dispositivo, nome, self._computer().ram_mb)[0])
+            primo = catalogo.per_nome(scelta.ordine(dispositivo, nome, ram_mb)[0])
+            secondi[nome] = ora(primo.nome, dispositivo)
             voti[nome] = {"qualita": catalogo.QUALITA_VOTO.get(primo.qualita),
-                          "velocita": scelta.voto_velocita(ora(primo.nome, dispositivo))}
+                          "velocita": scelta.voto_velocita(secondi[nome])}
         migliore = max(catalogo.QUALITA_VOTO.get(m.qualita, 0) for m in catalogo.CATALOGO)
-        return {"voti": voti, "consigliata": scelta.predefinito(dispositivo),
+        verificato = misure.fattore(dispositivo, viste) is not None
+        return {"voti": voti, "consigliata": scelta.consigliata(dispositivo, secondi, ram_mb, verificato),
+                "generale": scelta.predefinito(dispositivo), "verificato": verificato,
                 "oltre": migliore > (voti[scelta.PRECISO]["qualita"] or 0)}
+
+    # --- la prova del PC ---------------------------------------------------------------------------------------
+
+    def prova_pc(self) -> dict:
+        """Fa partire la prova del PC (pochi secondi, in sottofondo). Non parte mentre Calam trascrive o prepara."""
+        if self._prova_filo is not None:
+            return {"ok": True, "codice": "in_corso"}
+        if self._lavora.locked() or (self._prepara_filo is not None and self._prepara_filo.is_alive()):
+            return {"ok": False, "codice": "occupato"}
+        dispositivo = self._dispositivo()
+
+        def filo() -> None:
+            ultimo = [0.0]
+
+            def avanza(quanto: float) -> None:
+                if quanto - ultimo[0] >= 0.05:
+                    ultimo[0] = quanto
+                    self._manda({"tipo": "prova_pc", "avanzamento": round(quanto, 2)})
+
+            try:
+                fattore_ = prova_pc.fattore(dispositivo, avanza=avanza, ferma=self._prova_ferma)
+            except prova_pc.Fermata:
+                esito = {"ok": False, "codice": "annullato"}
+            except Exception as errore:  # la prova non deve mai fermare Calam
+                prova.annota("prova_pc", esito="errore", tipo_errore=type(errore).__name__)
+                esito = {"ok": False, "codice": "errore"}
+            else:
+                misure.registra_prova(dispositivo, fattore_)
+                prova.annota("prova_pc", esito="fatta", dispositivo=dispositivo, fattore=round(fattore_, 3))
+                esito = {"ok": True, "fattore": round(fattore_, 3)}
+            finally:
+                self._prova_filo = None
+            self._manda({"tipo": "prova_pc", "esito": esito})
+
+        self._prova_ferma.clear()
+        self._prova_filo = threading.Thread(target=filo, daemon=True, name="calam-prova-pc")
+        self._prova_filo.start()
+        return {"ok": True, "codice": "partita"}
 
     def controlla_modello(self, testo: str) -> dict:
         """Guarda su Hugging Face se il modello indicato (indirizzo o «autore/nome») si può aggiungere. Non scarica."""

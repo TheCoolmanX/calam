@@ -3,13 +3,15 @@
 Il catalogo dice quante volte il tempo reale va ogni modello sul PC dove è stato misurato (RTX 4060 8 GB e il
 processore di un portatile). Qui si ricorda, per ogni modello e dispositivo, la velocità vista su questo PC
 (`~/.calam/misure.json`). Le stime usano quella; per un modello mai usato qui usano il catalogo, corretto di quanto
-questo PC si è mostrato più veloce o più lento con gli altri modelli.
+questo PC si è mostrato più veloce o più lento con gli altri modelli. Prima di ogni trascrizione il fattore lo dà
+la prova del PC (`prova_pc`), se è stata fatta.
 """
 
 from __future__ import annotations
 
 import json
 import os
+from datetime import datetime
 
 from calam import catalogo, impostazioni
 
@@ -39,6 +41,10 @@ def registra(modello: str, dispositivo: str, audio: float, lavoro: float) -> Non
         "audio": round(float(vecchia.get("audio", 0)) * PESO_VECCHIE + audio, 1),
         "lavoro": round(float(vecchia.get("lavoro", 0)) * PESO_VECCHIE + lavoro, 1),
         "file": int(vecchia.get("file", 0)) + 1}
+    _scrivi(dati)
+
+
+def _scrivi(dati: dict) -> None:
     file = _file()
     try:
         file.parent.mkdir(parents=True, exist_ok=True)
@@ -47,6 +53,23 @@ def registra(modello: str, dispositivo: str, audio: float, lavoro: float) -> Non
         os.replace(temporaneo, file)
     except OSError:
         pass  # una misura persa non deve fermare una trascrizione riuscita
+
+
+def registra_prova(dispositivo: str, fattore_: float) -> None:
+    """Ricorda il risultato della prova del PC su `dispositivo`."""
+    dati = leggi()
+    dati[f"prova:{dispositivo}"] = {"fattore": round(float(fattore_), 3), "quando": datetime.now().isoformat(timespec="seconds")}
+    _scrivi(dati)
+
+
+def prova(dispositivo: str, dati: dict | None = None) -> float | None:
+    """Il fattore trovato dalla prova del PC su `dispositivo`; None se la prova non è stata fatta."""
+    dati = leggi() if dati is None else dati
+    try:
+        valore = float(dati[f"prova:{dispositivo}"]["fattore"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return valore if valore > 0 else None
 
 
 def _misurata(dati: dict, modello: str, dispositivo: str) -> float | None:
@@ -58,7 +81,9 @@ def _misurata(dati: dict, modello: str, dispositivo: str) -> float | None:
 
 
 def fattore(dispositivo: str, dati: dict | None = None) -> float | None:
-    """Quanto questo PC è più veloce (>1) o più lento (<1) di quello delle misure del catalogo; None se non si sa."""
+    """Quanto questo PC è più veloce (>1) o più lento (<1) di quello delle misure del catalogo; None se non si sa.
+
+    Contano prima le trascrizioni fatte qui; senza, la prova del PC."""
     dati = leggi() if dati is None else dati
     rapporti, pesi = 0.0, 0.0
     for m in catalogo.CATALOGO:
@@ -67,7 +92,7 @@ def fattore(dispositivo: str, dati: dict | None = None) -> float | None:
             peso = dati[f"{m.nome}:{dispositivo}"]["audio"]
             rapporti += peso * vista / attesa
             pesi += peso
-    return rapporti / pesi if pesi else None
+    return rapporti / pesi if pesi else prova(dispositivo, dati)
 
 
 def velocita(modello: str, dispositivo: str, dati: dict | None = None) -> tuple[float | None, bool]:

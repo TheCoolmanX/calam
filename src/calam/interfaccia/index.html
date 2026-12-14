@@ -25,6 +25,7 @@
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="i-presa" viewBox="0 0 24 24"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="2.6"/></symbol>
   <symbol id="i-fatto" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-prova" viewBox="0 0 24 24"><path d="M3.5 17a8.5 8.5 0 0 1 17 0"/><path d="M12 17l4.2-5.2"/><circle cx="12" cy="17" r="1.3"/><path d="M6.4 11.3l1 .8M12 8.5v1.3M17.6 11.3l-1 .8"/></symbol>
   <symbol id="i-scheda" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2"/><circle cx="9" cy="12" r="2.2"/><path d="M15 10.5h3M15 13.5h3M7 17v3M12 17v3"/></symbol>
   <symbol id="i-memoria" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="8" rx="1.5"/><path d="M7 16v3M12 16v3M17 16v3M7 8V5M12 8V5M17 8V5"/></symbol>
   <symbol id="i-disco" viewBox="0 0 24 24"><ellipse cx="12" cy="6.5" rx="8" ry="3"/><path d="M4 6.5v11c0 1.7 3.6 3 8 3s8-1.3 8-3v-11M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
@@ -60,6 +61,7 @@
         <div class="foglio ben-pc">
           <h2 data-t="ben.pc"></h2>
           <ul class="fatti-pc" id="ben-pc"></ul>
+          <div id="ben-prova"></div>
         </div>
         <div class="foglio ben-serve">
           <h2 data-t="ben.serve"></h2>
@@ -148,7 +150,7 @@
     <section class="foglio scelte-profilo" aria-labelledby="scelte-titolo">
       <div class="scelte-testa"><h2 id="scelte-titolo" data-t="scelta.titolo"></h2><p class="tenue" id="scelte-pc"></p></div>
       <div id="scelte-profilo" role="radiogroup" aria-labelledby="scelte-titolo"></div>
-      <p class="tenue piccolo" id="scelte-nota"></p>
+      <div id="scelte-nota"></div>
     </section>
     <h2 class="titolo-elenco solo-esperto" data-t="conf.titolo"></h2>
     <div class="foglio solo-esperto confronto-foglio" id="confronto-modelli"></div>

@@ -185,6 +185,7 @@ function disegnaBenvenuto() {
   ];
   $("#ben-pc").replaceChildren(...fatti.map(([ic, testo, sotto]) =>
     el("li", {}, icona(ic), el("div", {}, el("b", {}, testo), sotto && el("span", { class: "tenue" }, sotto)))));
+  $("#ben-prova").replaceChildren(...[provaPc("colonna")].filter(Boolean));
 
   const righe_ = benRighe();
   const daScaricare = righe_.filter((x) => x.dove === "manca" && !x.lavoro);
@@ -686,6 +687,69 @@ function barraLavoro(x, lavoro) {
     lavoro.cosa === "scarico" || lavoro.cosa === "coda"
       ? el("button", { class: "collegamento piccolo", onclick: () => annullaLavoro(x.nome) }, t("riga.annulla")) : null);
 }
+/* La prova del PC (prova_pc.py): qualche secondo di calcolo che adatta tempi e consiglio a questo PC. Finché non
+   c'è, il consiglio è quello generale. Sta nella scheda «Il tuo PC» del benvenuto (colonna) e in fondo alle scelte
+   della schermata Modelli (riga). */
+const provaStato = { avanzamento: null, errore: null };
+function avviaProva() {
+  provaStato.avanzamento = 0; provaStato.errore = null;
+  disegna();
+  api.prova_pc().then((r) => {
+    if (r && !r.ok) { provaStato.avanzamento = null; provaStato.errore = r.codice || "errore"; disegna(); }
+  });
+}
+function eventoProva(e) {
+  if (e.avanzamento !== undefined) {
+    provaStato.avanzamento = e.avanzamento;
+    const barre = $$(".prova-pc .barra-lavoro");
+    if (!barre.length) return void disegna();
+    for (const b of barre) { b.firstChild.style.width = `${(e.avanzamento * 100).toFixed(1)}%`; b.setAttribute("aria-valuenow", Math.round(e.avanzamento * 100)); }
+    return;
+  }
+  provaStato.avanzamento = null;
+  provaStato.errore = e.esito?.ok || e.esito?.codice === "annullato" ? null : "errore";
+  if (e.esito?.ok) aggiornaModelli().then(() => annuncia(`${t("prova.fatta")}. ${t("prova.consiglio", { nome: t(`profilo.${stato.modelli.consigliata}`) })}`));
+  else disegna();
+}
+function provaPc(forma) {
+  const m = stato.modelli, i = stato.info;
+  if (!m || !i) return null;
+  const cuda = i.dispositivo === "cuda";
+  const cosa = t(cuda ? "prova.cosa.scheda" : "prova.cosa.processore");
+  const fattore = m.prova?.fattore;
+  const consigliata = t(`profilo.${m.consigliata}`);
+  let fase = "da-fare", titolo, testo, azioni = [];
+  if (provaStato.avanzamento !== null || m.prova?.in_corso) {
+    const q = provaStato.avanzamento || 0;
+    fase = "in-corso";
+    titolo = t("prova.corso", { cosa });
+    testo = t("prova.corso_sotto");
+    azioni = [el("div", { class: "barra-lavoro", role: "progressbar", "aria-label": titolo, "aria-valuenow": Math.round(q * 100),
+      "aria-valuemin": 0, "aria-valuemax": 100 }, el("i", { style: `width:${(q * 100).toFixed(1)}%` }))];
+  } else if (provaStato.errore) {
+    fase = "errore";
+    titolo = t(provaStato.errore === "occupato" ? "prova.occupato" : "prova.errore");
+    testo = t("prova.errore_sotto");
+    azioni = [el("button", { class: "btn", onclick: avviaProva }, icona("prova"), t("prova.riprova"))];
+  } else if (fattore || m.verificato) {
+    fase = "fatta";
+    titolo = t(fattore ? "prova.fatta" : "prova.dalle_trascrizioni");
+    testo = [fattore && t("prova.come", { cosa, f: fattore }), t("prova.consiglio", { nome: consigliata })].filter(Boolean).join(" ");
+    azioni = [
+      i.profilo !== m.consigliata && !stato.lavora && el("button", { class: "btn primario", onclick: () => imposta("profilo", m.consigliata) },
+        t("prova.usa", { nome: consigliata })),
+      el("button", { class: "collegamento piccolo", onclick: avviaProva }, t(fattore ? "prova.rifai" : "prova.vai")),
+    ].filter(Boolean);
+  } else {
+    titolo = t(forma === "riga" ? "prova.generale" : "prova.titolo");
+    testo = forma === "riga" ? t(cuda ? "scelta.nota.cuda" : "scelta.nota.cpu") : t("prova.spiega", { cosa });
+    azioni = [el("button", { class: "btn", onclick: avviaProva, disabled: stato.lavora }, icona("prova"), t("prova.vai"))];
+  }
+  return el("div", { class: `prova-pc prova-${forma} prova-${fase}`, "aria-live": "polite" },
+    el("span", { class: "prova-segno", "aria-hidden": "true" }, icona(fase === "fatta" ? "fatto" : "prova")),
+    el("div", { class: "prova-testo" }, el("b", {}, titolo), el("span", { class: "tenue" }, testo)),
+    el("div", { class: "prova-azioni" }, ...azioni));
+}
 /* Le tre scelte pronte (Veloce, Equilibrato, Preciso): cosa usano su questo PC, quanto ci mettono per un'ora di
    audio e cosa c'è ancora da scaricare. In Facile bastano queste; in Esperto sotto c'è l'elenco dei modelli. */
 function disegnaScelte() {
@@ -693,8 +757,7 @@ function disegnaScelte() {
   const riga = (nome) => m.righe.find((x) => x.nome === nome);
   const tempo = (x) => { const s = x && (cuda ? x.ora_gpu : x.ora_cpu); return s ? circa(s) : t("tempo.da_misurare"); };
   $("#scelte-pc").textContent = t("scelta.pc", { pc: cuda ? `${i.scheda}, ${i.memoria_scheda_gb} GB` : t("scelta.pc_processore") });
-  const primoScelto = riga((m.scelte?.[i.profilo] || [])[0]);
-  $("#scelte-nota").textContent = t(primoScelto?.misurato ? "scelta.nota.misurati" : m.corretti ? "scelta.nota.corretti" : cuda ? "scelta.nota.cuda" : "scelta.nota.cpu");
+  $("#scelte-nota").replaceChildren(...[provaPc("riga")].filter(Boolean));
   const voto = (chiave, n) => n && el("span", { class: "voto" }, t(chiave), " ",
     el("span", { class: "punti", role: "img", "aria-label": t("scelta.voto", { n }) }, ...[1, 2, 3, 4, 5].map((k) => el("i", { class: k <= n ? "pieno" : "" }))));
   const nomi = i.profili || ["veloce", "equilibrato", "preciso"];
@@ -1185,6 +1248,7 @@ window.calam = {
       for (const nuova of e.voci) Object.assign(stato.voci.find((v) => v.id === nuova.id) || {}, nuova);
     } else if (e.tipo === "pausa") stato.pausa = e.si;
     else if (e.tipo === "aggiorno") return eventoAggiornamento(e);
+    else if (e.tipo === "prova_pc") return eventoProva(e);
     else if (e.tipo === "finito") { stato.lavora = false; stato.pausa = false; stato.fermando = false; }
     else if (e.tipo === "modello") {
       const riga = stato.modelli?.righe.find((x) => x.nome === e.nome);
@@ -1294,7 +1358,7 @@ function provaApi(p) {
   }
   if (prova === "pronta") voci = voci.slice(2, 4).concat({ ...base, id: "v6", nome: "Colloquio tesi 2 dicembre.m4a", durata: 2640, stato: "attesa", stima: 35, lingua: "it", lingua_scelta: true });
   const pcSenza = p.get("pc") === "processore";
-  const info = { versione: "0.1.5", prova: true, scheda: pcSenza ? null : "RTX 4060 Laptop GPU", memoria_scheda_gb: pcSenza ? null : 8, ram_gb: 16,
+  const info = { versione: "0.1.5", prova: true, scheda: pcSenza ? null : "RTX 4060 Laptop GPU", memoria_scheda_gb: pcSenza ? null : 8, ram_gb: Number(p.get("ram")) || 16,
     dispositivo: pcSenza ? "cpu" : "cuda", profilo: pcSenza ? "equilibrato" : "preciso", profili: ["veloce", "equilibrato", "preciso"],
     tema: p.get("tema") || "chiaro", modalita: p.get("modalita") || "facile", lingua_app: p.get("lingua") || "it", lingua_sistema: "it",
     modello: "auto", pulita: true, intestazione: false, notifica_file: false, notifica_coda: true, aggiornamenti: true, prepara: true,
@@ -1330,8 +1394,13 @@ function provaApi(p) {
   const voti = pcSenza
     ? { veloce: { qualita: 4, velocita: 4 }, equilibrato: { qualita: 4, velocita: 4 }, preciso: { qualita: 5, velocita: 3 } }
     : { veloce: { qualita: 5, velocita: 5 }, equilibrato: { qualita: 5, velocita: 5 }, preciso: { qualita: 5, velocita: 5 } };
+  const provato = p.get("provato");
+  const consigliataDopo = () => !pcSenza ? "preciso" : info.ram_gb >= 24 ? "preciso" : "equilibrato";
   const modelli = { cartella: info.cartella_modelli, libero_gb: 118.4, fissata: false, avviso_buzz: "", scelte, voti,
-    consigliata: pcSenza ? "equilibrato" : "preciso", oltre: false, corretti: !!p.get("misure"), righe };
+    consigliata: provato ? consigliataDopo() : pcSenza ? "equilibrato" : "preciso", generale: pcSenza ? "equilibrato" : "preciso",
+    verificato: !!provato || !!p.get("misure"), prova: { fattore: provato ? Number(provato) || 1.12 : null, in_corso: false },
+    oltre: false, corretti: !!p.get("misure") || !!provato, righe };
+  if (p.get("provando")) setTimeout(() => calam.evento({ tipo: "prova_pc", avanzamento: Number(p.get("provando")) }), 30);
   const testo = "[00:00:00] Allora, partiamo dai tempi di consegna: la proposta è chiudere entro fine gennaio con una prima versione da far provare a tre persone.\n\n[00:00:42] Poi la parte sui costi, che rivediamo la settimana prossima con i numeri veri.\n";
   const fai = (x) => Promise.resolve(x);
   if (info.lavora) setTimeout(() => {
@@ -1347,6 +1416,17 @@ function provaApi(p) {
     imposta_lingua: (id, codice) => fai({ ...voci.find((v) => v.id === id), lingua: codice, lingua_scelta: !!codice, stato: "attesa", candidate: [], codice: null }),
     scegli_cartella: () => fai({ ok: true, cartella: "D:\\Trascrizioni" }), salva_rapporto: () => fai({ ok: true, nome: "Calam 0.1.5 - rapporto di prova 2026-12-14 1030.txt" }), controlla_aggiornamenti: () => fai(p.get("versione") ? { versione: p.get("versione"), url: "" } : null),
     aggiorna_ora: () => { let f = 0; const passo = () => { f += 9e6; window.calam.evento(f < 54e6 ? { tipo: "aggiorno", fatti: f, totale: 54e6 } : { tipo: "aggiorno", installo: true }); if (f < 54e6) setTimeout(passo, 400); }; setTimeout(passo, 300); return fai({ ok: true, codice: "scarico" }); },
+    prova_pc: () => {
+      let q = 0;
+      const passo = () => {
+        q += 0.08;
+        if (q < 1) { calam.evento({ tipo: "prova_pc", avanzamento: q }); setTimeout(passo, 300); return; }
+        Object.assign(modelli, { prova: { fattore: 1.12, in_corso: false }, verificato: true, corretti: true, consigliata: consigliataDopo() });
+        calam.evento({ tipo: "prova_pc", esito: { ok: true, fattore: 1.12 } });
+      };
+      setTimeout(passo, 300);
+      return fai({ ok: true, codice: "partita" });
+    },
     apri_pagina_rilasci: () => fai(true), scarica_modello: () => fai(true), importa_modello: () => fai(true), verifica_modello: () => fai(true),
     riscarica_modello: () => fai(true), annulla_lavoro: () => fai(true), cancella_modello: () => fai({ ok: true, byte: 0 }),
     controlla_modello: (testo) => fai(/whisper/i.test(testo) ? { ok: true, repo: testo.replace(/^.*\.co\//, ""), mega: 3090, licenza: "apache-2.0" }

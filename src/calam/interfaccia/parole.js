@@ -152,6 +152,30 @@ PAROLE.it = {
   "scelta.nota.cuda": "Tempi stimati da una RTX 4060 da 8 GB. Dopo la prima trascrizione Calam li corregge con la velocità vera di questo PC.",
   "scelta.nota.cpu": "Tempi stimati dal processore di un portatile. Dopo la prima trascrizione Calam li corregge con la velocità vera di questo PC. Con una scheda video NVIDIA da almeno 6 GB un'ora di audio richiede circa un minuto.",
   "scelta.nota.misurati": "Tempi misurati sulle trascrizioni fatte su questo PC.",
+  "prova.titolo": "Quanto è veloce questo PC?",
+  "prova.generale": "Consiglio generale",
+  "prova.spiega": (p) => `La scelta consigliata qui accanto vale per molti PC. Una prova di qualche secondo misura ${p.cosa} e la adatta a questo.`,
+  "prova.vai": "Prova questo PC", "prova.rifai": "Rifai la prova", "prova.riprova": "Riprova",
+  "prova.cosa.processore": "il processore", "prova.cosa.scheda": "la scheda video",
+  "prova.corso": (p) => `Provo ${p.cosa}…`,
+  "prova.corso_sotto": "Qualche secondo. Poi tempi e consiglio sono quelli di questo PC.",
+  "prova.fatta": "Provato su questo PC",
+  "prova.dalle_trascrizioni": "Tempi dalle trascrizioni fatte qui",
+  "prova.come": (p) => {
+    const cosa = p.cosa[0].toUpperCase() + p.cosa.slice(1);
+    const x = (n) => n.toLocaleString("it-IT", { maximumFractionDigits: 1 });
+    // «la scheda video» è femminile, «il processore» maschile
+    const f = p.cosa.startsWith("la ");
+    const quello = f ? "quella" : "quello", lento = f ? "lenta" : "lento";
+    if (p.f >= 0.87 && p.f <= 1.15) return `${cosa} va come ${quello} su cui sono misurati i tempi.`;
+    return p.f > 1 ? `${cosa} è ${x(p.f)} volte più veloce di ${quello} su cui sono misurati i tempi.`
+      : `${cosa} è ${x(1 / p.f)} volte più ${lento} di ${quello} su cui sono misurati i tempi.`;
+  },
+  "prova.consiglio": (p) => `Per questo PC consigliamo ${p.nome}.`,
+  "prova.usa": (p) => `Usa ${p.nome}`,
+  "prova.errore": "La prova non è riuscita",
+  "prova.occupato": "Calam sta lavorando",
+  "prova.errore_sotto": "Il consiglio resta quello generale. Puoi riprovare quando Calam non trascrive.",
   "scelta.nota.corretti": "Tempi corretti con la velocità che questo PC ha mostrato finora.",
   "scelta.consigliata": "Consigliata per questo PC", "scelta.qualita": "Qualità", "scelta.velocita": "Velocità", "scelta.voto": (p) => `${p.n} su 5`,
   "scelta.oltre": "È il più preciso che consigliamo per questo PC. Per andare oltre, in Esperto puoi scegliere un modello più grande per ogni file: considera che ci metterà moltissimo.",
@@ -362,6 +386,27 @@ PAROLE.en = {
   "scelta.nota.cuda": "Times estimated from an 8 GB RTX 4060. After the first transcription Calam corrects them with the real speed of this PC.",
   "scelta.nota.cpu": "Times estimated from a laptop processor. After the first transcription Calam corrects them with the real speed of this PC. With an NVIDIA graphics card of at least 6 GB, one hour of audio takes about a minute.",
   "scelta.nota.misurati": "Times measured on the transcriptions done on this PC.",
+  "prova.titolo": "How fast is this PC?",
+  "prova.generale": "General recommendation",
+  "prova.spiega": (p) => `The recommended choice next to this suits most PCs. A test of a few seconds measures ${p.cosa} and adapts it to this one.`,
+  "prova.vai": "Test this PC", "prova.rifai": "Test again", "prova.riprova": "Try again",
+  "prova.cosa.processore": "the processor", "prova.cosa.scheda": "the graphics card",
+  "prova.corso": (p) => `Testing ${p.cosa}…`,
+  "prova.corso_sotto": "A few seconds. Then times and recommendation are those of this PC.",
+  "prova.fatta": "Tested on this PC",
+  "prova.dalle_trascrizioni": "Times from the transcriptions done here",
+  "prova.come": (p) => {
+    const cosa = p.cosa[0].toUpperCase() + p.cosa.slice(1);
+    const x = (n) => n.toLocaleString("en-GB", { maximumFractionDigits: 1 });
+    if (p.f >= 0.87 && p.f <= 1.15) return `${cosa} is as fast as the one the times were measured on.`;
+    return p.f > 1 ? `${cosa} is ${x(p.f)} times faster than the one the times were measured on.`
+      : `${cosa} is ${x(1 / p.f)} times slower than the one the times were measured on.`;
+  },
+  "prova.consiglio": (p) => `For this PC we recommend ${p.nome}.`,
+  "prova.usa": (p) => `Use ${p.nome}`,
+  "prova.errore": "The test did not work",
+  "prova.occupato": "Calam is busy",
+  "prova.errore_sotto": "The general recommendation stays. You can try again when Calam is not transcribing.",
   "scelta.nota.corretti": "Times corrected with the speed this PC has shown so far.",
   "scelta.consigliata": "Recommended for this PC", "scelta.qualita": "Quality", "scelta.velocita": "Speed", "scelta.voto": (p) => `${p.n} out of 5`,
   "scelta.oltre": "This is the most accurate choice we recommend for this PC. To go further, in Expert you can pick a bigger model for each file: bear in mind it will take a very long time.",

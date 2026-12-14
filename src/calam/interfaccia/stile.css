@@ -399,7 +399,7 @@ body.in-benvenuto .schede, body.in-benvenuto .barra .pc, body.in-benvenuto .inte
 .campo { flex: 1 1 320px; max-width: 560px; min-height: 42px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--filo-forte); background: var(--foglio); color: var(--testo); font: inherit; }
 .campo::placeholder { color: var(--tenue); }
 #aggiungi-esito .esito { margin-top: 2px; gap: 12px; }
-#scelte-nota { border-top: 1px solid var(--filo); padding-top: 12px; max-width: 90ch; }
+#scelte-nota { border-top: 1px solid var(--filo); padding-top: 16px; }
 .titolo-elenco { margin: 8px 0 -6px 2px; }
 .con-valore { display: flex; align-items: center; gap: 14px; flex: none; }
 .con-valore .valore { font-size: 15px; }
@@ -461,3 +461,31 @@ tbody tr.in-vista td { box-shadow: inset 0 1.5px 0 var(--quercia), inset 0 -1.5p
 .ben-scelte .scelta-bottone[disabled] { cursor: default; opacity: .55; }
 .ben-esperto { font-size: 13.5px; margin: 6px 0 14px; }
 .confronto th { border-bottom: 0; } .confronto { table-layout: auto; }
+
+/* --- prova del PC: nella scheda «Il tuo PC» del benvenuto e in fondo alle scelte di Modelli ------------------------ */
+.prova-pc { display: grid; gap: 4px 14px; align-items: center; }
+.prova-segno {
+  width: 34px; height: 34px; border-radius: var(--raggio-piccolo); display: grid; place-items: center;
+  background: var(--tratto); color: var(--quercia);
+}
+.prova-segno .icona { width: 20px; height: 20px; stroke-width: 1.6; }
+.prova-fatta .prova-segno { background: var(--ok-fondo); color: var(--ok); }
+.prova-errore .prova-segno { background: var(--avviso-fondo); color: var(--avviso); }
+.prova-in-corso .prova-segno .icona { animation: misura 1.1s cubic-bezier(.45, 0, .55, 1) infinite alternate; transform-origin: 50% 70%; }
+@keyframes misura { from { transform: rotate(-8deg); } to { transform: rotate(8deg); } }
+.prova-testo { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.prova-testo b { font-weight: 700; }
+.prova-testo .tenue { font-size: 13.5px; text-wrap: pretty; }
+.prova-azioni { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.prova-azioni .barra-lavoro { width: 100%; }
+
+.prova-colonna { grid-template-columns: 34px 1fr; margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--filo); }
+.prova-colonna .prova-segno { align-self: start; }
+.prova-colonna .prova-azioni { grid-column: 2; margin-top: 10px; }
+.prova-colonna.prova-in-corso .prova-azioni { margin-top: 12px; }
+
+.prova-riga { grid-template-columns: 34px minmax(0, 1fr) auto; }
+.prova-riga .prova-testo .tenue { max-width: 90ch; }
+.prova-riga .prova-azioni { justify-content: flex-end; }
+.prova-riga.prova-in-corso .prova-azioni { width: 240px; }
+@media (prefers-reduced-motion: reduce) { .prova-in-corso .prova-segno .icona { animation: none; } }

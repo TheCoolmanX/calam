@@ -188,14 +188,19 @@ Write-Host "   $ffVersione"
 
 # --- 3. Il programma di avvio -----------------------------------------------------------------------------------------
 Passo 'Compilo Calam.exe'
+# I caratteri di Calam vanno dentro Calam.exe: la finestra di preparazione li usa prima che l'ambiente esista
+$caratteri = Join-Path $radice 'src\calam\interfaccia\caratteri'
+$risorse = 'IMFellEnglish-Regular.ttf', 'AtkinsonHyperlegibleNext.ttf' | ForEach-Object { "-resource:$caratteri\$_,$_" }
 & $csc -nologo -target:winexe -optimize+ -codepage:65001 "-win32icon:$installer\calam.ico" "-out:$app\Calam.exe" `
-    -r:System.Windows.Forms.dll -r:System.Drawing.dll "$installer\avvio\Calam.cs"
+    -r:System.Windows.Forms.dll -r:System.Drawing.dll @risorse "$installer\avvio\Calam.cs"
 if ($LASTEXITCODE -ne 0) { Ferma 'La compilazione di Calam.exe non è riuscita.' }
 
 # --- 4. Il resto della cartella ---------------------------------------------------------------------------------------
 Passo 'Preparo la cartella dell''installer'
 Copy-Item "$installer\escludi-scheda.txt", "$installer\escludi-processore.txt", "$installer\crediti.txt" $app
 Copy-Item "$radice\LICENSE" "$app\LICENSE.txt"
+# le licenze dei caratteri che Calam.exe contiene
+Copy-Item "$caratteri\OFL-*.txt" $app
 Remove-Item -Recurse -Force (Join-Path $costruzione 'uv-zip'), (Join-Path $costruzione 'ffmpeg-zip')
 $peso = (Get-ChildItem $app -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
 Write-Host ("   {0}  ({1:N0} MB prima della compressione)" -f $app, $peso)

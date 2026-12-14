@@ -14,6 +14,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -290,36 +291,381 @@ namespace Calam
         }
     }
 
-    // La finestra del primo avvio: prima la domanda (cosa scarica e quanto pesa), poi l'avanzamento.
+    // L'aspetto di Calam anche qui: carta, legno e inchiostro, con i caratteri dell'app. I file .ttf sono dentro
+    // Calam.exe come risorse (costruisci.ps1 li aggiunge): si caricano in memoria sia per GDI+ sia per GDI, che è
+    // quello con cui disegnano le etichette di Windows Forms. Se mancano si usano Georgia e Segoe UI.
+    static class Stile
+    {
+        public static readonly Color Fondo = ColorTranslator.FromHtml("#f5efe4");
+        public static readonly Color Foglio = ColorTranslator.FromHtml("#fbf8f1");
+        public static readonly Color Filo = ColorTranslator.FromHtml("#e6dccb");
+        public static readonly Color FiloForte = ColorTranslator.FromHtml("#cdb995");
+        public static readonly Color Inchiostro = ColorTranslator.FromHtml("#1b1714");
+        public static readonly Color SulInchiostro = ColorTranslator.FromHtml("#f6efe2");
+        public static readonly Color Testo2 = ColorTranslator.FromHtml("#4a3f34");
+        public static readonly Color Tenue = ColorTranslator.FromHtml("#6f6254");
+        public static readonly Color Legno = ColorTranslator.FromHtml("#3b2619");
+        public static readonly Color LegnoTesto = ColorTranslator.FromHtml("#eadcc3");
+        public static readonly Color Segno = ColorTranslator.FromHtml("#f3ead8");
+        public static readonly Color Quercia = ColorTranslator.FromHtml("#b5824d");
+        public static readonly Color Ok = ColorTranslator.FromHtml("#3d5a2f");
+        public static readonly Color OkFondo = ColorTranslator.FromHtml("#e3e9d7");
+        public static readonly Color Errore = ColorTranslator.FromHtml("#9a3324");
+        public static readonly Color ErroreFondo = ColorTranslator.FromHtml("#f4e0d9");
+
+        [DllImport("gdi32.dll")]
+        static extern IntPtr AddFontMemResourceEx(IntPtr dati, uint lunghezza, IntPtr riservato, ref uint quanti);
+
+        static readonly System.Drawing.Text.PrivateFontCollection caratteri = new System.Drawing.Text.PrivateFontCollection();
+        static bool caricati;
+
+        static void Carica()
+        {
+            if (caricati) return;
+            caricati = true;
+            var programma = Assembly.GetExecutingAssembly();
+            foreach (string nome in new[] { "IMFellEnglish-Regular.ttf", "AtkinsonHyperlegibleNext.ttf" })
+            {
+                try
+                {
+                    using (var flusso = programma.GetManifestResourceStream(nome))
+                    {
+                        if (flusso == null) continue;
+                        var dati = new MemoryStream();
+                        flusso.CopyTo(dati);
+                        byte[] byte_ = dati.ToArray();
+                        // la memoria resta allocata finché Calam.exe è aperto: GDI e GDI+ la leggono quando disegnano
+                        IntPtr p = Marshal.AllocCoTaskMem(byte_.Length);
+                        Marshal.Copy(byte_, 0, p, byte_.Length);
+                        caratteri.AddMemoryFont(p, byte_.Length);
+                        uint quanti = 0;
+                        AddFontMemResourceEx(p, (uint)byte_.Length, IntPtr.Zero, ref quanti);
+                    }
+                }
+                catch (Exception) { }
+            }
+        }
+
+        static FontFamily Famiglia(string nome)
+        {
+            Carica();
+            return caratteri.Families.FirstOrDefault(f => f.Name == nome);
+        }
+
+        public static Font Titoli(float punti)
+        {
+            var f = Famiglia("IM FELL English");
+            return f != null ? new Font(f, punti) : new Font("Georgia", punti);
+        }
+
+        public static Font Testo(float punti, bool grassetto = false)
+        {
+            var f = Famiglia("Atkinson Hyperlegible Next");
+            var stile = grassetto ? FontStyle.Bold : FontStyle.Regular;
+            if (f != null && f.IsStyleAvailable(stile)) return new Font(f, punti, stile);
+            return new Font("Segoe UI", punti, stile);
+        }
+
+        public static GraphicsPath Arrotondato(RectangleF r, float raggio)
+        {
+            float d = Math.Min(raggio * 2, Math.Min(r.Width, r.Height));
+            var p = new GraphicsPath();
+            if (d <= 0) { p.AddRectangle(r); return p; }
+            p.AddArc(r.X, r.Y, d, d, 180, 90);
+            p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            p.CloseFigure();
+            return p;
+        }
+
+        public static Color Mescola(Color a, Color b, float quanto)
+        {
+            return Color.FromArgb((int)(a.R + (b.R - a.R) * quanto), (int)(a.G + (b.G - a.G) * quanto), (int)(a.B + (b.B - a.B) * quanto));
+        }
+    }
+
+    // Un controllo disegnato da Calam: niente sfarfallio, e le misure seguono la scala dello schermo.
+    abstract class Disegnato : Control
+    {
+        protected Disegnato()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint |
+                     ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+        }
+
+        protected float S { get { return DeviceDpi / 96f; } }
+    }
+
+    // La striscia di legno in cima, come la barra della finestra di Calam: il segno (l'onda e il pennino) e il nome.
+    sealed class Intestazione : Disegnato
+    {
+        public Intestazione()
+        {
+            Font = Stile.Titoli(18f);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            float s = S;
+            g.Clear(Stile.Legno);
+            // le venature del legno: sempre le stesse
+            var caso = new Random(7);
+            for (int i = 0; i < 46; i++)
+            {
+                float y = (float)(caso.NextDouble() * Height);
+                using (var penna = new Pen(Color.FromArgb(caso.Next(14, 40), 12, 6, 2), (float)(0.6 + caso.NextDouble() * 2.4) * s))
+                    g.DrawLine(penna, -10, y, Width + 10, y + (float)(caso.NextDouble() * 6 - 3) * s);
+            }
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            // il segno di Calam, dalle coordinate del logo (200 x 200)
+            float lato = 30 * s, x0 = 22 * s, y0 = (Height - lato) / 2f, k = lato / 200f;
+            Func<float, float, PointF> P = (x, y) => new PointF(x0 + x * k, y0 + y * k);
+            using (var pennello = new SolidBrush(Stile.Segno))
+            {
+                foreach (var r in new[] { new RectangleF(22, 80, 16, 40), new RectangleF(46, 58, 16, 84),
+                                          new RectangleF(70, 72, 16, 56), new RectangleF(94, 46, 16, 108) })
+                    using (var barra = Stile.Arrotondato(new RectangleF(x0 + r.X * k, y0 + r.Y * k, r.Width * k, r.Height * k), 8 * k))
+                        g.FillPath(pennello, barra);
+                using (var pennino = new GraphicsPath())
+                {
+                    pennino.AddBezier(P(142, 30), P(150, 30), P(155, 35), P(155, 43));
+                    pennino.AddLine(P(155, 43), P(156, 84));
+                    pennino.AddBezier(P(156, 84), P(159, 92), P(160, 98), P(159, 106));
+                    pennino.AddBezier(P(159, 106), P(152, 124), P(146, 144), P(142, 168));
+                    pennino.AddBezier(P(142, 168), P(138, 144), P(132, 124), P(125, 106));
+                    pennino.AddBezier(P(125, 106), P(124, 98), P(125, 92), P(128, 84));
+                    pennino.AddLine(P(128, 84), P(129, 43));
+                    pennino.AddBezier(P(129, 43), P(129, 35), P(134, 30), P(142, 30));
+                    pennino.CloseFigure();
+                    g.FillPath(pennello, pennino);
+                }
+            }
+            using (var taglio = new Pen(Stile.Legno, 5 * k))
+                g.DrawLine(taglio, P(142, 110), P(142, 165));
+            var spazio = new Rectangle((int)(x0 + lato + 10 * s), 0, Width, Height - (int)(2 * s));
+            TextRenderer.DrawText(g, "Calam", Font, spazio, Stile.LegnoTesto,
+                                  TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+        }
+    }
+
+    // I pulsanti di Calam: pieno d'inchiostro quello principale, di carta con il filo l'altro.
+    sealed class Pulsante : Button
+    {
+        public bool Primario;
+        bool sopra;
+
+        public Pulsante()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+            FlatStyle = FlatStyle.Flat;
+            Cursor = Cursors.Hand;
+            Font = Stile.Testo(10f, true);
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { sopra = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { sopra = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            float s = DeviceDpi / 96f;
+            g.Clear(Parent != null ? Parent.BackColor : Stile.Fondo);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            Color fondo = Primario ? (sopra ? Stile.Mescola(Stile.Inchiostro, Stile.Quercia, 0.14f) : Stile.Inchiostro) : Stile.Foglio;
+            Color bordo = Primario ? fondo : (sopra ? Stile.FiloForte : Stile.Filo);
+            Color scritta = Primario ? Stile.SulInchiostro : Stile.Inchiostro;
+            if (!Enabled) { fondo = Stile.Mescola(fondo, Stile.Fondo, 0.5f); scritta = Stile.Mescola(scritta, fondo, 0.5f); }
+            using (var forma = Stile.Arrotondato(r, 9 * s))
+            using (var pennello = new SolidBrush(fondo))
+            using (var penna = new Pen(bordo, 1f))
+            {
+                g.FillPath(pennello, forma);
+                g.DrawPath(penna, forma);
+            }
+            if (Focused && ShowFocusCues)
+                using (var anello = Stile.Arrotondato(new RectangleF(3 * s, 3 * s, Width - 1 - 6 * s, Height - 1 - 6 * s), 6 * s))
+                using (var penna = new Pen(Primario ? Stile.Quercia : Stile.FiloForte, 1.5f * s) { DashStyle = DashStyle.Dot })
+                    g.DrawPath(penna, anello);
+            TextRenderer.DrawText(g, Text, Font, ClientRectangle, scritta,
+                                  TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+        }
+    }
+
+    // La barra d'avanzamento: un tratto d'inchiostro che scorre sul filo finché il passo in corso lavora.
+    sealed class Barra : Disegnato
+    {
+        readonly System.Windows.Forms.Timer battito = new System.Windows.Forms.Timer { Interval = 16 };
+        readonly Stopwatch tempo = Stopwatch.StartNew();
+
+        public Barra()
+        {
+            battito.Tick += delegate { Invalidate(); };
+        }
+
+        public bool Attiva
+        {
+            get { return battito.Enabled; }
+            set { battito.Enabled = value; Invalidate(); }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Parent != null ? Parent.BackColor : Stile.Fondo);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var pista = new RectangleF(0, 0, Width, Height);
+            using (var forma = Stile.Arrotondato(pista, Height / 2f))
+            {
+                using (var pennello = new SolidBrush(Stile.Filo)) g.FillPath(pennello, forma);
+                if (!Attiva) return;
+                double t = (tempo.Elapsed.TotalSeconds % 1.9) / 1.9;
+                double morbido = t < 0.5 ? 2 * t * t : 1 - Math.Pow(-2 * t + 2, 2) / 2;
+                float largo = Width * 0.3f;
+                float x = (float)(-largo + (Width + largo) * morbido);
+                g.SetClip(forma);
+                using (var tratto = Stile.Arrotondato(new RectangleF(x, 0, largo, Height), Height / 2f))
+                using (var pennello = new SolidBrush(Stile.Inchiostro))
+                    g.FillPath(pennello, tratto);
+                g.ResetClip();
+            }
+        }
+
+        protected override void Dispose(bool tutto)
+        {
+            if (tutto) battito.Dispose();
+            base.Dispose(tutto);
+        }
+    }
+
+    // I passi della preparazione, uno per riga: fatti (spunta verde), in corso (cerchio d'inchiostro, con il tempo),
+    // da fare (cerchio vuoto). Se la preparazione si ferma, il passo in corso diventa quello non riuscito.
+    sealed class Passi : Disegnato
+    {
+        string[] nomi = new string[0];
+        int corrente = -1;
+        string tempo = "";
+        bool fermo;
+        readonly Font normale = Stile.Testo(10f);
+        readonly Font forte = Stile.Testo(10f, true);
+
+        public string[] Nomi { get { return nomi; } set { nomi = value; Invalidate(); } }
+        public int Corrente { get { return corrente; } set { corrente = value; Invalidate(); } }
+        public string Tempo { get { return tempo; } set { if (tempo != value) { tempo = value; Invalidate(); } } }
+        public bool Fermo { get { return fermo; } set { fermo = value; Invalidate(); } }
+        public int Riga { get { return (int)(30 * S); } }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            float s = S;
+            g.Clear(Parent != null ? Parent.BackColor : Stile.Fondo);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float d = 18 * s;
+            for (int i = 0; i < nomi.Length; i++)
+            {
+                int y = i * Riga;
+                var tondo = new RectangleF(1, y + (Riga - d) / 2f, d, d);
+                bool fatto = i < corrente, ora = i == corrente, sbagliato = ora && fermo;
+                if (fatto)
+                {
+                    using (var pennello = new SolidBrush(Stile.OkFondo)) g.FillEllipse(pennello, tondo);
+                    using (var penna = new Pen(Stile.Ok, 1.8f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                        g.DrawLines(penna, new[] { new PointF(tondo.X + d * 0.28f, tondo.Y + d * 0.52f),
+                                                   new PointF(tondo.X + d * 0.44f, tondo.Y + d * 0.67f),
+                                                   new PointF(tondo.X + d * 0.73f, tondo.Y + d * 0.35f) });
+                }
+                else if (sbagliato)
+                {
+                    using (var pennello = new SolidBrush(Stile.ErroreFondo)) g.FillEllipse(pennello, tondo);
+                    using (var penna = new Pen(Stile.Errore, 1.8f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                    {
+                        float c = tondo.X + d / 2f;
+                        g.DrawLine(penna, c, tondo.Y + d * 0.27f, c, tondo.Y + d * 0.56f);
+                        g.DrawLine(penna, c, tondo.Y + d * 0.73f, c, tondo.Y + d * 0.74f);
+                    }
+                }
+                else if (ora)
+                {
+                    using (var penna = new Pen(Stile.Inchiostro, 1.8f * s)) g.DrawEllipse(penna, Riduci(tondo, 0.9f * s));
+                    using (var pennello = new SolidBrush(Stile.Inchiostro)) g.FillEllipse(pennello, Riduci(tondo, 5.5f * s));
+                }
+                else
+                {
+                    using (var penna = new Pen(Stile.FiloForte, 1.4f * s)) g.DrawEllipse(penna, Riduci(tondo, 0.7f * s));
+                }
+                var testo = new Rectangle((int)(d + 12 * s), y, Width - (int)(d + 12 * s), Riga);
+                Color colore = ora ? (sbagliato ? Stile.Errore : Stile.Inchiostro) : (fatto ? Stile.Testo2 : Stile.Tenue);
+                var modo = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
+                if (ora && !fermo && tempo.Length > 0)
+                {
+                    TextRenderer.DrawText(g, tempo, normale, testo, Stile.Tenue, modo | TextFormatFlags.Right);
+                    testo.Width -= TextRenderer.MeasureText(tempo, normale).Width + (int)(12 * s);
+                }
+                TextRenderer.DrawText(g, nomi[i], ora ? forte : normale, testo, colore, modo);
+            }
+        }
+
+        static RectangleF Riduci(RectangleF r, float di)
+        {
+            return new RectangleF(r.X + di, r.Y + di, r.Width - 2 * di, r.Height - 2 * di);
+        }
+
+        protected override void Dispose(bool tutto)
+        {
+            if (tutto) { normale.Dispose(); forte.Dispose(); }
+            base.Dispose(tutto);
+        }
+    }
+
+    // Un collegamento sottolineato, come «Rifai la prova» nella finestra di Calam.
+    sealed class Collegamento : LinkLabel
+    {
+        public Collegamento()
+        {
+            AutoSize = true;
+            Font = Stile.Testo(9.5f, true);
+            LinkColor = VisitedLinkColor = Stile.Inchiostro;
+            ActiveLinkColor = Stile.Quercia;
+            LinkBehavior = LinkBehavior.AlwaysUnderline;
+            UseMnemonic = false;
+            Cursor = Cursors.Hand;
+        }
+    }
+
+    // La finestra del primo avvio: prima la domanda (cosa scarica e quanto pesa), poi l'avanzamento passo per passo.
     sealed class FinestraPreparazione : Form
     {
-        static readonly Color Carta = ColorTranslator.FromHtml("#f5efe4");
-        static readonly Color Inchiostro = ColorTranslator.FromHtml("#1d1612");
-        static readonly Color Tenue = ColorTranslator.FromHtml("#6b5d50");
-
         readonly Cartelle c;
         readonly string wheel;
-        readonly SchedaVideo scheda;
+        SchedaVideo scheda;
         string scelta;
         readonly bool soloAggiornamento;
 
+        readonly Intestazione intestazione = new Intestazione();
         readonly Label titolo = new Label();
         readonly Label testo = new Label();
         readonly CheckBox soloProcessore = new CheckBox();
         readonly Label notaProcessore = new Label();
-        readonly ProgressBar barra = new ProgressBar();
-        readonly Label stato = new Label();
+        readonly Passi passi = new Passi();
+        readonly Barra barra = new Barra();
+        readonly Label ultima = new Label();
+        readonly Panel cornice = new Panel();
         readonly TextBox dettagli = new TextBox();
-        readonly Button principale = new Button();
-        readonly Button secondario = new Button();
-        readonly Button registro = new Button();
+        readonly Pulsante principale = new Pulsante { Primario = true };
+        readonly Pulsante secondario = new Pulsante();
+        readonly Collegamento vediDettagli = new Collegamento();
+        readonly Collegamento registro = new Collegamento();
 
         Thread lavoro;
         volatile Process inCorso;
         volatile bool interrotta;
         bool lavorando;
-        readonly DateTime inizio0 = DateTime.Now;
-        DateTime inizio;
+        DateTime inizio, inizioPasso;
         readonly System.Windows.Forms.Timer orologio = new System.Windows.Forms.Timer { Interval = 1000 };
         string ultimaRiga = "";
 
@@ -338,57 +684,55 @@ namespace Calam
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            AutoScaleMode = AutoScaleMode.Dpi;
-            AutoScaleDimensions = new SizeF(96f, 96f);
-            BackColor = Carta;
-            ForeColor = Inchiostro;
-            Font = new Font("Segoe UI", 10f);
-            ClientSize = new Size(560, 340);
+            // le misure le prende Impagina dalla scala dello schermo: niente scala automatica di Windows Forms
+            AutoScaleMode = AutoScaleMode.None;
+            BackColor = Stile.Fondo;
+            ForeColor = Stile.Inchiostro;
+            Font = Stile.Testo(10.5f);
 
-            titolo.Font = new Font("Segoe UI Semibold", 15f);
-            titolo.SetBounds(24, 20, 512, 34);
-            testo.SetBounds(24, 62, 512, 150);
-            // la casella non va a capo: la spiegazione sta in una riga sua, sotto
-            soloProcessore.SetBounds(24, 214, 512, 26);
+            titolo.Font = Stile.Titoli(22f);
+            testo.ForeColor = Stile.Testo2;
+            foreach (var l in new[] { titolo, testo, notaProcessore, ultima }) l.UseMnemonic = false;
             soloProcessore.Text = Testi.T("Usa solo il processore", "Use the processor only");
-            // misure prese dal carattere vero: a 125-150% le altezze fisse tagliano le lettere
             soloProcessore.AutoSize = true;
+            soloProcessore.Font = Stile.Testo(10f, true);
+            soloProcessore.Cursor = Cursors.Hand;
             notaProcessore.AutoSize = true;
-            notaProcessore.Left = 44;
-            Load += delegate { Impagina(); };
-            notaProcessore.ForeColor = Tenue;
+            notaProcessore.ForeColor = Stile.Tenue;
+            notaProcessore.Font = Stile.Testo(9.5f);
             notaProcessore.Text = Testi.T("Scaricamento più piccolo, trascrizioni più lente.",
                                           "Smaller download, slower transcriptions.");
-            barra.SetBounds(24, 120, 512, 18);
-            barra.Style = ProgressBarStyle.Marquee;
-            barra.MarqueeAnimationSpeed = 30;
-            stato.SetBounds(24, 146, 512, 24);
-            stato.ForeColor = Tenue;
-            stato.AutoSize = true;
-            stato.MaximumSize = new Size(512, 0);
-            dettagli.SetBounds(24, 176, 512, 96);
+            ultima.ForeColor = Stile.Tenue;
+            ultima.Font = Stile.Testo(9f);
+            ultima.AutoEllipsis = true;
+
+            // il registro dei comandi, nascosto finché non si chiede: per chi vuole vedere cosa succede
+            cornice.BackColor = Stile.Foglio;
+            cornice.Paint += (o, e) =>
+            {
+                using (var penna = new Pen(Stile.Filo)) e.Graphics.DrawRectangle(penna, 0, 0, cornice.Width - 1, cornice.Height - 1);
+            };
             dettagli.Multiline = true;
             dettagli.ReadOnly = true;
             dettagli.ScrollBars = ScrollBars.Vertical;
             dettagli.Font = new Font("Consolas", 8.5f);
-            dettagli.BackColor = Carta;
-            dettagli.BorderStyle = BorderStyle.FixedSingle;
+            dettagli.BackColor = Stile.Foglio;
+            dettagli.ForeColor = Stile.Testo2;
+            dettagli.BorderStyle = BorderStyle.None;
+            cornice.Controls.Add(dettagli);
+            cornice.Visible = false;
 
-            principale.SetBounds(416, 290, 120, 32);
-            secondario.SetBounds(288, 290, 120, 32);
-            registro.SetBounds(24, 290, 160, 32);
+            vediDettagli.Text = Testi.T("Mostra i dettagli", "Show details");
             registro.Text = Testi.T("Apri il registro", "Open the log");
-            foreach (var b in new[] { principale, secondario, registro })
-            {
-                b.FlatStyle = FlatStyle.System;
-                b.UseVisualStyleBackColor = true;
-            }
 
-            Controls.AddRange(new Control[] { titolo, testo, soloProcessore, notaProcessore, barra, stato, dettagli, principale, secondario, registro });
+            Controls.AddRange(new Control[] { intestazione, titolo, testo, soloProcessore, notaProcessore, passi, barra, ultima,
+                                              cornice, principale, secondario, vediDettagli, registro });
             principale.Click += delegate { Principale(); };
             secondario.Click += delegate { Close(); };
-            registro.Click += delegate { ApriRegistro(); };
+            registro.LinkClicked += delegate { ApriRegistro(); };
+            vediDettagli.LinkClicked += delegate { MostraDettagli(!cornice.Visible); };
             orologio.Tick += delegate { AggiornaStato(); };
+            Load += delegate { Impagina(); };
             FormClosing += Chiusura;
             AcceptButton = principale;
 
@@ -396,25 +740,82 @@ namespace Calam
             else MostraDomanda();
         }
 
-        // La domanda ha un testo di lunghezza variabile: le misure si prendono dal carattere vero (dopo la scala
-        // dello schermo) e la finestra si allunga quanto serve, con i pulsanti sempre in fondo.
+        int U(float n)
+        {
+            return (int)Math.Round(n * DeviceDpi / 96f);
+        }
+
+        static int Alto(Label l, int largo)
+        {
+            return TextRenderer.MeasureText(l.Text.Length > 0 ? l.Text : "Ag", l.Font, new Size(largo, 0),
+                                            TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl).Height;
+        }
+
+        // Mette in colonna quello che si vede e allunga la finestra quanto serve, con i pulsanti sempre in fondo.
+        // Le misure si prendono dal carattere vero, dopo la scala dello schermo: a 125-150% nulla si taglia.
         void Impagina()
         {
-            if (!testo.Visible || barra.Visible) return;
-            var misura = TextRenderer.MeasureText(testo.Text, testo.Font, new Size(testo.Width, 0),
-                                                  TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl);
-            int spazio = soloProcessore.Height / 2;
-            testo.Height = misura.Height + 4;
-            int fondo = testo.Bottom;
+            int margine = U(30), largo = U(580), dentro = largo - 2 * margine;
+            SuspendLayout();
+            intestazione.SetBounds(0, 0, largo, U(54));
+            int y = intestazione.Bottom + U(24);
+            // il carattere grande ha più margine a sinistra: si sposta perché il titolo stia in riga con il testo
+            titolo.SetBounds(margine - U(4), y, dentro + U(4), Alto(titolo, dentro + U(4)));
+            y = titolo.Bottom + U(6);
+            testo.SetBounds(margine, y, dentro, Alto(testo, dentro));
+            y = testo.Bottom;
             if (soloProcessore.Visible)
             {
-                soloProcessore.Top = fondo + spazio;
-                notaProcessore.Top = soloProcessore.Bottom;
-                fondo = notaProcessore.Bottom;
+                soloProcessore.Location = new Point(margine, y + U(16));
+                notaProcessore.Location = new Point(margine + U(20), soloProcessore.Bottom + U(1));
+                y = notaProcessore.Bottom;
             }
-            int sotto = fondo + spazio * 2;
-            principale.Top = secondario.Top = registro.Top = sotto;
-            ClientSize = new Size(ClientSize.Width, sotto + principale.Height + spazio * 2);
+            if (passi.Visible)
+            {
+                passi.SetBounds(margine, y + U(18), dentro, passi.Nomi.Length * passi.Riga);
+                y = passi.Bottom;
+            }
+            if (barra.Visible)
+            {
+                barra.SetBounds(margine, y + U(14), dentro, U(6));
+                ultima.SetBounds(margine, barra.Bottom + U(8), dentro, Alto(ultima, int.MaxValue));
+                y = ultima.Bottom;
+            }
+            if (cornice.Visible)
+            {
+                cornice.SetBounds(margine, y + U(12), dentro, U(150));
+                dettagli.SetBounds(U(10), U(8), cornice.Width - U(14), cornice.Height - U(14));
+                y = cornice.Bottom;
+            }
+
+            y += U(26);
+            int alto = U(38);
+            int x = largo - margine;
+            foreach (var b in new[] { principale, secondario })
+            {
+                if (!b.Visible) continue;
+                int w = Math.Max(U(112), TextRenderer.MeasureText(b.Text, b.Font).Width + U(40));
+                x -= w;
+                b.SetBounds(x, y, w, alto);
+                x -= U(10);
+            }
+            int sinistra = margine;
+            foreach (var l in new[] { vediDettagli, registro })
+            {
+                if (!l.Visible) continue;
+                l.Location = new Point(sinistra, y + (alto - l.Height) / 2);
+                sinistra = l.Right + U(18);
+            }
+            ClientSize = new Size(largo, y + alto + U(24));
+            ResumeLayout();
+        }
+
+        void MostraDettagli(bool si)
+        {
+            cornice.Visible = si;
+            vediDettagli.Text = si ? Testi.T("Nascondi i dettagli", "Hide details") : Testi.T("Mostra i dettagli", "Show details");
+            Impagina();
+            if (si) { dettagli.SelectionStart = dettagli.TextLength; dettagli.ScrollToCaret(); }
         }
 
         // --- 1. La domanda ---------------------------------------------------------------------------------------
@@ -467,11 +868,13 @@ namespace Calam
                                  " The setup was interrupted: it will resume where it stopped."));
             testo.Text = t.ToString();
 
-            testo.Visible = true;
-            barra.Visible = stato.Visible = dettagli.Visible = registro.Visible = false;
+            passi.Visible = barra.Visible = ultima.Visible = cornice.Visible = false;
+            vediDettagli.Visible = registro.Visible = false;
+            principale.Visible = true;
             principale.Text = Testi.T("Scarica", "Download");
             secondario.Text = Testi.T("Annulla", "Cancel");
             principale.Enabled = secondario.Enabled = true;
+            if (IsHandleCreated) Impagina();
         }
 
         void Principale()
@@ -506,6 +909,15 @@ namespace Calam
 
         void Comincia()
         {
+            MostraAvanzamento();
+            orologio.Start();
+            lavoro = new Thread(Prepara) { IsBackground = true };
+            lavoro.Start();
+        }
+
+        // La finestra durante la preparazione: i quattro passi, la barra e l'ultima riga scritta da uv.
+        void MostraAvanzamento()
+        {
             lavorando = true;
             interrotta = false;
             inizio = DateTime.Now;
@@ -515,19 +927,37 @@ namespace Calam
                                  "la preparazione riparte da dove è arrivata.",
                                  "You can keep using your PC. If you close this window, the setup resumes where it stopped " +
                                  "the next time you open Calam.");
-            testo.Height = 50;
+            string motore = soloAggiornamento
+                ? Testi.T("La nuova versione di Calam", "The new version of Calam")
+                : scelta == Scelte.Scheda
+                    ? string.Format(Testi.T("Calam e il motore, circa {0} GB", "Calam and the engine, about {0} GB"), Testi.Numero(Pesi.ScaricaSchedaGB))
+                    : string.Format(Testi.T("Calam e il motore, circa {0} MB", "Calam and the engine, about {0} MB"), Testi.Numero(Pesi.ScaricaProcessoreMB));
+            passi.Nomi = new[] { "Python 3.13", Testi.T("L'ambiente di Calam", "The Calam environment"), motore,
+                                 Testi.T("Controllo finale", "Final check") };
+            passi.Corrente = -1;
+            passi.Fermo = false;
+            passi.Tempo = "";
+            ultimaRiga = "";
+            ultima.Text = "";
             soloProcessore.Visible = notaProcessore.Visible = false;
-            barra.Visible = stato.Visible = dettagli.Visible = true;
-            barra.Style = ProgressBarStyle.Marquee;
+            passi.Visible = barra.Visible = ultima.Visible = true;
+            barra.Attiva = true;
+            vediDettagli.Visible = true;
             registro.Visible = false;
             principale.Visible = false;
-            secondario.Left = principale.Left;
             secondario.Text = Testi.T("Interrompi", "Stop");
             secondario.Enabled = true;
             dettagli.Clear();
-            orologio.Start();
-            lavoro = new Thread(Prepara) { IsBackground = true };
-            lavoro.Start();
+            if (IsHandleCreated) Impagina();
+        }
+
+        // Il passo successivo comincia (dal thread della finestra).
+        void Avanza()
+        {
+            passi.Corrente++;
+            inizioPasso = DateTime.Now;
+            ultimaRiga = "";
+            AggiornaStato();
         }
 
         void Prepara()
@@ -593,7 +1023,7 @@ namespace Calam
         int Passo(string descrizione, string argomenti, bool tollera)
         {
             if (interrotta) throw new InvalidOperationException(Testi.T("Interrotta.", "Stopped."));
-            Ui(() => { stato.Tag = descrizione; ultimaRiga = ""; AggiornaStato(); });
+            Ui(Avanza);
             Scrivi("-- " + DateTime.Now.ToString("s"), false);   // quando parte ogni passo (rapporto di prova)
             Scrivi("> uv " + argomenti);
             int codice = Esegui(c.Uv, argomenti, false);
@@ -647,7 +1077,7 @@ namespace Calam
         // Prova che l'ambiente funzioni: Calam si importa e PyTorch vede (o no) la scheda video.
         void Controlla()
         {
-            Ui(() => { stato.Tag = Testi.T("Controllo l'installazione", "Checking the installation"); ultimaRiga = ""; AggiornaStato(); });
+            Ui(Avanza);
             int codice = Esegui(c.PythonAmbiente,
                 "-c \"import calam, calam.interfaccia, torch, webview; print('torch', torch.__version__, 'cuda', torch.cuda.is_available())\"",
                 false);
@@ -731,40 +1161,42 @@ namespace Calam
         void AggiornaStato()
         {
             if (!lavorando) return;
-            TimeSpan t = DateTime.Now - inizio;
-            string tempo = t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss");
-            stato.Text = (stato.Tag as string ?? "") + "…  " + tempo;
+            TimeSpan tempo = DateTime.Now - inizioPasso;
+            passi.Tempo = tempo.TotalHours >= 1 ? tempo.ToString(@"h\:mm\:ss") : tempo.ToString(@"m\:ss");
+            ultima.Text = ultimaRiga;
         }
 
         void Finito(string errore)
         {
             lavorando = false;
             orologio.Stop();
+            barra.Attiva = false;
             if (errore == null)
             {
                 Riuscita = true;
                 Close();
                 return;
             }
-            barra.Style = ProgressBarStyle.Continuous;
-            barra.Value = 0;
             if (interrotta)
             {
                 Close();
                 return;
             }
+            // resta la lista dei passi, con quello che non è riuscito segnato
             titolo.Text = Testi.T("La preparazione non è finita", "The setup did not finish");
-            barra.Visible = stato.Visible = false;
-            testo.Height = 100;
             testo.Text = errore.TrimEnd('.', ' ') + ". " + Testi.T(
                 "Controlla la connessione a internet e lo spazio sul disco, poi premi Riprova: riparte da dove è arrivata.",
                 "Check the internet connection and the free disk space, then press Retry: it resumes where it stopped.");
-            stato.Text = "";
+            if (passi.Corrente < 0) passi.Corrente = 0;
+            passi.Fermo = true;
+            barra.Visible = ultima.Visible = false;
             principale.Visible = true;
-            secondario.Left = principale.Left - secondario.Width - 8;
             principale.Text = Testi.T("Riprova", "Retry");
             secondario.Text = Testi.T("Chiudi", "Close");
+            // il registro ha tutto quello che c'è nei dettagli, e si può allegare a una segnalazione
+            vediDettagli.Visible = false;
             registro.Visible = true;
+            Impagina();
         }
 
         void Chiusura(object o, FormClosingEventArgs e)
