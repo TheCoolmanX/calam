@@ -43,7 +43,7 @@ class TestProva(unittest.TestCase):
     def test_durata_del_primo_avvio(self):
         registro = ("== 2026-12-14T10:00:00  calam-0.1.1-py3-none-any.whl  cu128\n> uv venv\n"
                     "== pronto 2026-12-14T10:01:30\n== pronto\n")
-        self.assertEqual(prova._durate_avvio(registro), ["Primo avvio riuscito in 1.5 minuti (iniziato 14/12 10:00)"])
+        self.assertEqual(prova._durate_avvio(registro), ["Preparazione riuscita in 1.5 minuti (iniziato 14/12 10:00)"])
 
     def test_salva(self):
         file = prova.salva("ciao", Path(self.tmp.name) / "scrivania")

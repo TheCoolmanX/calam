@@ -131,7 +131,7 @@ def _durate_avvio(testo: str) -> list[str]:
         m = re.match(r"== (?:pronto|ready) (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)", r)
         if m and inizio:
             secondi = (datetime.fromisoformat(m.group(1)) - inizio).total_seconds()
-            durate.append(f"Primo avvio riuscito in {secondi / 60:.1f} minuti (iniziato {inizio:%d/%m %H:%M})")
+            durate.append(f"Preparazione riuscita in {secondi / 60:.1f} minuti (iniziato {inizio:%d/%m %H:%M})")
             inizio = None
     return durate
 
@@ -197,7 +197,7 @@ def rapporto(computer=None, valori: dict | None = None, modelli_presenti: list[s
     righe += [f"{k}: {v['audio'] / v['lavoro']:.1f} volte il tempo reale ({v.get('file', '?')} file)"
               for k, v in sorted(vel.items()) if isinstance(v, dict) and v.get("lavoro")] or ["ancora nessuna misura"]
     righe += ["", "== In breve"] + _riassunto(fatti)
-    righe += ["", "== Primo avvio"] + _primo_avvio()
+    righe += ["", "== Primo avvio e aggiornamenti"] + _primo_avvio()
     righe += ["", f"== Cosa è successo (ultime {RIGHE_NEL_RAPPORTO} annotazioni)"]
     for f in fatti[-RIGHE_NEL_RAPPORTO:]:
         resto = {k: v for k, v in f.items() if k not in ("quando", "tipo")}
