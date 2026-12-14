@@ -6,6 +6,7 @@ Scaricarli e spostarli dentro Calam è il lavoro del gestore dei modelli (`calam
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -91,4 +92,17 @@ def _snapshot(cartella: Path, completo: bool = True) -> Path | None:
 
 
 def _ha_pesi(cartella: Path) -> bool:
-    return any(cartella.glob("*.safetensors")) or (cartella / "model.bin").is_file() or any(cartella.glob("*.onnx"))
+    """I pesi principali ci sono tutti. Hugging Face mette nella cartella un file solo quando è arrivato per intero,
+    ma un download interrotto lascia i file piccoli senza quello grande: per Cohere fp8_scales.safetensors (18 KB)
+    senza model.safetensors, per Parakeet nemo128.onnx senza codificatore e decodificatore."""
+    indice = cartella / "model.safetensors.index.json"
+    if indice.is_file():
+        try:
+            pezzi = set(json.loads(indice.read_text(encoding="utf-8")).get("weight_map", {}).values())
+        except (OSError, ValueError, AttributeError):
+            return False
+        return bool(pezzi) and all((cartella / p).is_file() for p in pezzi)
+    if (cartella / "model.safetensors").is_file() or (cartella / "model.bin").is_file():
+        return True
+    onnx = [p.name.lower() for p in cartella.glob("*.onnx")]
+    return any("encoder" in n for n in onnx) and any("decoder" in n for n in onnx)
