@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import subprocess
 import tempfile
 import sys
@@ -20,7 +21,8 @@ from pathlib import Path
 from calam.catalogo import Modello
 
 SENZA_FINESTRA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-RILASCI = "https://api.github.com/repos/TheCoolmanX/calam/releases/latest"
+RILASCI = "https://api.github.com/repos/TheCoolmanX/calam/releases/latest"  # l'ultima stabile: mai bozze né prove
+TUTTE_LE_RILASCI = "https://api.github.com/repos/TheCoolmanX/calam/releases?per_page=20"  # anche le versioni di prova
 PAGINA_RILASCI = "https://github.com/TheCoolmanX/calam/releases"
 SCARICA_RILASCI = PAGINA_RILASCI + "/download/"
 # L'installer si apre senza domande e per il solo utente, come la prima volta; poi Calam si riapre.
@@ -83,32 +85,58 @@ def lingua_di_windows() -> str:
     return "it" if nome.lower().startswith("it") else "en"
 
 
-def _numeri(versione: str) -> tuple[int, ...]:
-    parti = []
-    for p in versione.lstrip("vV").split("."):
-        cifre = "".join(c for c in p if c.isdigit())
-        parti.append(int(cifre) if cifre else 0)
-    return tuple(parti)
+_VERSIONE = re.compile(r"v?(\d+(?:\.\d+)*)(?:[-.]?(alpha|a|beta|b|rc)[-.]?(\d*))?", re.IGNORECASE)
+_PROVE = {"a": 0, "alpha": 0, "b": 1, "beta": 1, "rc": 2}
+
+
+def _chiave(versione: str) -> tuple:
+    """Per confrontare le versioni: 0.1.9b1 (prova) < 0.1.9b2 < 0.1.9rc1 < 0.1.9 (stabile) < 0.1.10."""
+    m = _VERSIONE.match(versione.strip())
+    if not m:
+        return ((0,), (0, 0, 0))
+    numeri = tuple(int(n) for n in m.group(1).split("."))
+    numeri += (0,) * (4 - len(numeri))
+    prova = (0, _PROVE[m.group(2).lower()], int(m.group(3) or 0)) if m.group(2) else (1, 0, 0)
+    return numeri, prova
+
+
+def di_prova(versione: str) -> bool:
+    return _chiave(versione)[1][0] == 0
 
 
 def piu_nuova(trovata: str, attuale: str) -> bool:
-    return _numeri(trovata) > _numeri(attuale)
+    return _chiave(trovata) > _chiave(attuale)
 
 
-def ultima_versione() -> dict | None:
-    """L'ultima versione pubblicata su GitHub: {"versione", "url"}; None se non si riesce a saperlo."""
-    richiesta = urllib.request.Request(RILASCI, headers={"Accept": "application/vnd.github+json",
-                                                         "User-Agent": "Calam"})
+def _leggi(indirizzo: str):
+    richiesta = urllib.request.Request(indirizzo, headers={"Accept": "application/vnd.github+json", "User-Agent": "Calam"})
     try:
         with urllib.request.urlopen(richiesta, timeout=6) as risposta:  # noqa: S310 (indirizzo fisso, https)
-            dati = json.loads(risposta.read().decode("utf-8"))
+            return json.loads(risposta.read().decode("utf-8"))
     except (OSError, ValueError):
         return None
+
+
+def ultima_versione(anteprime: bool = False) -> dict | None:
+    """L'ultima versione pubblicata su GitHub: {"versione", "url"}; None se non si riesce a saperlo. Con
+    `anteprime` vale anche l'ultima versione di prova (pre-release), se è più nuova della stabile."""
+    if not anteprime:
+        dati = _leggi(RILASCI)
+        return _versione_da(dati) if isinstance(dati, dict) else None
+    elenco = _leggi(TUTTE_LE_RILASCI)
+    if not isinstance(elenco, list):
+        return None
+    trovate = [v for d in elenco if isinstance(d, dict) and not d.get("draft") and (v := _versione_da(d))]
+    return max(trovate, key=lambda v: _chiave(v["versione"]), default=None)
+
+
+def _versione_da(dati: dict) -> dict | None:
     versione = str(dati.get("tag_name") or "")
     url = str(dati.get("html_url") or "")
     if not versione:
         return None
-    trovata = {"versione": versione.lstrip("vV"), "url": url if url.startswith(PAGINA_RILASCI) else PAGINA_RILASCI}
+    trovata = {"versione": versione.lstrip("vV"), "url": url if url.startswith(PAGINA_RILASCI) else PAGINA_RILASCI,
+               "prova": bool(dati.get("prerelease")) or di_prova(versione)}
     # l'installer si scarica solo dalle release di Calam e solo se GitHub ne dà l'impronta, da controllare dopo
     for a in dati.get("assets") or []:
         nome, indirizzo, impronta = str(a.get("name") or ""), str(a.get("browser_download_url") or ""), str(a.get("digest") or "")

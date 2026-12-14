@@ -45,6 +45,7 @@ SCELTE: dict[str, tuple] = {
     "notifica_file": (bool, False),
     "notifica_coda": (bool, True),
     "aggiornamenti": (bool, True),
+    "anteprime": (bool, False),  # offre anche le versioni di prova (pre-release)
     "benvenuto_fatto": (bool, False),
     "prepara": (bool, True),   # si porta avanti (lingua e modello) appena ci sono file in coda
 }
@@ -367,10 +368,15 @@ class Ponte:
         """La pagina dice se la finestra è in primo piano: le notifiche servono solo quando non lo è."""
         self._a_fuoco = bool(si)
 
+    def _cerca_versione(self) -> dict | None:
+        if self._valori()["anteprime"]:
+            return self._ultima_versione(anteprime=True)
+        return self._ultima_versione()
+
     def controlla_aggiornamenti(self) -> dict | None:
         """La versione nuova se c'è; None se questa è l'ultima; {"errore": True} se non si è riusciti a saperlo
         (senza rete, GitHub che non risponde): non è la stessa cosa di «hai l'ultima»."""
-        trovata = self._ultima_versione()
+        trovata = self._cerca_versione()
         if not trovata:
             return {"errore": True}
         if servizi.piu_nuova(trovata["versione"], __version__):
@@ -385,7 +391,7 @@ class Ponte:
             return {"ok": True, "codice": "scarico"}
         if self._lavora.locked() or self._lavori:
             return {"ok": False, "codice": "occupato"}
-        trovata = self._ultima_versione()
+        trovata = self._cerca_versione()
         if not trovata or not servizi.piu_nuova(trovata["versione"], __version__):
             return {"ok": False, "codice": "nessuna"}
         exe = self._calam_installata()

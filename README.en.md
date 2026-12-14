@@ -117,7 +117,9 @@ administrator rights.
 2. **Welcome.** Pick Fast, Balanced or Accurate, with the time for one hour of audio on your PC, and Calam downloads
    the transcription model. From then on no internet is needed.
 
-It uninstalls from Windows Apps. How to build the installer (in Italian): [installer/LEGGIMI.md](installer/LEGGIMI.md).
+It uninstalls from Windows Apps. The Release installer is built by GitHub Actions from this repository's source
+([the workflow](.github/workflows/installer.yml)). Test versions (pre-releases, e.g. 0.1.9b1) are offered by the
+Update button only to those who turn on Settings › Calam › "Test versions" (Expert). How to build the installer (in Italian): [installer/LEGGIMI.md](installer/LEGGIMI.md).
 
 ### "Windows protected your PC"
 
@@ -183,20 +185,6 @@ Calam sends nobody your audio, your texts or data about you: no account and no t
   turned off in Settings › Calam › "Check by itself at startup" (Expert);
 - **download what you ask for**: the components at first start (Python and PyTorch, from PyPI and pytorch.org), the
   models (from Hugging Face) and the updates (from GitHub), always after you confirm.
-
-## Code signing policy
-
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
-[SignPath Foundation](https://signpath.org) (application in progress: until it is approved the installer is not
-signed).
-
-- The installer is built from this repository's source with [GitHub Actions](.github/workflows/installer.yml); only
-  files built there are signed.
-- Authors, reviewers and approvers: [TheCoolmanX](https://github.com/TheCoolmanX), the repository owner. Every
-  signing request is approved by hand.
-- Privacy: this program will not transfer any information to other networked systems unless specifically requested
-  by the user or the person installing or operating it, apart from the update check described above, which can be
-  turned off.
 
 ## Models, licences and credits
 

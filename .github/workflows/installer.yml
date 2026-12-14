@@ -1,9 +1,11 @@
 # Costruisce l'installer di Calam dal codice del repository, sulle macchine di GitHub: così chiunque può vedere come
-# è nato il file pubblicato nella Release. Serve anche per la firma digitale gratuita di SignPath Foundation, che
-# firma solo file costruiti in modo automatico e verificabile dal codice sorgente.
+# è nato il file pubblicato nella Release. Il giorno che servirà una firma digitale (per esempio SignPath Foundation,
+# gratis per l'open source), è già costruito come la chiedono: in modo automatico e verificabile dal codice sorgente.
 #
-# Parte da sola con un tag vX.Y.Z e si può lanciare a mano (Actions > Installer > Run workflow).
-# Il risultato è un artefatto del giro (Calam-<versione>-installa.exe con la sua impronta SHA-256).
+# Parte da sola con un tag (v0.1.9 stabile, v0.1.9b1 di prova) e si può lanciare a mano (Actions > Installer > Run
+# workflow). Il risultato resta come artefatto del giro; con un tag finisce anche in una release in BOZZA, non visibile
+# a nessuno: si scarica, si prova e solo dopo si pubblica a mano. Un tag di prova (con a, b o rc) diventa pre-release,
+# che il pulsante Aggiorna propone solo a chi ha acceso «Versioni di prova».
 
 name: Installer
 
@@ -13,7 +15,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # per creare la release in bozza
 
 jobs:
   installer:
@@ -27,6 +29,13 @@ jobs:
         shell: pwsh
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+
+      - name: Il tag è la versione di pyproject.toml
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $versione = (Select-String -Path pyproject.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          if ("v$versione" -ne "${{ github.ref_name }}") { Write-Error "Il tag ${{ github.ref_name }} non è la versione $versione di pyproject.toml"; exit 1 }
 
       - name: Costruisci l'installer
         shell: pwsh
@@ -47,3 +56,22 @@ jobs:
             installer/uscita/Calam-*-installa.exe
             installer/uscita/Calam-*-installa.exe.sha256
           if-no-files-found: error
+
+      - name: Release in bozza
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $setup = Get-ChildItem installer\uscita\Calam-*-installa.exe | Select-Object -First 1
+          $impronta = (Get-FileHash -Algorithm SHA256 $setup.FullName).Hash.ToLower()
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -ne 0) {
+            $prova = if ($env:TAG -match '\d(a|alpha|b|beta|rc)[-.]?\d*$') { '--prerelease' } else { $null }
+            $note = "Note da scrivere.`n`nSHA-256 ``$impronta``"
+            gh release create $env:TAG --draft --title "Calam $($env:TAG.TrimStart('v'))" --notes $note $prova
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+          gh release upload $env:TAG $setup.FullName --clobber
+          if ($LASTEXITCODE -ne 0) { exit 1 }

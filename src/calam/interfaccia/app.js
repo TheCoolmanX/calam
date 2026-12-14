@@ -1149,7 +1149,7 @@ function disegnaImpostazioni() {
     aggiorna.append(esito, el("button", { class: "btn", onclick: async () => {
       esito.textContent = t("imp.aggiornamenti.cerco");
       const v = await api.controlla_aggiornamenti();
-      esito.textContent = v?.errore ? t("imp.aggiornamenti.errore") : v ? t("imp.aggiornamenti.nuova", { versione: v.versione }) : t("imp.aggiornamenti.nessuna");
+      esito.textContent = v?.errore ? t("imp.aggiornamenti.errore") : v ? t("imp.aggiornamenti.nuova", { versione: v.prova ? t("versione.prova", { versione: v.versione }) : v.versione }) : t("imp.aggiornamenti.nessuna");
       if (v?.versione) mostraAggiornamento(v);
     } }, t("imp.aggiornamenti.controlla")));
 
@@ -1185,6 +1185,7 @@ function disegnaImpostazioni() {
       gruppo("calam",
         el("div", { class: "impostazione" }, el("div", { class: "cosa" }, el("h3", {}, t("imp.versione", { versione: i().versione })), el("p", {}, t("imp.versione.testo"))), aggiorna),
         riga("aggiornamenti", levetta("aggiornamenti"), "solo-esperto"),
+        riga("anteprime", levetta("anteprime"), "solo-esperto"),
         riga("cartella_modelli", cartella, "solo-esperto"),
         el("div", { class: "impostazione solo-esperto" }, el("div", { class: "cosa" }, el("h3", {}, t("imp.benvenuto"), soloEsperto()), el("p", {}, t("imp.benvenuto.testo"))),
           el("button", { class: "btn", onclick: () => { stato.benvenuto = true; benPartito = false; disegna(); } }, t("imp.benvenuto.apri"))),
@@ -1204,8 +1205,8 @@ function mostraAggiornamento(v) {
     b = el("button", { class: "nuova-versione", id: "aggiornamento", onclick: aggiornaOra });
     $(".barra .destra").prepend(b);
   }
-  b.dataset.versione = v.versione;
-  scriviAggiornamento(t("nuova_versione", { versione: v.versione }), t("nuova_versione.titolo"));
+  b.dataset.versione = v.prova ? t("versione.prova", { versione: v.versione }) : v.versione;
+  scriviAggiornamento(t("nuova_versione", { versione: b.dataset.versione }), t("nuova_versione.titolo"));
 }
 function scriviAggiornamento(testo, titolo = "") {
   const b = $("#aggiornamento");

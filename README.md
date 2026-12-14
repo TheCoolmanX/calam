@@ -132,7 +132,9 @@ di amministratore.
 2. **Benvenuto.** Scegli Veloce, Equilibrato o Preciso, con il tempo per un'ora di audio sul tuo PC, e Calam scarica
    il modello di trascrizione. Da lì in poi internet non serve più.
 
-Si disinstalla dalle App di Windows. Come costruire l'installer: [installer/LEGGIMI.md](installer/LEGGIMI.md).
+Si disinstalla dalle App di Windows. L'installer delle Release lo costruisce GitHub Actions dal codice di questo repository
+([il workflow](.github/workflows/installer.yml)). Le versioni di prova (pre-release, per esempio 0.1.9b1) le
+propone il pulsante Aggiorna solo a chi accende Impostazioni › Calam › «Versioni di prova» (Esperto). Come costruire l'installer: [installer/LEGGIMI.md](installer/LEGGIMI.md).
 
 ### «Windows ha protetto il PC»
 
@@ -205,18 +207,6 @@ solo per:
   spegne in Impostazioni › Calam › «Controlla da sola all'avvio» (Esperto);
 - **scaricare quello che chiedi tu**: i componenti al primo avvio (Python e PyTorch, da PyPI e da pytorch.org), i
   modelli (da Hugging Face) e gli aggiornamenti (da GitHub), sempre dopo una tua conferma.
-
-## Code signing policy
-
-Firma digitale gratuita fornita da [SignPath.io](https://about.signpath.io), certificato di
-[SignPath Foundation](https://signpath.org) (richiesta in corso: finché non è approvata l'installer non è firmato).
-
-- L'installer si costruisce dal codice di questo repository con [GitHub Actions](.github/workflows/installer.yml);
-  si firmano solo i file costruiti lì.
-- Autori, revisori e approvatori: [TheCoolmanX](https://github.com/TheCoolmanX), il proprietario del repository.
-  Ogni firma va approvata a mano.
-- Riservatezza: questo programma non trasferisce informazioni ad altri sistemi in rete se non è chi lo usa o lo
-  installa a chiederlo espressamente, salvo il controllo degli aggiornamenti descritto sopra, che si può spegnere.
 
 ## Modelli, licenze e crediti
 

@@ -410,6 +410,32 @@ class TestImpostazioni(Base):
         with mock.patch("urllib.request.urlopen", return_value=risposta):
             self.assertNotIn("installer", servizi.ultima_versione())
 
+    def test_versioni_di_prova(self):
+        ordine = ["0.1.8", "0.1.9a1", "0.1.9b1", "v0.1.9-beta.2", "0.1.9rc1", "0.1.9", "0.1.10b1", "0.1.10"]
+        for prima, dopo in zip(ordine, ordine[1:]):
+            self.assertTrue(servizi.piu_nuova(dopo, prima), (dopo, prima))
+            self.assertFalse(servizi.piu_nuova(prima, dopo), (prima, dopo))
+        self.assertTrue(servizi.di_prova("0.1.9b1"))
+        self.assertFalse(servizi.di_prova("0.1.9"))
+
+        def rilascio(tag, prerelease=False, draft=False):
+            return {"tag_name": tag, "prerelease": prerelease, "draft": draft, "html_url": servizi.PAGINA_RILASCI, "assets": []}
+        elenco = [rilascio("v0.2.0b1", prerelease=True), rilascio("v0.2.0b2", draft=True), rilascio("v0.1.9")]
+        import io, json as _json
+        from unittest import mock
+        risposta = mock.MagicMock()
+        risposta.__enter__.side_effect = lambda: io.BytesIO(_json.dumps(elenco).encode())
+        with mock.patch("urllib.request.urlopen", return_value=risposta):
+            v = servizi.ultima_versione(anteprime=True)
+        self.assertEqual((v["versione"], v["prova"]), ("0.2.0b1", True))  # la bozza non conta
+
+        chiesto = []
+        p = self.ponte(ultima_versione=lambda anteprime=False: chiesto.append(anteprime) or {"versione": "9.0.0b1", "url": ""})
+        p.controlla_aggiornamenti()
+        p.imposta("anteprime", True)
+        self.assertEqual(p.controlla_aggiornamenti()["versione"], "9.0.0b1")
+        self.assertEqual(chiesto, [False, True])
+
     def test_benvenuto_una_volta_sola(self):
         p = self.ponte()
         self.assertFalse(p.stato_iniziale()["benvenuto_fatto"])
