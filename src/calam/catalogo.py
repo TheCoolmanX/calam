@@ -47,27 +47,27 @@ class Modello:
 COHERE = Modello(
     "cohere", "Cohere Transcribe 2.0", (modelli.COHERE,),
     "il più preciso; per le sue lingue con la scheda video", 4300, "Apache-2.0",
-    lingue="14 lingue", qualita=OTTIMA, gpu=75, salta=("assets/*", "tests/*"))
+    lingue="14 lingue", qualita=OTTIMA, gpu=75, cpu=5, salta=("assets/*", "tests/*"))
 COHERE_NANO = Modello(
     "cohere-nano", "Cohere Transcribe 2.0 nano", (modelli.COHERE_NANO,),
-    "versione piccola di Cohere, candidata per i PC senza scheda video; non ancora provata", 920, "Apache-2.0",
-    lingue="14 lingue", salta=("assets/*", "tests/*"))
+    "versione piccola di Cohere: senza scheda video è il modello di Veloce ed Equilibrato", 920, "Apache-2.0",
+    lingue="14 lingue", qualita=MOLTO_BUONA, gpu=200, cpu=13, salta=("assets/*", "tests/*"))
 WHISPER_LARGE = Modello(
     "whisper-large", "Whisper Large V3", modelli.WHISPER_TRASCRIZIONE,
     "per le lingue che Cohere non conosce, profilo Preciso", 3090, "MIT",
     lingue="circa 100 lingue", qualita=MOLTO_BUONA, gpu=10)
 WHISPER_TURBO = Modello(
     "whisper-turbo", "Whisper Large V3 Turbo", modelli.WHISPER_TURBO,
-    "riconosce la lingua di ogni file; trascrive le altre lingue, e tutte senza scheda video nel profilo Preciso",
-    1620, "MIT", lingue="circa 100 lingue", qualita=MOLTO_BUONA, gpu=30, cpu=3)
+    "riconosce la lingua di ogni file e trascrive le lingue che Cohere non conosce",
+    1620, "MIT", lingue="circa 100 lingue", qualita=MOLTO_BUONA, gpu=30, cpu=4)
 WHISPER_SMALL = Modello(
     "whisper-small", "Whisper small", modelli.WHISPER_SMALL,
-    "leggero: profilo Equilibrato senza scheda video", 490, "MIT",
-    lingue="circa 100 lingue", qualita=DISCRETA, cpu=7)
+    "leggero: senza scheda video, le lingue che Cohere non conosce nel profilo Veloce", 490, "MIT",
+    lingue="circa 100 lingue", qualita=DISCRETA, cpu=4)
 PARAKEET = Modello(
     "parakeet", "Parakeet TDT 0.6B v3 (compresso)", (modelli.PARAKEET,),
-    "il più veloce sul processore (profilo Veloce), ma salta parecchie parole", 670, "CC-BY-4.0",
-    lingue="25 lingue europee", qualita=DISCRETA, gpu=19, cpu=12,
+    "il più veloce sul processore, ma sulle lezioni vere salta interi pezzi: nessun profilo lo usa", 670, "CC-BY-4.0",
+    lingue="25 lingue europee", qualita=DISCRETA, gpu=19, cpu=17,
     solo=("config.json", "vocab.txt", "nemo128.onnx", "*.int8.onnx"))
 
 CATALOGO = (COHERE, COHERE_NANO, WHISPER_LARGE, WHISPER_TURBO, WHISPER_SMALL, PARAKEET)

@@ -63,6 +63,9 @@ class Finestra:
     def evaluate_js(self, codice):
         self.eventi.append(codice)
 
+    def destroy(self):
+        self.chiusa = True
+
 
 class Base(unittest.TestCase):
     def setUp(self):
@@ -348,6 +351,65 @@ class TestImpostazioni(Base):
         self.assertTrue(servizi.piu_nuova("v1.10", "1.9.3"))
         self.assertFalse(servizi.piu_nuova("1.0", "1.0.0"))
 
+    def test_aggiorna_ora_scarica_installa_e_chiude(self):
+        nuova = {"versione": "9.0.0", "url": servizi.PAGINA_RILASCI, "installer": servizi.SCARICA_RILASCI + "v9.0.0/Calam-9.0.0-installa.exe",
+                 "sha256": "ab" * 32, "byte": 10}
+        fatto, installati = threading.Event(), []
+        def scarica(indirizzo, sha, avanza):
+            avanza(5)
+            return Path("C:/tmp/Calam-9.0.0-installa.exe")
+        def installa(installer, exe):
+            installati.append((installer.name, exe.name))
+            fatto.set()
+        p = self.ponte(ultima_versione=lambda: nuova, scarica_aggiornamento=scarica, installa=installa,
+                       calam_installata=lambda: Path("C:/Programmi/Calam/Calam.exe"))
+        self.assertEqual(p.aggiorna_ora()["codice"], "scarico")
+        self.assertTrue(fatto.wait(5))
+        self.assertEqual(installati, [("Calam-9.0.0-installa.exe", "Calam.exe")])
+        time.sleep(1.3)
+        self.assertTrue(getattr(p._finestra, "chiusa", False))
+        self.assertTrue(any('"aggiorno"' in e and '"fatti": 5' in e for e in p._finestra.eventi))
+
+    def test_aggiorna_ora_casi(self):
+        nuova = {"versione": "9.0.0", "url": servizi.PAGINA_RILASCI, "installer": servizi.SCARICA_RILASCI + "x.exe", "sha256": "0" * 64}
+        aperte = []
+        # copia di sviluppo (nessun Calam.exe): apre la pagina invece di installare
+        p = self.ponte(ultima_versione=lambda: nuova, calam_installata=lambda: None)
+        p.apri_pagina_rilasci = lambda: aperte.append(1)
+        self.assertEqual(p.aggiorna_ora()["codice"], "pagina")
+        self.assertEqual(aperte, [1])
+        self.assertEqual(self.ponte(ultima_versione=lambda: None).aggiorna_ora()["codice"], "nessuna")
+        # impronta sbagliata: errore e il pulsante torna usabile
+        def rotto(*_):
+            raise servizi.ImprontaSbagliata("no")
+        p = self.ponte(ultima_versione=lambda: nuova, scarica_aggiornamento=rotto, installa=lambda *_: self.fail("installato"),
+                       calam_installata=lambda: Path("C:/Calam.exe"))
+        p.aggiorna_ora()
+        for _ in range(50):
+            if any('"errore": "impronta"' in e for e in p._finestra.eventi):
+                break
+            time.sleep(0.05)
+        self.assertTrue(any('"errore": "impronta"' in e for e in p._finestra.eventi))
+        self.assertFalse(p._aggiorno)
+
+    def test_ultima_versione_legge_installer_e_impronta(self):
+        dati = {"tag_name": "v0.2.0", "html_url": servizi.PAGINA_RILASCI + "/tag/v0.2.0", "assets": [
+            {"name": "note.txt", "browser_download_url": servizi.SCARICA_RILASCI + "v0.2.0/note.txt", "digest": "sha256:aa"},
+            {"name": "Calam-0.2.0-installa.exe", "browser_download_url": servizi.SCARICA_RILASCI + "v0.2.0/Calam-0.2.0-installa.exe",
+             "digest": "sha256:ABCD", "size": 54000000}]}
+        import io, json as _json
+        from unittest import mock
+        risposta = mock.MagicMock()
+        risposta.__enter__.return_value = io.BytesIO(_json.dumps(dati).encode())
+        with mock.patch("urllib.request.urlopen", return_value=risposta):
+            v = servizi.ultima_versione()
+        self.assertEqual((v["versione"], v["sha256"], v["byte"]), ("0.2.0", "abcd", 54000000))
+        # da un altro sito, o senza impronta: niente installer, resta solo la pagina
+        dati["assets"][1]["browser_download_url"] = "https://altro.example/Calam-0.2.0-installa.exe"
+        risposta.__enter__.return_value = io.BytesIO(_json.dumps(dati).encode())
+        with mock.patch("urllib.request.urlopen", return_value=risposta):
+            self.assertNotIn("installer", servizi.ultima_versione())
+
     def test_benvenuto_una_volta_sola(self):
         p = self.ponte()
         self.assertFalse(p.stato_iniziale()["benvenuto_fatto"])
@@ -421,9 +483,14 @@ class TestModelli(Base):
         senza = Ponte(riconosci=lambda: pc.PC((), 16000, 50000), durata=lambda f: 60.0, crea_coda=lambda d, p: None)
         m = senza.modelli()
         self.assertEqual(m["consigliata"], "equilibrato")
-        self.assertEqual(m["voti"]["preciso"], {"qualita": 4, "velocita": 2})
-        self.assertGreater(m["voti"]["veloce"]["velocita"], m["voti"]["equilibrato"]["velocita"])
-        self.assertTrue(m["oltre"])        # in Esperto si può scegliere un modello più preciso, ma lentissimo
+        self.assertEqual(m["voti"]["preciso"], {"qualita": 5, "velocita": 3})    # Cohere intero: 16 GB bastano
+        self.assertEqual(m["voti"]["equilibrato"], {"qualita": 4, "velocita": 4})  # nano
+        self.assertEqual(m["scelte"]["veloce"], ["cohere-nano", "whisper-small"])
+        self.assertFalse(m["oltre"])
+        poca = Ponte(riconosci=lambda: pc.PC((), 8000, 50000), durata=lambda f: 60.0, crea_coda=lambda d, p: None)
+        m = poca.modelli()
+        self.assertEqual(m["scelte"]["preciso"], ["cohere-nano", "whisper-turbo"])  # 8 GB: Cohere intero non ci sta
+        self.assertTrue(m["oltre"])        # in Esperto si può scegliere Cohere intero, a proprio rischio
 
     def test_i_tempi_seguono_le_trascrizioni_fatte_qui(self):
         from calam import misure

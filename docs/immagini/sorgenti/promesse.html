@@ -85,9 +85,9 @@
   const en = new URLSearchParams(location.search).get("lingua") === "en";
   // minuti per un'ora di audio, dal README
   const profili = [
-    { nome: ["Preciso", "Accurate"], nota: ["predefinito con la scheda video", "default with a graphics card"], gpu: 1, cpu: 20 },
-    { nome: ["Equilibrato", "Balanced"], nota: ["predefinito senza", "default without"], gpu: 1, cpu: 9 },
-    { nome: ["Veloce", "Fast"], nota: ["senza scheda è meno preciso", "less accurate without a card"], gpu: 1, cpu: 5 },
+    { nome: ["Preciso", "Accurate"], nota: ["predefinito con la scheda video", "default with a graphics card"], gpu: 1, cpu: 12 },
+    { nome: ["Equilibrato", "Balanced"], nota: ["predefinito senza", "default without"], gpu: 1, cpu: 5 },
+    { nome: ["Veloce", "Fast"], nota: ["cambia solo le lingue che Cohere non conosce", "only changes languages Cohere does not know"], gpu: 1, cpu: 5 },
   ];
   const px = 26; // pixel per minuto
   const g = document.getElementById("grafico"), L = en ? 1 : 0;

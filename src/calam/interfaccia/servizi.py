@@ -5,6 +5,7 @@ Stanno qui, fuori dal ponte, perché nei test si sostituiscono con funzioni fint
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -21,6 +22,15 @@ from calam.catalogo import Modello
 SENZA_FINESTRA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 RILASCI = "https://api.github.com/repos/TheCoolmanX/calam/releases/latest"
 PAGINA_RILASCI = "https://github.com/TheCoolmanX/calam/releases"
+SCARICA_RILASCI = PAGINA_RILASCI + "/download/"
+# L'installer si apre senza domande e per il solo utente, come la prima volta; poi Calam si riapre.
+INSTALLA_ZITTO = ("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER")
+_INSTALLA_E_RIAPRI = r"""
+Start-Sleep -Seconds 2
+$p = Start-Process -FilePath $env:CALAM_INSTALLER -ArgumentList $env:CALAM_OPZIONI.Split(' ') -Wait -PassThru
+Remove-Item -LiteralPath $env:CALAM_INSTALLER -ErrorAction SilentlyContinue
+Start-Process -FilePath $env:CALAM_EXE
+"""
 
 # Calam si presenta a Windows con un nome suo, così la notifica dice «Calam» e non «PowerShell».
 _NOTIFICA = r"""
@@ -88,7 +98,56 @@ def ultima_versione() -> dict | None:
     url = str(dati.get("html_url") or "")
     if not versione:
         return None
-    return {"versione": versione.lstrip("vV"), "url": url if url.startswith(PAGINA_RILASCI) else PAGINA_RILASCI}
+    trovata = {"versione": versione.lstrip("vV"), "url": url if url.startswith(PAGINA_RILASCI) else PAGINA_RILASCI}
+    # l'installer si scarica solo dalle release di Calam e solo se GitHub ne dà l'impronta, da controllare dopo
+    for a in dati.get("assets") or []:
+        nome, indirizzo, impronta = str(a.get("name") or ""), str(a.get("browser_download_url") or ""), str(a.get("digest") or "")
+        if nome.endswith("-installa.exe") and indirizzo.startswith(SCARICA_RILASCI) and impronta.startswith("sha256:"):
+            trovata |= {"installer": indirizzo, "sha256": impronta.removeprefix("sha256:").lower(), "byte": int(a.get("size") or 0)}
+            break
+    return trovata
+
+
+def calam_installata() -> Path | None:
+    """Il Calam.exe da riaprire dopo l'aggiornamento, se questo Calam è quello installato (l'ambiente sta nella sua
+    cartella); None se gira da una copia di sviluppo, che non si aggiorna con l'installer."""
+    exe = Path(sys.prefix).parent / "Calam.exe"
+    return exe if exe.is_file() else None
+
+
+class ImprontaSbagliata(Exception):
+    pass
+
+
+def scarica_aggiornamento(indirizzo: str, sha256: str, avanza: Callable[[int], None]) -> Path:
+    """Scarica l'installer in una cartella temporanea e controlla che l'impronta sia quella data da GitHub."""
+    if not indirizzo.startswith(SCARICA_RILASCI):
+        raise ValueError("indirizzo non di Calam")
+    destinazione = Path(tempfile.mkdtemp(prefix="calam-")) / indirizzo.rsplit("/", 1)[-1]
+    impronta = hashlib.sha256()
+    fatti = 0
+    richiesta = urllib.request.Request(indirizzo, headers={"User-Agent": "Calam"})
+    with urllib.request.urlopen(richiesta, timeout=30) as risposta, open(destinazione, "wb") as f:  # noqa: S310
+        while blocco := risposta.read(1 << 20):
+            f.write(blocco)
+            impronta.update(blocco)
+            fatti += len(blocco)
+            avanza(fatti)
+    if impronta.hexdigest() != sha256.lower():
+        destinazione.unlink(missing_ok=True)
+        raise ImprontaSbagliata("il file scaricato non è quello pubblicato")
+    return destinazione
+
+
+def installa_e_riapri(installer: Path, calam_exe: Path) -> None:
+    """Lancia l'installer senza domande in un processo che sopravvive a Calam, e poi riapre Calam.
+    Calam intanto si chiude: l'installer non deve trovarla aperta."""
+    ambiente = os.environ | {"CALAM_INSTALLER": str(installer), "CALAM_EXE": str(calam_exe),
+                             "CALAM_OPZIONI": " ".join(INSTALLA_ZITTO)}
+    staccato = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", _INSTALLA_E_RIAPRI],
+                     env=ambiente, creationflags=staccato | SENZA_FINESTRA, close_fds=True,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
 
 
 def peso_cartella(cartella: Path) -> int:

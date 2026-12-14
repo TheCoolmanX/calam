@@ -23,7 +23,7 @@ class Base(unittest.TestCase):
 class Misure(Base):
     def test_senza_misure_vale_il_catalogo(self):
         self.assertEqual(misure.velocita("cohere", "cuda"), (75, False))
-        self.assertEqual(misure.velocita("cohere", "cpu"), (None, False))
+        self.assertEqual(misure.velocita("whisper-large", "cpu"), (None, False))
         self.assertIsNone(misure.fattore("cuda"))
 
     def test_la_stima_segue_questo_pc(self):
@@ -36,7 +36,7 @@ class Misure(Base):
         velocita, misurata = misure.velocita("whisper-turbo", "cuda")
         self.assertFalse(misurata)
         self.assertAlmostEqual(velocita, 15)
-        self.assertEqual(misure.velocita("whisper-turbo", "cpu"), (3, False))  # il processore non c'entra
+        self.assertEqual(misure.velocita("whisper-turbo", "cpu"), (4, False))  # il processore non c'entra
 
     def test_i_file_corti_non_contano(self):
         misure.registra("cohere", "cuda", 20, 10)

@@ -14,7 +14,7 @@
 </p>
 
 > [!NOTE]
-> **Version 0.1, preview.** The window already has every screen planned for 1.0 (welcome, queue, models, settings,
+> **Version 0.1.2, preview.** The window already has every screen planned for 1.0 (welcome, queue, models, settings,
 > Italian and English) and the installer works, but so far it has been tested on one PC only, with an NVIDIA
 > graphics card. It has not yet been tried on PCs without a graphics card, with small cards or on a freshly installed
 > PC: if something goes wrong, please open an [issue](https://github.com/TheCoolmanX/calam/issues). Settings has a
@@ -37,7 +37,8 @@
 - Finds the language by listening to the start, middle and end of the file. If it is unclear, it asks.
 - Uses **Cohere Transcribe 2.0** for its 14 languages (Italian, English, French, German, Spanish, Portuguese,
   Greek, Dutch, Polish, Chinese, Japanese, Korean, Vietnamese, Arabic) and **Whisper** for the others (about 100).
-  Without a graphics card it uses Whisper, or a compressed **Parakeet** in the Fast profile.
+  Without a graphics card it uses **Cohere nano** (the small version) for the same 14 languages, or the full Cohere
+  in the Accurate profile if the PC has at least 16 GB of memory.
 - Saves next to the audio, with the same name, the plain text (`lecture.txt`), the text with a timestamp for each
   block of speech (`lecture - orari.txt`) and subtitles (`lecture.srt`). If a file already exists it writes
   `lecture (2).txt`.
@@ -49,7 +50,7 @@
 ## Three promises
 
 <p align="center">
-  <img src="docs/immagini/en-promesse.png" width="100%" alt="Three promises, none traded away for the others. One, private and reliable: no account, no telemetry, the audio never leaves your PC. Two, the most accurate: the best model for each language. Three, very fast: with an NVIDIA graphics card one hour of audio in about a minute. The chart shows the time for one hour of audio: about 1 minute with a graphics card for all three profiles; with the processor only about 20 minutes with Accurate, 9 with Balanced, 5 with Fast.">
+  <img src="docs/immagini/en-promesse.png" width="100%" alt="Three promises, none traded away for the others. One, private and reliable: no account, no telemetry, the audio never leaves your PC. Two, the most accurate: the best model for each language. Three, very fast: with an NVIDIA graphics card one hour of audio in about a minute. The chart shows the time for one hour of audio: about 1 minute with a graphics card for all three profiles; with the processor only about 12 minutes with Accurate, 5 with Balanced and Fast.">
 </p>
 
 On an RTX 4060 (8 GB) with Cohere, one hour of audio is transcribed in under a minute, timestamps included (a
@@ -57,9 +58,9 @@ On an RTX 4060 (8 GB) with Cohere, one hour of audio is transcribed in under a m
 
 | One hour of audio | With graphics card | Without |
 |---|---|---|
-| Accurate (default with a graphics card) | about 1 minute (6 for languages Cohere does not know) | about 20 minutes |
-| Balanced (default without) | about 1 minute (2) | about 9 minutes |
-| Fast | about 1 minute (2) | about 5 minutes, less accurate |
+| Accurate (default with a graphics card) | about 1 minute (6 for languages Cohere does not know) | about 12 minutes, with at least 16 GB of memory |
+| Balanced (default without) | about 1 minute (2) | about 5 minutes (15) |
+| Fast | about 1 minute (2) | about 5 minutes (15, less accurate) |
 
 These were measured on one PC. On yours the times will differ: after the first transcription Calam corrects them
 with the real speed of your PC.
@@ -78,6 +79,8 @@ with the real speed of your PC.
   Expert also the single models: size, purpose; download, check, delete, move in models from other programs.
 - **Settings**: profile, clean text or word for word, what to save (text, text with timestamps, subtitles) and
   where, notifications, light or dark theme, Italian or English, update check.
+- **Scores** (in Expert): accuracy, speed and size for each model, worked out for your PC; the speed becomes the
+  real one after the first transcription.
 
 **Simple and Expert.** A switch at the top changes how much you see; the layout stays the same. Simple shows the
 essentials and Calam chooses for you. Expert adds the model for each file, the language probability, the single

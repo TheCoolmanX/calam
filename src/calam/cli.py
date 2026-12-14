@@ -407,7 +407,7 @@ def mostra_pc(arg: argparse.Namespace) -> int:
     dispositivo = "cuda" if pc.regge_cohere else "cpu"
     print("\nProfili, tempo per 1 ora di audio:")
     for profilo in scelta.PROFILI_NOMI:
-        ordine = scelta.PROFILI[(dispositivo, profilo)]
+        ordine = scelta.ordine(dispositivo, profilo, pc.ram_mb)
         parti = []
         for i, nome in enumerate(ordine):
             m = catalogo.per_nome(nome)

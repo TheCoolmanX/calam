@@ -135,6 +135,9 @@ class Ponte:
                  pesa: Callable[[catalogo.Modello], tuple[int, int]] = gestore.da_scaricare,
                  notifica: Callable[[str, str], None] = servizi.notifica_windows,
                  ultima_versione: Callable[[], dict | None] = servizi.ultima_versione,
+                 scarica_aggiornamento: Callable[[str, str, Callable[[int], None]], Path] = servizi.scarica_aggiornamento,
+                 installa: Callable[[Path, Path], None] = servizi.installa_e_riapri,
+                 calam_installata: Callable[[], Path | None] = servizi.calam_installata,
                  prepara: bool = False):
         self._crea_coda = crea_coda
         self._prepara_attiva = prepara       # la finestra vera si porta avanti; nelle prove solo dove serve
@@ -152,6 +155,10 @@ class Ponte:
         self._pesa = pesa
         self._notifica = notifica
         self._ultima_versione = ultima_versione
+        self._scarica_aggiornamento = scarica_aggiornamento
+        self._installa = installa
+        self._calam_installata = calam_installata
+        self._aggiorno = False
         self._finestra = None
         self._voci: dict[str, dict] = {}
         self._numeri = count(1)
@@ -350,6 +357,43 @@ class Ponte:
         if trovata and servizi.piu_nuova(trovata["versione"], __version__):
             return trovata
         return None
+
+    def aggiorna_ora(self) -> dict:
+        """Il pulsante «Aggiorna»: scarica la versione nuova, la installa e riapre Calam. Mai mentre trascrive o
+        scarica un modello. Se non c'è un installer da usare (copia di sviluppo, release senza impronta) apre la
+        pagina delle release."""
+        if self._aggiorno:
+            return {"ok": True, "codice": "scarico"}
+        if self._lavora.locked() or self._lavori:
+            return {"ok": False, "codice": "occupato"}
+        trovata = self._ultima_versione()
+        if not trovata or not servizi.piu_nuova(trovata["versione"], __version__):
+            return {"ok": False, "codice": "nessuna"}
+        exe = self._calam_installata()
+        if exe is None or not trovata.get("installer"):
+            self.apri_pagina_rilasci()
+            return {"ok": True, "codice": "pagina"}
+        self._aggiorno = True
+        threading.Thread(target=self._aggiorna, args=(trovata, exe), daemon=True).start()
+        return {"ok": True, "codice": "scarico", "versione": trovata["versione"]}
+
+    def _aggiorna(self, trovata: dict, exe: Path) -> None:
+        totale = trovata.get("byte") or 0
+        try:
+            installer = self._scarica_aggiornamento(
+                trovata["installer"], trovata["sha256"],
+                lambda fatti: self._manda({"tipo": "aggiorno", "fatti": fatti, "totale": totale}))
+        except Exception as e:  # rete caduta, impronta sbagliata: si riprova dal pulsante
+            self._aggiorno = False
+            prova.annota("aggiornamento", esito="errore", tipo_errore=type(e).__name__)
+            self._manda({"tipo": "aggiorno", "errore": "impronta" if isinstance(e, servizi.ImprontaSbagliata) else "rete"})
+            return
+        prova.annota("aggiornamento", esito="installo", da=__version__, a=trovata["versione"])
+        self._manda({"tipo": "aggiorno", "installo": True})
+        self._installa(installer, exe)
+        if self._finestra is not None:
+            time.sleep(1)
+            self._finestra.destroy()
 
     def apri_pagina_rilasci(self) -> bool:
         webbrowser.open(servizi.PAGINA_RILASCI)
@@ -714,7 +758,7 @@ class Ponte:
         self._prepara()
         dispositivo = self._dispositivo()
         forzato = self._modello_scelto()
-        primo = forzato or scelta.PROFILI[(dispositivo, self._profilo())][0]
+        primo = forzato or scelta.ordine(dispositivo, self._profilo(), self._computer().ram_mb)[0]
         for v in self._voci.values():
             if v["stato"] == "attesa":
                 v["stima"] = scelta.stima_secondi(v["durata"], v.get("modello_scelto") or v["motore"] or primo, dispositivo)
@@ -867,6 +911,7 @@ class Ponte:
                 "licenza": m.licenza, "mega": m.mega, "repo": m.repo,
                 "ora_gpu": ora(m.nome, "cuda"), "ora_cpu": ora(m.nome, "cpu"),
                 "misurato": misure.velocita(m.nome, dispositivo, viste)[1], "aggiunto": m.aggiunto,
+                "misurato_gpu": misure.velocita(m.nome, "cuda", viste)[1], "misurato_cpu": misure.velocita(m.nome, "cpu", viste)[1],
                 "dove": "calam" if s.in_calam else "altrove" if s.altrove else "manca",
                 "fonte": s.altrove[0].fonte if s.altrove else None,
                 "byte": s.in_calam.byte if s.in_calam else s.altrove[0].byte if s.altrove else 0,
@@ -879,7 +924,7 @@ class Ponte:
             })
         return {"cartella": str(cartella), "libero_gb": round(pc.libero_mb(cartella) / 1024, 1),
                 "fissata": bool(os.environ.get("CALAM_MODELLI")), "avviso_buzz": gestore.AVVISO_BUZZ,
-                "scelte": {nome: list(scelta.PROFILI[(dispositivo, nome)]) for nome in scelta.PROFILI_NOMI},
+                "scelte": {nome: list(scelta.ordine(dispositivo, nome, self._computer().ram_mb)) for nome in scelta.PROFILI_NOMI},
                 **self._voti(dispositivo, ora), "corretti": misure.fattore(dispositivo, viste) is not None,
                 "righe": righe}
 
@@ -888,7 +933,7 @@ class Ponte:
         fuori dalle scelte pronte c'è un modello più preciso di quello di Preciso (si sceglie in Esperto)."""
         voti = {}
         for nome in scelta.PROFILI_NOMI:
-            primo = catalogo.per_nome(scelta.PROFILI[(dispositivo, nome)][0])
+            primo = catalogo.per_nome(scelta.ordine(dispositivo, nome, self._computer().ram_mb)[0])
             voti[nome] = {"qualita": catalogo.QUALITA_VOTO.get(primo.qualita),
                           "velocita": scelta.voto_velocita(ora(primo.nome, dispositivo))}
         migliore = max(catalogo.QUALITA_VOTO.get(m.qualita, 0) for m in catalogo.CATALOGO)

@@ -1,7 +1,7 @@
 import unittest
 
 from calam import scelta
-from calam.scelta import (COHERE, EQUILIBRATO, PARAKEET, PRECISO, VELOCE, WHISPER, WHISPER_LARGE, WHISPER_SMALL,
+from calam.scelta import (COHERE, COHERE_NANO, EQUILIBRATO, PARAKEET, PRECISO, VELOCE, WHISPER, WHISPER_LARGE, WHISPER_SMALL,
                           WHISPER_TURBO, motore_per)
 
 WHISPER_LINGUE = frozenset({"it", "en", "fi", "sv", "sw"})
@@ -23,11 +23,16 @@ class Profili(unittest.TestCase):
         self.assertEqual(scegli("it", "cuda", VELOCE), COHERE)
 
     def test_senza_scheda_video(self):
-        self.assertEqual(scegli("it", "cpu"), WHISPER_SMALL)
-        self.assertEqual(scegli("sw", "cpu"), WHISPER_SMALL)
-        self.assertEqual(scegli("it", "cpu", PRECISO), WHISPER_TURBO)
-        self.assertEqual(scegli("it", "cpu", VELOCE), PARAKEET)
+        self.assertEqual(scegli("it", "cpu"), COHERE_NANO)
+        self.assertEqual(scegli("sw", "cpu"), WHISPER_TURBO)
+        self.assertEqual(scegli("it", "cpu", VELOCE), COHERE_NANO)
         self.assertEqual(scegli("sw", "cpu", VELOCE), WHISPER_SMALL)
+        # Preciso: Cohere intero solo con almeno 16 GB di memoria
+        self.assertEqual(motore_per("it", "cpu", PRECISO, whisper=WHISPER_LINGUE, ram_mb=16000), COHERE)
+        self.assertEqual(motore_per("it", "cpu", PRECISO, whisper=WHISPER_LINGUE, ram_mb=8000), COHERE_NANO)
+        self.assertEqual(scelta.ordine("cpu", PRECISO, 8000), (COHERE_NANO, WHISPER_TURBO))
+        self.assertEqual(scelta.ordine("cuda", PRECISO, 8000), (COHERE, WHISPER_LARGE))
+        self.assertNotIn(PARAKEET, sum((scelta.PROFILI[("cpu", p)] for p in scelta.PROFILI_NOMI), ()))
 
     def test_ogni_profilo_ha_tutto(self):
         for dispositivo in ("cuda", "cpu"):

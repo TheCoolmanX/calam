@@ -217,7 +217,7 @@ function disegnaBenvenuto() {
         el("span", { class: "scelta-chi" },
           el("span", { class: "scelta-testa-riga" }, el("span", { class: "scelta-nome" }, t(`profilo.${nome}`)),
             m.consigliata === nome && el("span", { class: "pastiglia ok" }, t("scelta.consigliata"))),
-          el("span", { class: "scelta-cosa" }, uguale ? t("scelta.uguale", { altro: t(`profilo.${uguale}`) }) : t(`scelta.${cuda ? "cuda" : "cpu"}.${nome}`))),
+          el("span", { class: "scelta-cosa" }, uguale ? t(cuda ? "scelta.uguale" : "scelta.uguale_cpu", { altro: t(`profilo.${uguale}`) }) : t(`scelta.${cuda ? "cuda" : "cpu"}.${nome}`))),
         el("span", { class: "scelta-tempo" }, el("b", {}, tempo(primo)), el("span", {}, t("scelta.ora")))),
       el("div", { class: "scelta-lato" }, peso));
   }) : [el("p", { class: "tenue" }, t("mod.leggo"))]));
@@ -720,7 +720,7 @@ function disegnaScelte() {
         el("span", { class: "scelta-chi" },
           el("span", { class: "scelta-testa-riga" }, el("span", { class: "scelta-nome" }, t(`profilo.${nome}`)),
             m.consigliata === nome && el("span", { class: "pastiglia ok" }, t("scelta.consigliata"))),
-          el("span", { class: "scelta-cosa" }, uguale ? t("scelta.uguale", { altro: t(`profilo.${uguale}`) }) : t(`scelta.${cuda ? "cuda" : "cpu"}.${nome}`)),
+          el("span", { class: "scelta-cosa" }, uguale ? t(cuda ? "scelta.uguale" : "scelta.uguale_cpu", { altro: t(`profilo.${uguale}`) }) : t(`scelta.${cuda ? "cuda" : "cpu"}.${nome}`)),
           m.voti?.[nome] && el("span", { class: "voti" }, voto("scelta.qualita", m.voti[nome].qualita), voto("scelta.velocita", m.voti[nome].velocita)),
           nome === "preciso" && m.oltre && el("span", { class: "scelta-oltre" }, t("scelta.oltre")),
           el("span", { class: "scelta-modelli solo-esperto" }, t("scelta.usa", { modelli: usati.map((x) => x.titolo).join(" · ") }))),
@@ -737,6 +737,37 @@ function tastiScelte(e, nomi, k, dove = "#scelte-profilo") {
   const nuovo = (k + passo + nomi.length) % nomi.length;
   imposta("profilo", nomi[nuovo]);
   $$(`${dove} .scelta-bottone`)[nuovo]?.focus();
+}
+
+/* Pagella di un modello: precisione e velocità su questo PC da 1 a 5, peso come barra (più piena = più pesante). */
+const VOTO_QUALITA = { ottima: 5, "molto buona": 4, buona: 3, discreta: 2 };
+const votoVelocita = (s) => s ? ([[120, 5], [360, 4], [720, 3], [1800, 2]].find(([limite]) => s <= limite)?.[1] ?? 1) : null;
+const puntini = (n) => el("span", { class: "punti", role: "img", "aria-label": t("scelta.voto", { n }) }, ...[1, 2, 3, 4, 5].map((k) => el("i", { class: k <= n ? "pieno" : "" })));
+function pagella(x, pesoMax) {
+  const qui = stato.info?.dispositivo === "cuda" ? "gpu" : "cpu", ora = x[`ora_${qui}`];
+  const altro = qui === "gpu" ? x.ora_cpu : null;
+  const v = VOTO_QUALITA[x.qualita];
+  const voce = (etichetta, segno, sotto) => el("div", { class: "pag-voce" }, el("span", { class: "pag-etichetta" }, etichetta), segno, el("span", { class: "pag-sotto" }, sotto));
+  return el("div", { class: "pagella" },
+    voce(t("pag.precisione"), v ? puntini(v) : el("span", { class: "punti vuoti" }, "—"), t(`qualita.${x.qualita}`)),
+    voce(t("pag.velocita"), ora ? el("span", { class: "pag-riga" }, puntini(votoVelocita(ora)), misuratoQui(x[`misurato_${qui}`])) : el("span", { class: "punti vuoti" }, "—"),
+      ora ? t(qui === "gpu" ? "pag.ora_scheda" : "pag.ora_processore", { tempo: circa(ora) }) + (altro ? ` · ${t("pag.ora_processore", { tempo: circa(altro) })}` : "")
+        : t(qui === "gpu" ? "tempo.da_misurare" : "pag.solo_scheda")),
+    voce(t("pag.peso"), el("span", { class: "barra-peso" }, el("i", { style: `width:${Math.max(6, Math.round(100 * x.mega / pesoMax))}%` })), t("pag.peso_disco", { peso: gb(x.mega * 1e6) })));
+}
+const misuratoQui = (si) => si ? el("span", { class: "misurato", title: t("conf.misurato"), "aria-label": t("conf.misurato") }, icona("fatto")) : null;
+function confronto(righe) {
+  const pesoMax = Math.max(...righe.map((x) => x.mega));
+  const cella = (s, misurato) => s ? el("td", {}, puntini(votoVelocita(s)), el("span", { class: "tenue" }, circa(s)), misuratoQui(misurato)) : el("td", { class: "tenue" }, "—");
+  const tabella = el("table", { class: "confronto" },
+    el("thead", {}, el("tr", {}, ...["conf.modello", "pag.precisione", "conf.scheda", "conf.processore", "pag.peso"].map((k) => el("th", {}, t(k))))),
+    el("tbody", {}, ...righe.map((x) => el("tr", {},
+      el("th", {}, x.titolo),
+      el("td", {}, VOTO_QUALITA[x.qualita] ? puntini(VOTO_QUALITA[x.qualita]) : el("span", { class: "tenue" }, t(`qualita.${x.qualita}`))),
+      cella(x.ora_gpu, x.misurato_gpu), cella(x.ora_cpu, x.misurato_cpu),
+      el("td", {}, el("span", { class: "barra-peso" }, el("i", { style: `width:${Math.max(6, Math.round(100 * x.mega / pesoMax))}%` })), el("span", { class: "tenue" }, gb(x.mega * 1e6)))))));
+  return [el("p", { class: "conf-sotto" }, t("conf.sotto", { pc: stato.info?.scheda || t("conf.questo_pc") })), tabella,
+    el("p", { class: "conf-nota tenue" }, t("conf.nota"), " ", el("span", { class: "misurato" }, icona("fatto")), " ", t("conf.nota_segno"))];
 }
 
 const daConfermare = new Set();  // modelli per cui è stato premuto Cancella una volta
@@ -764,10 +795,12 @@ function disegnaModelli() {
 
   const ordine = { serve: 0, facoltativo: 1 };
   const righe_ = [...m.righe].sort((a, b) => (ordine[a.consiglio] ?? 2) - (ordine[b.consiglio] ?? 2));
+  const pesoMax = Math.max(...righe_.map((x) => x.mega));
+  const tabella = $("#confronto-modelli");
+  if (tabella) tabella.replaceChildren(...confronto(righe_));
   $("#elenco-modelli").replaceChildren(...righe_.map((x) => {
     const lavoro = x.lavoro || (stato.inCoda.some((c) => c.nome === x.nome) ? { cosa: "coda" } : null);
     const esito = stato.esiti.get(x.nome);
-    const tempi = [x.ora_gpu && t("mod.con_scheda", { tempo: circa(x.ora_gpu) }), x.ora_cpu && t("mod.con_processore", { tempo: circa(x.ora_cpu) })].filter(Boolean);
     const etichette = [
       x.consiglio === "serve" && el("span", { class: "pastiglia ok", "data-spiega": t("spiega.serve") }, t("mod.consigliato")),
       x.consiglio === "facoltativo" && el("span", { class: "pastiglia", "data-spiega": t("spiega.facoltativo") }, t("mod.facoltativo")),
@@ -803,10 +836,9 @@ function disegnaModelli() {
       el("div", { class: "chi" },
         el("div", { class: "nome-modello" }, el("h2", {}, x.titolo), ...etichette),
         el("p", { class: "uso" }, t(`m.${chiave}.uso`)),
+        pagella(x, pesoMax),
         el("div", { class: "fatti" },
           fatto("mod.lingue", t(`lingue.${x.lingue}`), t(`m.${chiave}.lingue`)),
-          fatto("mod.qualita", t(`qualita.${x.qualita}`), t("spiega.qualita")),
-          fatto("mod.ora", tempi.join(" · ") || t("tempo.da_misurare"), t("spiega.ora")),
           x.profili.length ? el("span", { class: "solo-esperto" }, `${t("mod.profili")} `, el("b", {}, x.profili.map((p) => t(`profilo.${p}`)).join(", "))) : null,
           el("span", { class: "solo-esperto" }, `${t("mod.licenza")} `, el("b", {}, x.licenza)),
           el("span", { class: "solo-esperto" }, `${t("mod.origine")} `, el("b", {}, x.repo)),
@@ -1026,14 +1058,39 @@ function disegnaImpostazioni() {
 function scegliUscita() {
   api.scegli_cartella("uscita").then((r) => { if (r.ok) { stato.info.cartella_uscita = r.cartella; disegna(); } });
 }
+/* «Aggiorna a 0.1.3»: Calam scarica l'installer, controlla l'impronta, lo installa e si riapre. Solo dopo il clic. */
 function mostraAggiornamento(v) {
   let b = $("#aggiornamento");
   if (!b) {
-    b = el("button", { class: "nuova-versione", id: "aggiornamento", onclick: () => api.apri_pagina_rilasci() });
+    b = el("button", { class: "nuova-versione", id: "aggiornamento", onclick: aggiornaOra });
     $(".barra .destra").prepend(b);
   }
-  b.textContent = t("nuova_versione", { versione: v.versione });
-  b.title = t("nuova_versione.titolo");
+  b.dataset.versione = v.versione;
+  scriviAggiornamento(t("nuova_versione", { versione: v.versione }), t("nuova_versione.titolo"));
+}
+function scriviAggiornamento(testo, titolo = "") {
+  const b = $("#aggiornamento");
+  if (!b) return;
+  b.textContent = testo;
+  b.title = titolo;
+}
+async function aggiornaOra() {
+  const b = $("#aggiornamento");
+  const r = await api.aggiorna_ora();
+  if (r.codice === "scarico") { b.disabled = true; scriviAggiornamento(t("aggiorno.scarico", { quanto: "" })); }
+  else if (r.codice === "occupato") {
+    scriviAggiornamento(t("aggiorno.occupato"));
+    setTimeout(() => scriviAggiornamento(t("nuova_versione", { versione: b.dataset.versione }), t("nuova_versione.titolo")), 5000);
+  }
+}
+function eventoAggiornamento(e) {
+  const b = $("#aggiornamento");
+  if (!b) return;
+  if (e.errore) {
+    b.disabled = false;
+    scriviAggiornamento(t(`aggiorno.errore.${e.errore}`), t("nuova_versione.titolo"));
+  } else if (e.installo) scriviAggiornamento(t("aggiorno.installo"));
+  else scriviAggiornamento(t("aggiorno.scarico", { quanto: e.totale ? ` ${Math.min(100, Math.round(100 * e.fatti / e.totale))}%` : "" }));
 }
 
 /* --- spiegazioni al passaggio del mouse ------------------------------------------------------------------------------- */
@@ -1127,6 +1184,7 @@ window.calam = {
       stato.scelta = null;  // parte un giro: la vista segue il file che Calam trascrive
       for (const nuova of e.voci) Object.assign(stato.voci.find((v) => v.id === nuova.id) || {}, nuova);
     } else if (e.tipo === "pausa") stato.pausa = e.si;
+    else if (e.tipo === "aggiorno") return eventoAggiornamento(e);
     else if (e.tipo === "finito") { stato.lavora = false; stato.pausa = false; stato.fermando = false; }
     else if (e.tipo === "modello") {
       const riga = stato.modelli?.righe.find((x) => x.nome === e.nome);
@@ -1236,7 +1294,7 @@ function provaApi(p) {
   }
   if (prova === "pronta") voci = voci.slice(2, 4).concat({ ...base, id: "v6", nome: "Colloquio tesi 2 dicembre.m4a", durata: 2640, stato: "attesa", stima: 35, lingua: "it", lingua_scelta: true });
   const pcSenza = p.get("pc") === "processore";
-  const info = { versione: "0.1.1", prova: true, scheda: pcSenza ? null : "RTX 4060 Laptop GPU", memoria_scheda_gb: pcSenza ? null : 8, ram_gb: 16,
+  const info = { versione: "0.1.2", prova: true, scheda: pcSenza ? null : "RTX 4060 Laptop GPU", memoria_scheda_gb: pcSenza ? null : 8, ram_gb: 16,
     dispositivo: pcSenza ? "cpu" : "cuda", profilo: pcSenza ? "equilibrato" : "preciso", profili: ["veloce", "equilibrato", "preciso"],
     tema: p.get("tema") || "chiaro", modalita: p.get("modalita") || "facile", lingua_app: p.get("lingua") || "it", lingua_sistema: "it",
     modello: "auto", pulita: true, intestazione: false, notifica_file: false, notifica_coda: true, aggiornamenti: true, prepara: true,
@@ -1246,33 +1304,34 @@ function provaApi(p) {
     ora_gpu: gpu, ora_cpu: cpu, dove, fonte: dove === "altrove" ? "Buzz" : null, byte: dove === "manca" ? 0 : mega * 1e6, doppie: 0, consiglio: null, profili: [], riconosce_lingua: false, lavoro: null, ...altro });
   const vuoto = prova === "benvenuto-vuoto" || p.get("modelli") === "vuoti";
   const righe = pcSenza ? [
-    m("whisper-turbo", "Whisper Large V3 Turbo", "circa 100 lingue", "molto buona", "MIT", 1620, 120, 1200, vuoto ? "manca" : "calam", { consiglio: "serve", profili: ["preciso"], riconosce_lingua: true }),
-    m("whisper-small", "Whisper small", "circa 100 lingue", "discreta", "MIT", 490, null, 514, vuoto ? "manca" : "altrove", { consiglio: "serve", profili: ["equilibrato", "veloce"] }),
-    m("parakeet", "Parakeet TDT 0.6B v3 (compresso)", "25 lingue europee", "discreta", "CC-BY-4.0", 670, 189, 300, "manca", { consiglio: "facoltativo", profili: ["veloce"] }),
-    m("cohere", "Cohere Transcribe 2.0", "14 lingue", "ottima", "Apache-2.0", 4300, 48, null, "manca"),
+    m("cohere-nano", "Cohere Transcribe 2.0 nano", "14 lingue", "molto buona", "Apache-2.0", 920, 18, 277, vuoto ? "manca" : "calam", { consiglio: "serve", profili: ["veloce", "equilibrato"] }),
+    m("whisper-turbo", "Whisper Large V3 Turbo", "circa 100 lingue", "molto buona", "MIT", 1620, 120, 900, vuoto ? "manca" : "calam", { consiglio: "serve", profili: ["equilibrato", "preciso"], riconosce_lingua: true }),
+    m("cohere", "Cohere Transcribe 2.0", "14 lingue", "ottima", "Apache-2.0", 4300, 48, 720, "manca", { consiglio: "facoltativo", profili: ["preciso"] }),
+    m("whisper-small", "Whisper small", "circa 100 lingue", "discreta", "MIT", 490, null, 900, vuoto ? "manca" : "altrove", { consiglio: "facoltativo", profili: ["veloce"] }),
+    m("parakeet", "Parakeet TDT 0.6B v3 (compresso)", "25 lingue europee", "discreta", "CC-BY-4.0", 670, 189, 212, "manca"),
   ] : [
-    m("cohere", "Cohere Transcribe 2.0", "14 lingue", "ottima", "Apache-2.0", 4300, 48, null, vuoto ? "manca" : "calam", { consiglio: "serve", profili: ["veloce", "equilibrato", "preciso"] }),
-    m("whisper-turbo", "Whisper Large V3 Turbo", "circa 100 lingue", "molto buona", "MIT", 1620, 120, 1200, vuoto ? "manca" : "calam", { consiglio: "serve", profili: ["veloce", "equilibrato"], riconosce_lingua: true }),
+    m("cohere", "Cohere Transcribe 2.0", "14 lingue", "ottima", "Apache-2.0", 4300, 48, 720, vuoto ? "manca" : "calam", { consiglio: "serve", profili: ["veloce", "equilibrato", "preciso"] }),
+    m("whisper-turbo", "Whisper Large V3 Turbo", "circa 100 lingue", "molto buona", "MIT", 1620, 120, 900, vuoto ? "manca" : "calam", { consiglio: "serve", profili: ["veloce", "equilibrato"], riconosce_lingua: true }),
     m("whisper-large", "Whisper Large V3", "circa 100 lingue", "molto buona", "MIT", 3090, 360, null, vuoto ? "manca" : "altrove", { consiglio: "facoltativo", profili: ["preciso"] }),
-    m("cohere-nano", "Cohere Transcribe 2.0 nano", "14 lingue", "da misurare", "Apache-2.0", 920, null, null, "manca"),
-    m("whisper-small", "Whisper small", "circa 100 lingue", "discreta", "MIT", 490, null, 514, "manca"),
-    m("parakeet", "Parakeet TDT 0.6B v3 (compresso)", "25 lingue europee", "discreta", "CC-BY-4.0", 670, 189, 300, p.get("scarico") ? "manca" : "calam"),
+    m("cohere-nano", "Cohere Transcribe 2.0 nano", "14 lingue", "molto buona", "Apache-2.0", 920, 18, 277, "manca"),
+    m("whisper-small", "Whisper small", "circa 100 lingue", "discreta", "MIT", 490, null, 900, "manca"),
+    m("parakeet", "Parakeet TDT 0.6B v3 (compresso)", "25 lingue europee", "discreta", "CC-BY-4.0", 670, 189, 212, p.get("scarico") ? "manca" : "calam"),
   ];
   if (p.get("scarico")) righe.find((x) => x.nome === "parakeet").lavoro = { cosa: "scarico", fatti: 281e6, totale: 670e6 };
   const diCohere = ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"];
   const diParakeet = ["bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "pl", "pt", "ro", "ru", "sk", "sl", "es", "sv", "uk"];
   for (const x of righe) x.codici = x.nome.startsWith("cohere") ? diCohere : x.nome === "parakeet" ? diParakeet : null;
   const scelte = pcSenza
-    ? { veloce: ["parakeet", "whisper-small"], equilibrato: ["whisper-small"], preciso: ["whisper-turbo"] }
+    ? { veloce: ["cohere-nano", "whisper-small"], equilibrato: ["cohere-nano", "whisper-turbo"], preciso: ["cohere", "whisper-turbo"] }
     : { veloce: ["cohere", "whisper-turbo"], equilibrato: ["cohere", "whisper-turbo"], preciso: ["cohere", "whisper-large"] };
   if (p.get("aggiunto")) righe.push(m("hf:autore/whisper-large-v3-italiano", "whisper-large-v3-italiano", "circa 100 lingue", "da misurare", "apache-2.0", 3090, null, null, "manca",
     { aggiunto: true, repo: "autore/whisper-large-v3-italiano", codici: null }));
-  if (p.get("misure")) for (const x of righe) { x.misurato = x.dove === "calam"; if (x.ora_gpu) x.ora_gpu = Math.round(x.ora_gpu * 1.4); if (x.ora_cpu) x.ora_cpu = Math.round(x.ora_cpu * 1.4); }
+  if (p.get("misure")) for (const x of righe) { x.misurato = x[pcSenza ? "misurato_cpu" : "misurato_gpu"] = x.dove === "calam"; if (x.ora_gpu) x.ora_gpu = Math.round(x.ora_gpu * 1.4); if (x.ora_cpu) x.ora_cpu = Math.round(x.ora_cpu * 1.4); }
   const voti = pcSenza
-    ? { veloce: { qualita: 2, velocita: 4 }, equilibrato: { qualita: 2, velocita: 3 }, preciso: { qualita: 4, velocita: 2 } }
+    ? { veloce: { qualita: 4, velocita: 4 }, equilibrato: { qualita: 4, velocita: 4 }, preciso: { qualita: 5, velocita: 3 } }
     : { veloce: { qualita: 5, velocita: 5 }, equilibrato: { qualita: 5, velocita: 5 }, preciso: { qualita: 5, velocita: 5 } };
   const modelli = { cartella: info.cartella_modelli, libero_gb: 118.4, fissata: false, avviso_buzz: "", scelte, voti,
-    consigliata: pcSenza ? "equilibrato" : "preciso", oltre: pcSenza, corretti: !!p.get("misure"), righe };
+    consigliata: pcSenza ? "equilibrato" : "preciso", oltre: false, corretti: !!p.get("misure"), righe };
   const testo = "[00:00:00] Allora, partiamo dai tempi di consegna: la proposta è chiudere entro fine gennaio con una prima versione da far provare a tre persone.\n\n[00:00:42] Poi la parte sui costi, che rivediamo la settimana prossima con i numeri veri.\n";
   const fai = (x) => Promise.resolve(x);
   if (info.lavora) setTimeout(() => {
@@ -1286,7 +1345,8 @@ function provaApi(p) {
     annulla: () => fai(true), sposta: () => fai(true), svuota_fatti: () => fai(0), riprova: () => fai(null), fuoco: () => fai(null),
     imposta_modello: (id, nome) => fai({ ...voci.find((v) => v.id === id), modello_scelto: nome }),
     imposta_lingua: (id, codice) => fai({ ...voci.find((v) => v.id === id), lingua: codice, lingua_scelta: !!codice, stato: "attesa", candidate: [], codice: null }),
-    scegli_cartella: () => fai({ ok: true, cartella: "D:\\Trascrizioni" }), salva_rapporto: () => fai({ ok: true, nome: "Calam 0.1.1 - rapporto di prova 2026-12-14 1030.txt" }), controlla_aggiornamenti: () => fai(p.get("versione") ? { versione: p.get("versione"), url: "" } : null),
+    scegli_cartella: () => fai({ ok: true, cartella: "D:\\Trascrizioni" }), salva_rapporto: () => fai({ ok: true, nome: "Calam 0.1.2 - rapporto di prova 2026-12-14 1030.txt" }), controlla_aggiornamenti: () => fai(p.get("versione") ? { versione: p.get("versione"), url: "" } : null),
+    aggiorna_ora: () => { let f = 0; const passo = () => { f += 9e6; window.calam.evento(f < 54e6 ? { tipo: "aggiorno", fatti: f, totale: 54e6 } : { tipo: "aggiorno", installo: true }); if (f < 54e6) setTimeout(passo, 400); }; setTimeout(passo, 300); return fai({ ok: true, codice: "scarico" }); },
     apri_pagina_rilasci: () => fai(true), scarica_modello: () => fai(true), importa_modello: () => fai(true), verifica_modello: () => fai(true),
     riscarica_modello: () => fai(true), annulla_lavoro: () => fai(true), cancella_modello: () => fai({ ok: true, byte: 0 }),
     controlla_modello: (testo) => fai(/whisper/i.test(testo) ? { ok: true, repo: testo.replace(/^.*\.co\//, ""), mega: 3090, licenza: "apache-2.0" }

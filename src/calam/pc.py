@@ -95,9 +95,13 @@ def consigliati(pc: PC) -> tuple[tuple[Modello, ...], tuple[Modello, ...]]:
     """(modelli che servono, modelli facoltativi) per questo PC, secondo i predefiniti del progetto.
 
     Con una scheda video che regge Cohere: Cohere per le sue 14 lingue e Turbo per la lingua e le altre lingue;
-    Whisper Large V3 facoltativo (profilo Preciso per le altre lingue). Senza: Turbo per la lingua e il profilo
-    Preciso, Whisper small per Equilibrato (il predefinito); Parakeet facoltativo per il profilo Veloce.
+    Whisper Large V3 facoltativo (profilo Preciso per le altre lingue). Senza: Cohere nano per le 14 lingue e Turbo
+    per la lingua e le altre lingue (Equilibrato, il predefinito); facoltativi Cohere per Preciso, se la memoria
+    basta, e Whisper small per Veloce.
     """
     if pc.regge_cohere:
         return (catalogo.COHERE, catalogo.WHISPER_TURBO), (catalogo.WHISPER_LARGE,)
-    return (catalogo.WHISPER_TURBO, catalogo.WHISPER_SMALL), (catalogo.PARAKEET,)
+    from calam import scelta
+
+    facoltativi = ((catalogo.COHERE,) if pc.ram_mb >= scelta.MEMORIA_PER_COHERE_CPU_MB else ()) + (catalogo.WHISPER_SMALL,)
+    return (catalogo.COHERE_NANO, catalogo.WHISPER_TURBO), facoltativi

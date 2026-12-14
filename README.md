@@ -14,7 +14,7 @@
 </p>
 
 > [!NOTE]
-> **Versione 0.1, anteprima.** La finestra ha già tutte le schermate previste per la 1.0 (benvenuto, coda, modelli,
+> **Versione 0.1.2, anteprima.** La finestra ha già tutte le schermate previste per la 1.0 (benvenuto, coda, modelli,
 > impostazioni, italiano e inglese) e l'installer funziona, ma finora è stato provato su un solo PC, con una scheda
 > video NVIDIA. Su PC senza scheda video, con schede piccole o su un PC appena installato non è ancora stato provato:
 > se qualcosa non va, apri una [segnalazione](https://github.com/TheCoolmanX/calam/issues). Nelle Impostazioni c'è un
@@ -37,7 +37,8 @@
 - Riconosce la lingua ascoltando inizio, metà e fine del file. Se non è chiara, la chiede.
 - Usa **Cohere Transcribe 2.0** per le sue 14 lingue (italiano, inglese, francese, tedesco, spagnolo, portoghese,
   greco, olandese, polacco, cinese, giapponese, coreano, vietnamita, arabo) e **Whisper** per le altre (circa 100).
-  Senza scheda video usa Whisper, o **Parakeet** compresso nel profilo Veloce.
+  Senza scheda video usa **Cohere nano** (la versione piccola) per le stesse 14 lingue, o Cohere intero nel profilo
+  Preciso se il PC ha almeno 16 GB di memoria.
 - Salva accanto all'audio, con lo stesso nome, il testo semplice (`lezione.txt`), il testo con un orario per ogni
   blocco di parlato (`lezione - orari.txt`) e i sottotitoli (`lezione.srt`). Se un file esiste già, scrive
   `lezione (2).txt`.
@@ -49,7 +50,7 @@
 ## Tre promesse
 
 <p align="center">
-  <img src="docs/immagini/promesse.png" width="100%" alt="Tre promesse, nessuna sacrificata alle altre. Uno, privata e affidabile: niente account e niente telemetria, l'audio non lascia il PC. Due, la più precisa: il modello migliore per ogni lingua. Tre, molto veloce: con una scheda video NVIDIA un'ora di audio in circa un minuto. Il grafico mostra il tempo per un'ora di audio: circa 1 minuto con la scheda video per tutti e tre i profili; solo con il processore circa 20 minuti con Preciso, 9 con Equilibrato, 5 con Veloce.">
+  <img src="docs/immagini/promesse.png" width="100%" alt="Tre promesse, nessuna sacrificata alle altre. Uno, privata e affidabile: niente account e niente telemetria, l'audio non lascia il PC. Due, la più precisa: il modello migliore per ogni lingua. Tre, molto veloce: con una scheda video NVIDIA un'ora di audio in circa un minuto. Il grafico mostra il tempo per un'ora di audio: circa 1 minuto con la scheda video per tutti e tre i profili; solo con il processore circa 12 minuti con Preciso, 5 con Equilibrato e Veloce.">
 </p>
 
 Su una RTX 4060 (8 GB) con Cohere un'ora di audio si trascrive in meno di un minuto, orari compresi (una lezione
@@ -57,9 +58,9 @@ di 2h33 in 1 minuto e 40 secondi). Tre profili, Veloce, Equilibrato e Preciso, s
 
 | Un'ora di audio | Con scheda video | Senza |
 |---|---|---|
-| Preciso (predefinito con la scheda video) | circa 1 minuto (6 per le lingue che Cohere non conosce) | circa 20 minuti |
-| Equilibrato (predefinito senza) | circa 1 minuto (2) | circa 9 minuti |
-| Veloce | circa 1 minuto (2) | circa 5 minuti, meno preciso |
+| Preciso (predefinito con la scheda video) | circa 1 minuto (6 per le lingue che Cohere non conosce) | circa 12 minuti, con almeno 16 GB di memoria |
+| Equilibrato (predefinito senza) | circa 1 minuto (2) | circa 5 minuti (15) |
+| Veloce | circa 1 minuto (2) | circa 5 minuti (15, meno preciso) |
 
 Sono misure fatte su un solo PC. Su un altro i tempi cambiano: dopo la prima trascrizione Calam li corregge con la
 velocità vera del tuo.
@@ -88,6 +89,8 @@ Trascrivi.
   già scaricati da altri programmi.
 - **Impostazioni**: profilo, testo pulito o parola per parola, cosa salvare (testo, testo con orari, sottotitoli) e
   dove, avvisi, tema chiaro o scuro, italiano o inglese, controllo degli aggiornamenti.
+- **Punteggi** (in Esperto): per ogni modello precisione, velocità e peso, calcolati per il tuo PC; la velocità
+  diventa quella vera dopo la prima trascrizione.
 
 ## Facile ed Esperto
 

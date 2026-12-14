@@ -10,10 +10,12 @@ Misure del 12/12 (RTX 4060 8 GB, processore del portatile di prova), che decidon
   Equilibrato; Large V3 resta in Preciso per le lingue meno diffuse, dove Turbo (decodificatore più piccolo) perde
   di più secondo OpenAI. Con la scheda video Cohere è il più veloce e il più preciso: i profili cambiano solo le
   lingue che Cohere non conosce.
-- Processore: Turbo 3 volte il tempo reale e vicino a Cohere (Preciso, per tutte le lingue: 1 ora in circa 20
-  minuti); Whisper small 6-8 volte, lontano da Cohere il 15% in inglese e il 37% in italiano (Equilibrato);
-  Parakeet 12 volte, 41% in inglese e 31% in italiano, perché salta parole (Veloce, per le sue lingue europee).
-  Cohere nano è nel catalogo ma non ancora misurato.
+- Processore (misure del 14/12, PC in carica, 10 minuti di una lezione in inglese con accento italiano, parole
+  uguali a Cohere sulla scheda video): Cohere nano 13 volte il tempo reale e 83%; Cohere 5 volte, ma 8,5 GB di
+  memoria; Whisper Turbo 4 volte e 78%; Whisper small 4 volte e 42%; Parakeet 17 volte ma 23%, perché su questo
+  audio interi pezzi da 30 s escono vuoti (non dipende dai tagli, dai gruppi o dal volume). Quindi nano per le
+  14 lingue di Cohere in tutti i profili, e Cohere in Preciso se il PC ha almeno 16 GB di memoria; per le altre
+  lingue small (Veloce) o Turbo. Parakeet resta nel catalogo, fuori dai profili.
 """
 
 from __future__ import annotations
@@ -39,10 +41,25 @@ PROFILI: dict[tuple[str, str], tuple[str, ...]] = {
     ("cuda", PRECISO): (COHERE, WHISPER_LARGE),
     ("cuda", EQUILIBRATO): (COHERE, WHISPER_TURBO),
     ("cuda", VELOCE): (COHERE, WHISPER_TURBO),
-    ("cpu", PRECISO): (WHISPER_TURBO,),
-    ("cpu", EQUILIBRATO): (WHISPER_SMALL,),
-    ("cpu", VELOCE): (PARAKEET, WHISPER_SMALL),
+    ("cpu", PRECISO): (COHERE, WHISPER_TURBO),
+    ("cpu", EQUILIBRATO): (COHERE_NANO, WHISPER_TURBO),
+    ("cpu", VELOCE): (COHERE_NANO, WHISPER_SMALL),
 }
+# Cohere sul processore usa circa 8,5 GB di memoria: sotto i 16 GB (che Windows mostra come circa 15,7) Preciso usa nano.
+MEMORIA_PER_COHERE_CPU_MB = 15_000
+
+
+def ordine(dispositivo: str, profilo: str | None = None, ram_mb: int | None = None) -> tuple[str, ...]:
+    """I modelli del profilo su questo PC, nell'ordine di preferenza. `ram_mb` None: la memoria di questo PC."""
+    modelli_ = PROFILI[(dispositivo, profilo or predefinito(dispositivo))]
+    if dispositivo == "cpu" and COHERE in modelli_:
+        if ram_mb is None:
+            from calam import pc
+
+            ram_mb = pc.ram_mb()
+        if ram_mb < MEMORIA_PER_COHERE_CPU_MB:
+            modelli_ = tuple(dict.fromkeys(COHERE_NANO if m == COHERE else m for m in modelli_))
+    return modelli_
 
 # Volte il tempo reale, dal catalogo (misure del 12/12 su questo PC).
 VELOCITA: dict[tuple[str, str], float] = {
@@ -69,20 +86,21 @@ def conosce(modello: str, lingua: str, whisper: frozenset[str]) -> bool:
 
 
 def motore_per(lingua: str, dispositivo: str, profilo: str | None = None, forzato: str | None = None,
-               whisper: frozenset[str] | None = None, presenti: frozenset[str] | None = None) -> str | None:
+               whisper: frozenset[str] | None = None, presenti: frozenset[str] | None = None,
+               ram_mb: int | None = None) -> str | None:
     """Il modello da usare per `lingua`, o None se nessuno la conosce. `forzato` vale solo se conosce la lingua.
 
     Con `presenti` (i modelli sul disco) si preferisce, nell'ordine del profilo, un modello che c'è già; se nessuno
     c'è, si sceglie quello del profilo (e Calam dirà di scaricarlo).
     """
     whisper = lingue_whisper() if whisper is None else whisper
-    ordine = PROFILI[(dispositivo, profilo or predefinito(dispositivo))]
+    ordine_ = ordine(dispositivo, profilo, ram_mb)
     if forzato == WHISPER:
-        forzato = next(m for m in ordine + (WHISPER_TURBO,) if m in WHISPER_TUTTI)
+        forzato = next(m for m in ordine_ + (WHISPER_TURBO,) if m in WHISPER_TUTTI)
     if forzato:
         return forzato if conosce(forzato, lingua, whisper) else None
     # Dopo il profilo, qualunque Whisper: una lingua che solo Whisper conosce non resta mai senza modello.
-    candidati = [m for m in dict.fromkeys(ordine + WHISPER_TUTTI) if conosce(m, lingua, whisper)]
+    candidati = [m for m in dict.fromkeys(ordine_ + WHISPER_TUTTI) if conosce(m, lingua, whisper)]
     if not candidati:
         return None
     return next((m for m in candidati if presenti is None or m in presenti), candidati[0])

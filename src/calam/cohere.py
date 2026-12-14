@@ -100,7 +100,9 @@ class MotoreCohere:
         hf_logging.disable_progress_bar()
         self._torch = torch
         self.dispositivo = dispositivo
-        self.gruppo = gruppo
+        # sul processore un pezzo alla volta: 16 insieme finivano la memoria (Cohere si chiudeva di colpo, 14/12),
+        # e uno alla volta non è più lento
+        self.gruppo = gruppo if dispositivo == "cuda" else 1
         self.ultimo_gruppo = gruppo  # quanti pezzi per volta nell'ultimo file, scelti dalla memoria libera
         tipo = torch.bfloat16 if dispositivo == "cuda" else torch.float32
         self._processore = AutoProcessor.from_pretrained(str(cartella_modello))

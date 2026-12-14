@@ -26,8 +26,10 @@ class Consigli(unittest.TestCase):
     def test_scheda_piccola_come_senza(self):
         for p in (self._pc(4096), self._pc()):
             servono, facoltativi = pc.consigliati(p)
-            self.assertEqual(servono, (catalogo.WHISPER_TURBO, catalogo.WHISPER_SMALL))
-            self.assertEqual(facoltativi, (catalogo.PARAKEET,))
+            self.assertEqual(servono, (catalogo.COHERE_NANO, catalogo.WHISPER_TURBO))
+            self.assertEqual(facoltativi, (catalogo.COHERE, catalogo.WHISPER_SMALL))
+        servono, facoltativi = pc.consigliati(pc.PC((), 8000, 50000))
+        self.assertEqual(facoltativi, (catalogo.WHISPER_SMALL,))  # 8 GB: Cohere intero non si propone
 
     def test_ram_letta(self):
         self.assertGreater(pc.ram_mb(), 0)
