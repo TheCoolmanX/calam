@@ -90,7 +90,8 @@ class MotoreCohere:
 
     def __init__(self, cartella_modello: Path, dispositivo: str = "cuda", gruppo: int = GRUPPO):
         os.environ.setdefault("HF_ENABLE_PARALLEL_LOADING", "false")
-        os.environ.setdefault("HF_HUB_OFFLINE", "1")
+        # niente HF_HUB_OFFLINE: vale per tutto il processo e, con Cohere caricato, faceva fallire ogni download
+        # dalla schermata Modelli fino alla chiusura di Calam (14/12). Qui basta non cercare nulla in rete.
         os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
         import torch
         from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
@@ -105,9 +106,10 @@ class MotoreCohere:
         self.gruppo = gruppo if dispositivo == "cuda" else 1
         self.ultimo_gruppo = gruppo  # quanti pezzi per volta nell'ultimo file, scelti dalla memoria libera
         tipo = torch.bfloat16 if dispositivo == "cuda" else torch.float32
-        self._processore = AutoProcessor.from_pretrained(str(cartella_modello))
+        self._processore = AutoProcessor.from_pretrained(str(cartella_modello), local_files_only=True)
         # prima in RAM, poi nella scheda video (vedi sopra)
-        self._modello = AutoModelForSpeechSeq2Seq.from_pretrained(str(cartella_modello), dtype=tipo).to(dispositivo).eval()
+        self._modello = AutoModelForSpeechSeq2Seq.from_pretrained(
+            str(cartella_modello), dtype=tipo, local_files_only=True).to(dispositivo).eval()
 
     def trascrivi(
         self,
