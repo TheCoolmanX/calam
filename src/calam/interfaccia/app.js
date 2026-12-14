@@ -1294,7 +1294,7 @@ function provaApi(p) {
   }
   if (prova === "pronta") voci = voci.slice(2, 4).concat({ ...base, id: "v6", nome: "Colloquio tesi 2 dicembre.m4a", durata: 2640, stato: "attesa", stima: 35, lingua: "it", lingua_scelta: true });
   const pcSenza = p.get("pc") === "processore";
-  const info = { versione: "0.1.3", prova: true, scheda: pcSenza ? null : "RTX 4060 Laptop GPU", memoria_scheda_gb: pcSenza ? null : 8, ram_gb: 16,
+  const info = { versione: "0.1.4", prova: true, scheda: pcSenza ? null : "RTX 4060 Laptop GPU", memoria_scheda_gb: pcSenza ? null : 8, ram_gb: 16,
     dispositivo: pcSenza ? "cpu" : "cuda", profilo: pcSenza ? "equilibrato" : "preciso", profili: ["veloce", "equilibrato", "preciso"],
     tema: p.get("tema") || "chiaro", modalita: p.get("modalita") || "facile", lingua_app: p.get("lingua") || "it", lingua_sistema: "it",
     modello: "auto", pulita: true, intestazione: false, notifica_file: false, notifica_coda: true, aggiornamenti: true, prepara: true,
@@ -1345,7 +1345,7 @@ function provaApi(p) {
     annulla: () => fai(true), sposta: () => fai(true), svuota_fatti: () => fai(0), riprova: () => fai(null), fuoco: () => fai(null),
     imposta_modello: (id, nome) => fai({ ...voci.find((v) => v.id === id), modello_scelto: nome }),
     imposta_lingua: (id, codice) => fai({ ...voci.find((v) => v.id === id), lingua: codice, lingua_scelta: !!codice, stato: "attesa", candidate: [], codice: null }),
-    scegli_cartella: () => fai({ ok: true, cartella: "D:\\Trascrizioni" }), salva_rapporto: () => fai({ ok: true, nome: "Calam 0.1.3 - rapporto di prova 2026-12-14 1030.txt" }), controlla_aggiornamenti: () => fai(p.get("versione") ? { versione: p.get("versione"), url: "" } : null),
+    scegli_cartella: () => fai({ ok: true, cartella: "D:\\Trascrizioni" }), salva_rapporto: () => fai({ ok: true, nome: "Calam 0.1.4 - rapporto di prova 2026-12-14 1030.txt" }), controlla_aggiornamenti: () => fai(p.get("versione") ? { versione: p.get("versione"), url: "" } : null),
     aggiorna_ora: () => { let f = 0; const passo = () => { f += 9e6; window.calam.evento(f < 54e6 ? { tipo: "aggiorno", fatti: f, totale: 54e6 } : { tipo: "aggiorno", installo: true }); if (f < 54e6) setTimeout(passo, 400); }; setTimeout(passo, 300); return fai({ ok: true, codice: "scarico" }); },
     apri_pagina_rilasci: () => fai(true), scarica_modello: () => fai(true), importa_modello: () => fai(true), verifica_modello: () => fai(true),
     riscarica_modello: () => fai(true), annulla_lavoro: () => fai(true), cancella_modello: () => fai({ ok: true, byte: 0 }),

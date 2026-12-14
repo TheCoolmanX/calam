@@ -71,7 +71,9 @@ Name: "{autoprograms}\Calam"; Filename: "{app}\Calam.exe"; WorkingDir: "{app}"; 
 Name: "{autodesktop}\Calam"; Filename: "{app}\Calam.exe"; WorkingDir: "{app}"; Comment: "{cm:CommentoCollegamento}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\Calam.exe"; Description: "{cm:LaunchProgram,Calam}"; Flags: nowait postinstall skipifsilent
+; Calam parte tramite Esplora risorse, come dal menu Start. Lanciato direttamente dall'installer erediterebbe la sua
+; protezione RedirectionGuard, che vieta i collegamenti (junction) creati da uv: errore 448 alla preparazione.
+Filename: "{win}\explorer.exe"; Parameters: """{app}\Calam.exe"""; Description: "{cm:LaunchProgram,Calam}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 ; Quello che Calam.exe scarica e crea al primo avvio: l'ambiente Python, Python, i file scaricati da uv

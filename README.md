@@ -14,7 +14,7 @@
 </p>
 
 > [!NOTE]
-> **Versione 0.1.3, anteprima.** La finestra ha già tutte le schermate previste per la 1.0 (benvenuto, coda, modelli,
+> **Versione 0.1.4, anteprima.** La finestra ha già tutte le schermate previste per la 1.0 (benvenuto, coda, modelli,
 > impostazioni, italiano e inglese) e l'installer funziona, ma finora è stato provato su un solo PC, con una scheda
 > video NVIDIA. Su PC senza scheda video, con schede piccole o su un PC appena installato non è ancora stato provato:
 > se qualcosa non va, apri una [segnalazione](https://github.com/TheCoolmanX/calam/issues). Nelle Impostazioni c'è un

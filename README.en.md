@@ -14,7 +14,7 @@
 </p>
 
 > [!NOTE]
-> **Version 0.1.3, preview.** The window already has every screen planned for 1.0 (welcome, queue, models, settings,
+> **Version 0.1.4, preview.** The window already has every screen planned for 1.0 (welcome, queue, models, settings,
 > Italian and English) and the installer works, but so far it has been tested on one PC only, with an NVIDIA
 > graphics card. It has not yet been tried on PCs without a graphics card, with small cards or on a freshly installed
 > PC: if something goes wrong, please open an [issue](https://github.com/TheCoolmanX/calam/issues). Settings has a
