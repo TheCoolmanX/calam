@@ -523,7 +523,7 @@ function disegnaRighe() {
           : el("button", { class: "collegamento", onclick: fermo(() => riprova(v.id)) }, t("riga.riprova")),
         togli_];
       else azioni = [togli_];
-      c.azioni.replaceChildren(...azioni);
+      c.azioni.replaceChildren(el("span", { class: "azioni" }, ...azioni));
     }
   });
 }

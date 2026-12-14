@@ -209,6 +209,10 @@ body.spostando { user-select: none; }
 .icona-azione .icona { width: 17px; height: 17px; }
 .icona-azione.copiato, .tondo.copiato { color: var(--ok); }
 .azioni-riga .togli { margin-left: 6px; }
+/* testo e icone sulla stessa linea di mezzo: «Apri» non sta più sulla linea di base, più in basso delle icone */
+.azioni-riga .azioni { display: inline-flex; align-items: center; justify-content: flex-end; vertical-align: middle; }
+.azioni-riga .collegamento { line-height: 1; padding: 4px 0; }
+.azioni-riga .azioni > button { display: grid; place-items: center; }
 .sotto-tabella { padding: 10px 12px 12px; border-top: 1px solid var(--filo); text-align: right; }
 .sotto-tabella .collegamento, .collegamento.piccolo { font-size: 13px; }
 .modello-riga { font-size: 12.5px; color: var(--tenue); font-weight: 400; }
