@@ -21,9 +21,9 @@ jobs:
   installer:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v10.4.2
 
       - name: Inno Setup
         shell: pwsh
@@ -49,7 +49,7 @@ jobs:
           "$impronta  $($setup.Name)" | Set-Content -Encoding ascii "$($setup.FullName).sha256"
           "SHA-256 ``$impronta``" >> $env:GITHUB_STEP_SUMMARY
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: installer
           path: |
