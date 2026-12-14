@@ -14,7 +14,7 @@
 </p>
 
 > [!NOTE]
-> **Version 0.1.5, preview.** The window already has every screen planned for 1.0 (welcome, queue, models, settings,
+> **Version 0.1.6, preview.** The window already has every screen planned for 1.0 (welcome, queue, models, settings,
 > Italian and English) and the installer works. It has been tested thoroughly on a PC with an NVIDIA graphics card;
 > on a PC without a graphics card installing and downloading work and transcription is being tested. It has not yet
 > been tried with small graphics cards: if something goes wrong, please open an
