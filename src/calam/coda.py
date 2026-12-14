@@ -76,6 +76,7 @@ class Opzioni:
     intestazione: bool = False
     cartella_uscita: Path | None = None
     formati: tuple[str, ...] = ("txt",)  # chiavi di uscite.FORMATI
+    glossario: str = ""  # parole da scrivere giuste (nomi, termini tecnici): la usa solo chi la accetta (Whisper)
 
 
 class Ascoltatore(Protocol):
@@ -169,8 +170,11 @@ class Coda:
                 return
             trascrittore = self.motori[motore]()
             in_piu = {}
-            if hasattr(a, "testo") and "parziale" in inspect.signature(trascrittore.trascrivi).parameters:
+            parametri = inspect.signature(trascrittore.trascrivi).parameters
+            if hasattr(a, "testo") and "parziale" in parametri:
                 in_piu["parziale"] = None  # riempito per ogni file, qui sotto
+            if opzioni.glossario.strip() and "glossario" in parametri:
+                in_piu["glossario"] = opzioni.glossario.strip()
             try:
                 restanti = [v for v in da_fare if v.motore == motore]
                 while restanti:
@@ -187,7 +191,7 @@ class Coda:
                         audio = self.carica(v.file)
                         if hasattr(a, "audio_caricato"):
                             a.audio_caricato(v, audio)
-                        if in_piu:
+                        if "parziale" in in_piu:
                             in_piu["parziale"] = lambda finora, v=v: a.testo(v, finora)
                         segmenti = trascrittore.trascrivi(
                             audio, v.lingua.codice, opzioni.pulita, orari,

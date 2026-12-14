@@ -1112,6 +1112,19 @@ function disegnaImpostazioni() {
       tendina.value = i().modello || "auto";
     });
 
+    // glossario (solo Esperto, solo Whisper): si salva mentre si scrive, poco dopo l'ultimo tasto
+    let attesaGlossario;
+    const glossario = el("textarea", { class: "campo glossario", rows: "3", spellcheck: "false", maxlength: "600",
+      "aria-label": t("imp.glossario"), "aria-describedby": "imp-glossario-testo", placeholder: t("imp.glossario.esempio"),
+      oninput: (e) => {
+        clearTimeout(attesaGlossario);
+        attesaGlossario = setTimeout(() => { stato.info.glossario = e.target.value; api.imposta("glossario", e.target.value); }, 500);
+      } });
+    aggiornatori.push(() => { if (document.activeElement !== glossario) glossario.value = i().glossario || ""; });
+    const rigaGlossario = el("div", { class: "impostazione solo-esperto" },
+      el("div", { class: "cosa" }, el("h3", {}, t("imp.glossario"), soloEsperto(), el("span", { class: "pastiglia" }, t("solo_whisper"))),
+        el("p", { id: "imp-glossario-testo" }, t("imp.glossario.testo"))), glossario);
+
     // velocità e qualità: si sceglie nella schermata Modelli, qui si vede cosa è scelto
     const profiloOra = el("b", { class: "valore" });
     aggiornatori.push(() => (profiloOra.textContent = t(`profilo.${i().profilo}`)));
@@ -1155,6 +1168,7 @@ function disegnaImpostazioni() {
         riga("profilo_riga", profilo),
         riga("pulita", scelte("pulita", [true, false], (v) => t(v ? "imp.pulita.si" : "imp.pulita.no"), (v) => t(v ? "imp.pulita.si.spiega" : "imp.pulita.no.spiega"))),
         riga("modello", tendina, "solo-esperto"),
+        rigaGlossario,
         riga("prepara", levetta("prepara"), "solo-esperto")),
       gruppo("file",
         riga("formati", formati),

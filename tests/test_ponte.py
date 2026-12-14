@@ -112,6 +112,35 @@ class TestPonte(unittest.TestCase):
         s = Ponte(riconosci=lambda: PC_FINTO).stato_iniziale()
         self.assertEqual((s["tema"], s["modalita"]), ("scuro", "esperto"))
 
+    def test_glossario(self):
+        self.assertEqual(self.ponte.stato_iniziale()["glossario"], "")
+        self.assertTrue(self.ponte.imposta("glossario", "  Fourier,\n Baeyer-Villiger  "))
+        self.assertFalse(self.ponte.imposta("glossario", 3))
+        self.assertEqual(self.ponte.stato_iniziale()["glossario"], "Fourier, Baeyer-Villiger")
+        self.assertEqual(self.ponte._opzioni().glossario, "Fourier, Baeyer-Villiger")
+        self.ponte.imposta("glossario", "x" * 2000)
+        self.assertEqual(len(self.ponte._opzioni().glossario), 600)
+
+    def test_la_lingua_con_il_whisper_gia_caricato(self):
+        class Whisper:
+            modello_whisper = object()
+            def chiudi(self): pass
+        creati = []
+        crea = lambda: creati.append(1) or "suo"  # noqa: E731
+        self.ponte._caldi.prendi("whisper-large", Whisper)
+        r = self.ponte._riconoscitore(crea, "cuda")
+        self.assertIs(r._modello, Whisper.modello_whisper)
+        r.chiudi()
+        self.assertEqual(self.ponte._caldi.nome, "whisper-large")  # resta caricato
+        self.assertEqual(creati, [])
+
+        class Cohere:
+            def chiudi(self): pass
+        self.ponte._caldi.prendi("cohere", Cohere)
+        self.assertEqual(self.ponte._riconoscitore(crea, "cuda"), "suo")
+        self.assertIsNone(self.ponte._caldi.nome)  # lasciato prima di caricare il riconoscitore
+        self.assertEqual(creati, [1])
+
     def test_il_profilo_cambia_la_stima(self):
         # sul processore i profili usano modelli diversi (con la scheda video tutti partono da Cohere)
         ponte = Ponte(crea_coda=crea_coda, durata=lambda f: 1800.0, riconosci=lambda: pc.PC((), 16000, 50000))

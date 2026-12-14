@@ -94,6 +94,19 @@ class CodaTest(unittest.TestCase):
         self.assertFalse((self.dir / "e.txt").exists())
         self.assertTrue(self.trascrittore.chiuso)
 
+    def test_il_glossario_va_solo_a_chi_lo_accetta(self):
+        ricevuti = []
+
+        class ConGlossario(FintoTrascrittore):
+            def trascrivi(self, audio, lingua, pulita=True, orari=False, avanzamento=None, glossario=""):
+                ricevuti.append(glossario)
+                return super().trascrivi(audio, lingua, pulita, orari, avanzamento)
+
+        self.whisper = ConGlossario("FintoWhisper", self.registro)
+        voci = self.coda().esegui(self.file("a.mp4", "g.mp4"), Opzioni(glossario="  Fourier, Baeyer-Villiger "))
+        self.assertTrue(all(v.stato is Stato.FATTO for v in voci))  # il finto senza glossario lavora lo stesso
+        self.assertEqual(ricevuti, ["Fourier, Baeyer-Villiger"])
+
     def test_lingua_di_whisper(self):
         voci = self.coda().esegui(self.file("a.mp4", "g.mp4", "b.mp4"))
         self.assertEqual([v.motore for v in voci], ["finto", "whisper", "finto"])

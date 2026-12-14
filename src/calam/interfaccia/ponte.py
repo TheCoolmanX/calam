@@ -50,6 +50,7 @@ SCELTE: dict[str, tuple] = {
 }
 RIPOSO = 600.0  # secondi senza lavorare dopo i quali il modello tenuto caricato si lascia (libera la scheda video)
 FORMATI_BASE = ("txt",)
+GLOSSARIO_MAX = 600  # caratteri: Whisper ne usa comunque al massimo metà della sua finestra di suggerimento
 TRANSITORI = ("onda", "partito")  # campi di una voce che non si ricordano alla chiusura
 
 _PAROLE = {
@@ -115,6 +116,10 @@ class _Caldi:
             motore = crea()
             self._chiudi, motore.chiudi = motore.chiudi, lambda: None  # la coda lo «chiude» a fine giro: resta qui
             self.nome, self._motore = nome, motore
+        return self._motore
+
+    @property
+    def motore(self):
         return self._motore
 
     def lascia(self) -> None:
@@ -229,6 +234,8 @@ class Ponte:
         valori["formati"] = formati or list(FORMATI_BASE)
         uscita = salvati.get("cartella_uscita")
         valori["cartella_uscita"] = uscita if isinstance(uscita, str) and uscita else None
+        glossario = salvati.get("glossario")
+        valori["glossario"] = glossario[:GLOSSARIO_MAX] if isinstance(glossario, str) else ""
         return valori
 
     def _trascrittori(self) -> tuple[str, ...]:
@@ -252,7 +259,7 @@ class Ponte:
         v = self._valori()
         return Opzioni(pulita=v["pulita"], intestazione=v["intestazione"],
                        cartella_uscita=Path(v["cartella_uscita"]) if v["cartella_uscita"] else None,
-                       formati=tuple(v["formati"]))
+                       formati=tuple(v["formati"]), glossario=v["glossario"])
 
     def stato_iniziale(self) -> dict:
         p = self._computer()
@@ -289,6 +296,11 @@ class Ponte:
             if not formati:
                 return False
             impostazioni.salva(formati=formati)
+            return True
+        if chiave == "glossario":
+            if not isinstance(valore, str):
+                return False
+            impostazioni.salva(glossario=" ".join(valore.split())[:GLOSSARIO_MAX])
             return True
         if chiave == "cartella_uscita":  # qui solo per tornare «accanto all'audio»; la cartella si sceglie a parte
             if valore is not None:
@@ -659,8 +671,23 @@ class Ponte:
         if pronta is None or pronta[0] != chiave:
             coda = crea()
             coda.motori = {nome: (lambda nome=nome, f=f: self._caldi.prendi(nome, f)) for nome, f in coda.motori.items()}
+            coda.crea_riconoscitore = (lambda crea=coda.crea_riconoscitore, d=dispositivo: self._riconoscitore(crea, d))
             pronta = self._coda_pronta = (chiave, coda)
         return pronta[1], dispositivo
+
+    def _riconoscitore(self, crea: Callable[[], object], dispositivo: str):
+        """Chi riconosce la lingua: il Whisper già caricato per trascrivere, se è uno dei grandi (niente secondo
+        modello da caricare, e niente da ricaricare dopo); altrimenti il riconoscitore suo, lasciando prima il
+        modello caricato se si lavora sulla scheda video (insieme ne stringono la memoria)."""
+        from calam.lingua import RiconoscitoreLingua
+
+        modello = getattr(self._caldi.motore, "modello_whisper", None)
+        if modello is not None:
+            prova.annota("lingua_con", modello=self._caldi.nome)
+            return RiconoscitoreLingua.da_modello(modello)
+        if dispositivo == "cuda":
+            self._caldi.lascia()
+        return crea()
 
     # --- portarsi avanti -----------------------------------------------------------------------------------------
 
@@ -700,9 +727,7 @@ class Ponte:
             senza = [dict(v) for v in self._voci.values() if v["stato"] == "attesa" and not v["lingua"]]
         if senza and not fermo():
             self._manda({"tipo": "prepara", "cosa": "lingua"})
-            if dispositivo == "cuda":
-                self._caldi.lascia()   # riconoscitore e modello insieme stringono la memoria della scheda video
-            riconoscitore = coda.crea_riconoscitore()
+            riconoscitore = coda.crea_riconoscitore()   # vedi _riconoscitore
             try:
                 for copia in senza:
                     if fermo():

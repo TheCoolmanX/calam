@@ -460,6 +460,8 @@ body.in-benvenuto .schede, body.in-benvenuto .barra .pc, body.in-benvenuto .inte
 .indice-imp button:hover { color: var(--testo); }
 .indice-imp button[aria-current="true"] { color: var(--testo); background: var(--tratto); font-weight: 700; }
 @media (max-width: 1180px) { .imp-corpo { grid-template-columns: minmax(0, 860px); } .indice-imp { display: none; } }
+.impostazione .glossario { flex: 0 1 340px; min-height: 0; resize: vertical; line-height: 1.45; font-size: 14px; padding: 9px 12px; }
+.impostazione h3 .pastiglia + .pastiglia { margin-left: 6px; }
 .impostazione h3 .pastiglia { margin-left: 10px; font-size: 11.5px; padding: 2px 8px; vertical-align: 2px; }
 .riga-esempio { padding: 12px 0 14px; }
 .impostazione .esempio { max-width: none; color: var(--testo-2); }

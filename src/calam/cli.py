@@ -123,7 +123,7 @@ def _whisper(quale: str, dispositivo: str):
     repo, cartella = modelli.trova_primo(REPO_WHISPER[quale])
     nome = catalogo.per_nome(quale).titolo
     print(f"Carico {nome}…", flush=True)
-    return MotoreWhisper(cartella, nome, dispositivo)
+    return MotoreWhisper(cartella, nome, dispositivo, riconosce_lingua=quale in (scelta.WHISPER_LARGE, scelta.WHISPER_TURBO))
 
 
 def _aggiunto(m: catalogo.Modello, dispositivo: str):

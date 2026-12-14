@@ -87,6 +87,14 @@ class RiconoscitoreLingua:
 
         tipo = "float16" if dispositivo == "cuda" else "int8"
         self._modello = WhisperModel(str(cartella_modello), device=dispositivo, compute_type=tipo)
+        self._suo = True
+
+    @classmethod
+    def da_modello(cls, modello) -> RiconoscitoreLingua:
+        """Usa un Whisper già caricato per trascrivere: niente secondo modello in memoria. chiudi() non lo libera."""
+        r = cls.__new__(cls)
+        r._modello, r._suo = modello, False
+        return r
 
     def rileva_audio(self, audio: np.ndarray) -> list[list[tuple[str, float]]]:
         """Probabilità di ogni lingua per ogni finestra da 30 s non muta di un tratto a 16 kHz."""
@@ -113,4 +121,7 @@ class RiconoscitoreLingua:
         return combina(risultati)
 
     def chiudi(self) -> None:
-        del self._modello
+        if self._suo:
+            del self._modello
+        else:
+            self._modello = None
