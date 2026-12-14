@@ -356,8 +356,12 @@ class Ponte:
         self._a_fuoco = bool(si)
 
     def controlla_aggiornamenti(self) -> dict | None:
+        """La versione nuova se c'è; None se questa è l'ultima; {"errore": True} se non si è riusciti a saperlo
+        (senza rete, GitHub che non risponde): non è la stessa cosa di «hai l'ultima»."""
         trovata = self._ultima_versione()
-        if trovata and servizi.piu_nuova(trovata["versione"], __version__):
+        if not trovata:
+            return {"errore": True}
+        if servizi.piu_nuova(trovata["versione"], __version__):
             return trovata
         return None
 
@@ -397,6 +401,8 @@ class Ponte:
         if self._finestra is not None:
             time.sleep(1)
             self._finestra.destroy()
+            # l'installer aspetta che Calam sia chiusa del tutto: se un filo la tiene in vita, si chiude comunque
+            threading.Timer(8, os._exit, args=(0,)).start()
 
     def apri_pagina_rilasci(self) -> bool:
         webbrowser.open(servizi.PAGINA_RILASCI)

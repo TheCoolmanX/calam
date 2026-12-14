@@ -347,7 +347,7 @@ class TestImpostazioni(Base):
         p = self.ponte(ultima_versione=lambda: {"versione": "9.0.0", "url": servizi.PAGINA_RILASCI})
         self.assertEqual(p.controlla_aggiornamenti()["versione"], "9.0.0")
         self.assertIsNone(self.ponte(ultima_versione=lambda: {"versione": "0.0.1", "url": ""}).controlla_aggiornamenti())
-        self.assertIsNone(self.ponte(ultima_versione=lambda: None).controlla_aggiornamenti())
+        self.assertEqual(self.ponte(ultima_versione=lambda: None).controlla_aggiornamenti(), {"errore": True})
         self.assertTrue(servizi.piu_nuova("v1.10", "1.9.3"))
         self.assertFalse(servizi.piu_nuova("1.0", "1.0.0"))
 

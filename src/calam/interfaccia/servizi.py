@@ -25,9 +25,19 @@ PAGINA_RILASCI = "https://github.com/TheCoolmanX/calam/releases"
 SCARICA_RILASCI = PAGINA_RILASCI + "/download/"
 # L'installer si apre senza domande e per il solo utente, come la prima volta; poi Calam si riapre.
 INSTALLA_ZITTO = ("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER")
+# Prima aspetta che nessun programma della cartella di Calam sia ancora aperto (fino a un minuto): l'installer, se ne
+# trova uno, in modalità silenziosa rinuncia senza dire niente. Il registro dell'installer resta in
+# %TEMP%\calam-aggiornamento.log, per capire cosa è andato storto.
 _INSTALLA_E_RIAPRI = r"""
-Start-Sleep -Seconds 2
-$p = Start-Process -FilePath $env:CALAM_INSTALLER -ArgumentList $env:CALAM_OPZIONI.Split(' ') -Wait -PassThru
+$cartella = $env:CALAM_CARTELLA.TrimEnd('\') + '\'
+for ($i = 0; $i -lt 60; $i++) {
+    $aperti = Get-Process -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -and $_.Path.StartsWith($cartella, [StringComparison]::OrdinalIgnoreCase) }
+    if (-not $aperti) { break }
+    Start-Sleep -Seconds 1
+}
+$opzioni = @($env:CALAM_OPZIONI.Split(' ')) + ('/LOG="' + (Join-Path $env:TEMP 'calam-aggiornamento.log') + '"')
+Start-Process -FilePath $env:CALAM_INSTALLER -ArgumentList $opzioni -Wait | Out-Null
 Remove-Item -LiteralPath $env:CALAM_INSTALLER -ErrorAction SilentlyContinue
 Start-Process -FilePath $env:CALAM_EXE
 """
@@ -143,11 +153,20 @@ def installa_e_riapri(installer: Path, calam_exe: Path) -> None:
     """Lancia l'installer senza domande in un processo che sopravvive a Calam, e poi riapre Calam.
     Calam intanto si chiude: l'installer non deve trovarla aperta."""
     ambiente = os.environ | {"CALAM_INSTALLER": str(installer), "CALAM_EXE": str(calam_exe),
-                             "CALAM_OPZIONI": " ".join(INSTALLA_ZITTO)}
-    staccato = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", _INSTALLA_E_RIAPRI],
-                     env=ambiente, creationflags=staccato | SENZA_FINESTRA, close_fds=True,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+                             "CALAM_CARTELLA": str(calam_exe.parent), "CALAM_OPZIONI": " ".join(INSTALLA_ZITTO)}
+    # Niente DETACHED_PROCESS: Windows PowerShell senza console si chiude subito, senza fare niente. Basta un
+    # gruppo di processi suo e nessuna finestra; se si può, esce anche dal job di Calam, per non chiudersi con lei.
+    gruppo = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | SENZA_FINESTRA
+    fuori = getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0)
+    comando = ["powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", _INSTALLA_E_RIAPRI]
+    for opzioni in (gruppo | fuori, gruppo):
+        try:
+            subprocess.Popen(comando, env=ambiente, creationflags=opzioni, close_fds=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+            return
+        except OSError:  # il job non lascia uscire: si parte dentro
+            if opzioni == gruppo:
+                raise
 
 
 def peso_cartella(cartella: Path) -> int:

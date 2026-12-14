@@ -244,6 +244,7 @@ PAROLE.it = {
   "imp.aggiornamenti.testo": "A ogni avvio guarda se nelle Release di GitHub c'è una versione nuova. Non manda nessun dato.",
   "imp.aggiornamenti.controlla": "Controlla adesso", "imp.aggiornamenti.cerco": "Controllo…",
   "imp.aggiornamenti.nuova": (p) => `C'è la versione ${p.versione}.`, "imp.aggiornamenti.nessuna": "Hai l'ultima versione.",
+  "imp.aggiornamenti.errore": "Non riesco a controllare adesso: serve internet. Riprova tra poco.",
   "imp.benvenuto": "Controllo del PC", "imp.benvenuto.testo": "Rivedi cosa Calam ha riconosciuto del tuo PC e quali modelli consiglia.", "imp.benvenuto.apri": "Rivedi",
   "imp.licenza": "Software libero", "imp.licenza.testo": "Calam è open source con licenza GPL-3.0. Usa i modelli Cohere Transcribe (Apache-2.0), Whisper di OpenAI (MIT) e Parakeet di NVIDIA (CC-BY-4.0), e ffmpeg per leggere audio e video.",
 };
@@ -474,6 +475,7 @@ PAROLE.en = {
   "imp.aggiornamenti.testo": "At every startup it looks for a new version in the GitHub Releases. No data is sent.",
   "imp.aggiornamenti.controlla": "Check now", "imp.aggiornamenti.cerco": "Checking…",
   "imp.aggiornamenti.nuova": (p) => `Version ${p.versione} is available.`, "imp.aggiornamenti.nessuna": "You have the latest version.",
+  "imp.aggiornamenti.errore": "Can't check right now: Calam needs the internet. Try again in a moment.",
   "imp.benvenuto": "PC check", "imp.benvenuto.testo": "See again what Calam found on your PC and which models it suggests.", "imp.benvenuto.apri": "Review",
   "imp.licenza": "Free software", "imp.licenza.testo": "Calam is open source under the GPL-3.0 license. It uses the Cohere Transcribe (Apache-2.0), OpenAI Whisper (MIT) and NVIDIA Parakeet (CC-BY-4.0) models, and ffmpeg to read audio and video.",
 };

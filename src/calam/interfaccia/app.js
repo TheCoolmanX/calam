@@ -1074,8 +1074,8 @@ function disegnaImpostazioni() {
     aggiorna.append(esito, el("button", { class: "btn", onclick: async () => {
       esito.textContent = t("imp.aggiornamenti.cerco");
       const v = await api.controlla_aggiornamenti();
-      esito.textContent = v ? t("imp.aggiornamenti.nuova", { versione: v.versione }) : t("imp.aggiornamenti.nessuna");
-      if (v) mostraAggiornamento(v);
+      esito.textContent = v?.errore ? t("imp.aggiornamenti.errore") : v ? t("imp.aggiornamenti.nuova", { versione: v.versione }) : t("imp.aggiornamenti.nessuna");
+      if (v?.versione) mostraAggiornamento(v);
     } }, t("imp.aggiornamenti.controlla")));
 
     // rapporto di prova (solo nelle versioni 0.x): si salva sul Desktop e si manda a mano
@@ -1316,7 +1316,7 @@ async function avvia(ponte) {
   disegna();
   api.fuoco(document.hasFocus());
   aggiornaModelli();
-  if (stato.info.aggiornamenti) api.controlla_aggiornamenti().then((v) => v && mostraAggiornamento(v)).catch(() => {});
+  if (stato.info.aggiornamenti) api.controlla_aggiornamenti().then((v) => v?.versione && mostraAggiornamento(v)).catch(() => {});
 }
 
 const parametri = new URLSearchParams(location.search);
@@ -1414,7 +1414,7 @@ function provaApi(p) {
     annulla: () => fai(true), sposta: () => fai(true), svuota_fatti: () => fai(0), riprova: () => fai(null), fuoco: () => fai(null),
     imposta_modello: (id, nome) => fai({ ...voci.find((v) => v.id === id), modello_scelto: nome }),
     imposta_lingua: (id, codice) => fai({ ...voci.find((v) => v.id === id), lingua: codice, lingua_scelta: !!codice, stato: "attesa", candidate: [], codice: null }),
-    scegli_cartella: () => fai({ ok: true, cartella: "D:\\Trascrizioni" }), salva_rapporto: () => fai({ ok: true, nome: "Calam 0.1.6 - rapporto di prova 2026-12-14 1030.txt" }), controlla_aggiornamenti: () => fai(p.get("versione") ? { versione: p.get("versione"), url: "" } : null),
+    scegli_cartella: () => fai({ ok: true, cartella: "D:\\Trascrizioni" }), salva_rapporto: () => fai({ ok: true, nome: "Calam 0.1.6 - rapporto di prova 2026-12-14 1030.txt" }), controlla_aggiornamenti: () => fai(p.get("versione") ? { versione: p.get("versione"), url: "" } : p.has("senzarete") ? { errore: true } : null),
     aggiorna_ora: () => { let f = 0; const passo = () => { f += 9e6; window.calam.evento(f < 54e6 ? { tipo: "aggiorno", fatti: f, totale: 54e6 } : { tipo: "aggiorno", installo: true }); if (f < 54e6) setTimeout(passo, 400); }; setTimeout(passo, 300); return fai({ ok: true, codice: "scarico" }); },
     prova_pc: () => {
       let q = 0;
