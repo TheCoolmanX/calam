@@ -14,7 +14,7 @@
 </p>
 
 > [!NOTE]
-> **Versione 0.1.6, anteprima.** La finestra ha già tutte le schermate previste per la 1.0 (benvenuto, coda, modelli,
+> **Versione 0.1.7, anteprima.** La finestra ha già tutte le schermate previste per la 1.0 (benvenuto, coda, modelli,
 > impostazioni, italiano e inglese) e l'installer funziona. È provata a fondo su un PC con scheda video NVIDIA; su
 > un PC senza scheda video installazione e download funzionano e le trascrizioni sono in prova. Con schede video
 > piccole non è ancora stata provata: se qualcosa non va, apri una
