@@ -1,6 +1,6 @@
 """Cohere Transcribe 2.0: il modello principale per le sue 14 lingue.
 
-Cose imparate nelle prove (docs/progetto.md):
+Cose imparate nelle prove:
 - su Windows, caricare il modello direttamente nella scheda video con il caricamento in parallelo fallisce
   («file di paging troppo piccolo») quando la RAM è occupata: si carica in RAM un pezzo alla volta e poi si sposta;
 - il processore taglia l'audio nelle pause in pezzi da circa 35 s, che vanno mandati alla scheda video a gruppi;

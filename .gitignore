@@ -22,11 +22,6 @@ dist/
 *.mov
 *.webm
 
-# Prove personali (percorsi e nomi di registrazioni personali)
+# Prove locali e impostazioni degli strumenti
 prove/
-
-# File generati e strumenti locali
-Gantt Calam.html
-# Impeccable: si tengono config.json e le note delle schermate; le cartelle di lavoro hanno il loro .gitignore
-.impeccable/hook.cache.json
 .claude/settings.local.json

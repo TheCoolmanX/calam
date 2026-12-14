@@ -15,11 +15,12 @@
 
 > [!NOTE]
 > **Version 0.1.5, preview.** The window already has every screen planned for 1.0 (welcome, queue, models, settings,
-> Italian and English) and the installer works, but so far it has been tested on one PC only, with an NVIDIA
-> graphics card. It has not yet been tried on PCs without a graphics card, with small cards or on a freshly installed
-> PC: if something goes wrong, please open an [issue](https://github.com/TheCoolmanX/calam/issues). Settings has a
-> **test report** (times, speeds and errors, never audio, transcripts or file names) to save and send by hand. Version 1.0 is
-> planned for the end of February 2027. Project decisions (in Italian) are in [docs/progetto.md](docs/progetto.md).
+> Italian and English) and the installer works. It has been tested thoroughly on a PC with an NVIDIA graphics card;
+> on a PC without a graphics card installing and downloading work and transcription is being tested. It has not yet
+> been tried with small graphics cards: if something goes wrong, please open an
+> [issue](https://github.com/TheCoolmanX/calam/issues). Settings has a **test report** (times, speeds and errors,
+> never audio, transcripts or file names) to save and send by hand. Version 1.0 is planned for the end of February
+> 2027.
 
 <p align="center">
   <img src="docs/immagini/en-coda.png" width="100%" alt="The Queue screen while Calam transcribes. At the top the time it will be done and a summary: 5 files, 5 hours 24 minutes of audio. Below, the timeline of the files and the waveform of the current file, inked up to the pen nib at 62 percent. Then the table of files with language, length and status: one done, one in progress, two waiting, one that cannot be opened. On the right the text being written, with the time of each paragraph.">
@@ -80,7 +81,8 @@ On an RTX 4060 (8 GB) with Cohere, one hour of audio is transcribed in under a m
 | Fast | about 1 minute (2) | about 5 minutes (15, less accurate) |
 
 These were measured on one PC. On yours the times will differ: after the first transcription Calam corrects them
-with the real speed of your PC.
+with the real speed of your PC. "Without" also applies to PCs with an AMD Radeon or Intel graphics card: for now
+Calam only uses NVIDIA cards and works on the processor on the others.
 
 ## Screens
 
@@ -110,8 +112,8 @@ The Windows installer (`Calam-<version>-installa.exe`, about 55 MB) is in the
 administrator rights.
 
 1. **First launch.** Calam downloads its transcription engine, once: about 2.8 GB with an NVIDIA graphics card
-   (5 GB on disk), about 400 MB without. It tells you first and waits for your OK. On the test PC it took a minute
-   and a half.
+   (5 GB on disk), about 400 MB without. It tells you first and waits for your OK. On the test PCs it took under a
+   minute and a half.
 2. **Welcome.** Pick Fast, Balanced or Accurate, with the time for one hour of audio on your PC, and Calam downloads
    the transcription model. From then on no internet is needed.
 

@@ -15,11 +15,12 @@
 
 > [!NOTE]
 > **Versione 0.1.5, anteprima.** La finestra ha già tutte le schermate previste per la 1.0 (benvenuto, coda, modelli,
-> impostazioni, italiano e inglese) e l'installer funziona, ma finora è stato provato su un solo PC, con una scheda
-> video NVIDIA. Su PC senza scheda video, con schede piccole o su un PC appena installato non è ancora stato provato:
-> se qualcosa non va, apri una [segnalazione](https://github.com/TheCoolmanX/calam/issues). Nelle Impostazioni c'è un
-> **rapporto di prova** (tempi, velocità ed errori, mai audio, testi o nomi di file) da salvare e mandare a mano. La 1.0 è prevista per
-> fine febbraio 2027. Le decisioni di progetto sono in [docs/progetto.md](docs/progetto.md).
+> impostazioni, italiano e inglese) e l'installer funziona. È provata a fondo su un PC con scheda video NVIDIA; su
+> un PC senza scheda video installazione e download funzionano e le trascrizioni sono in prova. Con schede video
+> piccole non è ancora stata provata: se qualcosa non va, apri una
+> [segnalazione](https://github.com/TheCoolmanX/calam/issues). Nelle Impostazioni c'è un **rapporto di prova** (tempi,
+> velocità ed errori, mai audio, testi o nomi di file) da salvare e mandare a mano. La 1.0 è prevista per fine
+> febbraio 2027.
 
 <p align="center">
   <img src="docs/immagini/coda.png" width="100%" alt="La schermata Coda mentre Calam trascrive. In alto l'ora in cui finisce e il riepilogo: 5 file, 5 ore e 24 minuti di audio. Sotto, la linea del tempo dei file e l'onda del file in corso, scritta in nero fino al pennino al 62 per cento. Poi la tabella dei file con lingua, durata e stato: uno fatto, uno in corso, due in attesa, uno che non si apre. A destra il testo che si scrive man mano, con l'orario di ogni paragrafo.">
@@ -80,7 +81,8 @@ di 2h33 in 1 minuto e 40 secondi). Tre profili, Veloce, Equilibrato e Preciso, s
 | Veloce | circa 1 minuto (2) | circa 5 minuti (15, meno preciso) |
 
 Sono misure fatte su un solo PC. Su un altro i tempi cambiano: dopo la prima trascrizione Calam li corregge con la
-velocità vera del tuo.
+velocità vera del tuo. «Senza» vale anche per i PC con una scheda video AMD Radeon o Intel: per ora Calam usa solo le
+schede NVIDIA, sulle altre lavora con il processore.
 
 ## Le schermate
 
@@ -89,7 +91,7 @@ propone i modelli da scaricare, dicendo quanto pesano. Poi trascini dentro audio
 Trascrivi.
 
 <p align="center">
-  <img src="docs/immagini/benvenuto.png" width="49%" alt="Il benvenuto: Prepariamo Calam per questo PC. A sinistra il PC trovato: RTX 4060 Laptop GPU da 8 GB, 16 GB di memoria, 118 GB liberi. A destra cosa serve: Cohere Transcribe 2.0 (4,3 GB) e Whisper Large V3 Turbo (1,6 GB) già scelti, Whisper Large V3 facoltativo. In fondo: da scaricare 5,9 GB, una volta sola, e il pulsante Scarica e prepara.">
+  <img src="docs/immagini/benvenuto.png" width="49%" alt="Il benvenuto: Prepariamo Calam per questo PC. A sinistra il PC trovato: RTX 4060 Laptop GPU da 8 GB, 16 GB di memoria, 118 GB liberi per i modelli. A destra la domanda Come vuoi trascrivere?, con tre scelte, Veloce, Equilibrato e Preciso, ognuna con il tempo per un'ora di audio e quanto scaricare. Preciso è scelto e segnato come consigliato per questo PC. In fondo: da scaricare 9 GB, una volta sola, e il pulsante Scarica e prepara.">
   <img src="docs/immagini/modelli.png" width="49%" alt="La schermata Modelli, nel foglio Come trascrivere: tre scelte, Veloce, Equilibrato e Preciso, ognuna con una riga che dice cosa cambia, i voti di qualità e velocità e il tempo per un'ora di audio su questo PC, circa 50 secondi. Preciso è scelto e segnato come consigliato per questo PC.">
 </p>
 <p align="center">
@@ -125,8 +127,8 @@ L'installer per Windows (`Calam-<versione>-installa.exe`, circa 55 MB) è nelle
 di amministratore.
 
 1. **Primo avvio.** Calam scarica il suo motore di trascrizione, una volta sola: circa 2,8 GB con una scheda video
-   NVIDIA (5 GB sul disco), circa 400 MB senza. Lo dice prima e aspetta la conferma. Sul PC di prova ci è voluto un
-   minuto e mezzo.
+   NVIDIA (5 GB sul disco), circa 400 MB senza. Lo dice prima e aspetta la conferma. Sui PC di prova ci è voluto
+   meno di un minuto e mezzo.
 2. **Benvenuto.** Scegli Veloce, Equilibrato o Preciso, con il tempo per un'ora di audio sul tuo PC, e Calam scarica
    il modello di trascrizione. Da lì in poi internet non serve più.
 
