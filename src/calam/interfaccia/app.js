@@ -530,37 +530,79 @@ function disegnaRighe() {
 const testoDaAprire = (v) => v.uscite.find((u) => u.endsWith(".txt") && !u.endsWith(" - orari.txt")) || v.uscite[0];
 
 /* Spostare una riga: con il mouse dalla presa (i sei puntini), o con le frecce quando la presa ha il fuoco. */
+const calmo = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const SCIVOLA = { duration: 220, easing: "cubic-bezier(.2, .8, .2, 1)" };
+/* Cambia l'ordine e fa scivolare le altre righe dal posto di prima a quello nuovo (le misure prima e dopo). */
+function riordina(id, a, ferma) {
+  const corpo = $("#righe");
+  const prima = new Map([...corpo.children].map((r) => [r, r.getBoundingClientRect().top]));
+  const [voce] = stato.voci.splice(stato.voci.findIndex((v) => v.id === id), 1);
+  stato.voci.splice(a, 0, voce);
+  disegnaCoda();
+  if (calmo()) return;
+  for (const r of corpo.children) {
+    if (r === ferma || !prima.has(r)) continue;
+    r.getAnimations().forEach((x) => x.cancel());
+    const dy = prima.get(r) - r.getBoundingClientRect().top;
+    if (Math.abs(dy) > 0.5) r.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], SCIVOLA);
+  }
+}
 function trascinaRiga(e, id) {
   if (e.button !== 0) return;
   e.preventDefault();
+  const riga = righe.get(id)?.el;
+  if (!riga) return;
+  const da = stato.voci.findIndex((v) => v.id === id);
+  const corpo = $("#righe"), tabella = corpo.closest("table");
+  // tutte le misure in punti dalla cima della tabella, senza le trasformazioni. Le altre righe: offsetTop (non contano
+  // le animazioni). Quella presa no: sollevata diventa "position: relative" e il suo offsetTop cambierebbe riferimento.
+  let spinta = 0;
+  const posto = (r) => r === riga ? riga.getBoundingClientRect().top - spinta - tabella.getBoundingClientRect().top : r.offsetTop;
+  const partenza = e.clientY, sopra0 = posto(riga);
+  let cambiato = false, y = partenza;
   stato.trascinata = id;
-  let cambiato = false;
+  document.body.classList.add("spostando");
+  disegnaCoda();
+  // la riga segue il puntatore, ma non esce dalla tabella
+  const posa = () => {
+    const primo = corpo.firstElementChild, ultimo = corpo.lastElementChild, alta = riga.offsetHeight;
+    const cima = Math.min(Math.max(sopra0 + y - partenza, posto(primo)), posto(ultimo) + ultimo.offsetHeight - alta);
+    // a pixel interi dello schermo: con lo schermo al 125% o al 150% le celle a mezzo pixel mostrano righine tra loro
+    spinta = Math.round((cima - posto(riga)) * devicePixelRatio) / devicePixelRatio;
+    riga.style.transform = `translateY(${spinta}px)`;
+    return cima + alta / 2;
+  };
   const muovi = (m) => {
-    const sopra = document.elementFromPoint(m.clientX, m.clientY)?.closest("#righe tr");
-    if (!sopra) return;
-    const da = stato.voci.findIndex((v) => v.id === id);
-    const a = [...$("#righe").children].indexOf(sopra);
-    if (a < 0 || a === da) return;
-    const [voce] = stato.voci.splice(da, 1);
-    stato.voci.splice(a, 0, voce);
+    y = m.clientY;
+    const centro = posa();
+    // il posto nuovo: quante altre righe hanno il centro sopra il centro di quella presa
+    const altre = [...corpo.children].filter((r) => r !== riga);
+    const a = altre.filter((r) => posto(r) + r.offsetHeight / 2 < centro).length;
+    if (a === stato.voci.findIndex((v) => v.id === id)) return;
     cambiato = true;
-    disegnaCoda();
+    riordina(id, a, riga);
+    posa();
   };
   const fine = () => {
     removeEventListener("pointermove", muovi);
     removeEventListener("pointerup", fine);
     removeEventListener("pointercancel", fine);
     removeEventListener("blur", fine);
-    stato.trascinata = null;
-    if (cambiato) api.sposta(id, stato.voci.findIndex((v) => v.id === id));
-    disegnaCoda();
+    document.body.classList.remove("spostando");
+    const lascia = () => { if (stato.trascinata === id) { stato.trascinata = null; disegnaCoda(); } };
+    if (cambiato && stato.voci.findIndex((v) => v.id === id) !== da) api.sposta(id, stato.voci.findIndex((v) => v.id === id));
+    const resto = riga.style.transform;
+    riga.style.transform = "";
+    if (calmo() || !resto) return lascia();
+    // si posa al suo posto, poi torna una riga come le altre
+    riga.animate([{ transform: resto }, { transform: "none" }], SCIVOLA).finished.then(lascia, lascia);
+    setTimeout(lascia, SCIVOLA.duration + 200);  // con la finestra nascosta le animazioni si fermano: la riga non resta sollevata
   };
   // sulla finestra e non sulla presa: la riga si sposta nel documento mentre la si trascina
   addEventListener("pointermove", muovi);
   addEventListener("pointerup", fine);
   addEventListener("pointercancel", fine);
   addEventListener("blur", fine);
-  disegnaCoda();
 }
 function tastiRiga(e, id) {
   const passo = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
@@ -568,10 +610,9 @@ function tastiRiga(e, id) {
   e.preventDefault();
   const da = stato.voci.findIndex((v) => v.id === id), a = da + passo;
   if (a < 0 || a >= stato.voci.length) return;
-  const [voce] = stato.voci.splice(da, 1);
-  stato.voci.splice(a, 0, voce);
+  const voce = stato.voci[da];
+  riordina(id, a);
   api.sposta(id, a);
-  disegnaCoda();
   righe.get(id)?.c.file.querySelector(".presa").focus();
   annuncia(t("riga.spostata", { nome: voce.nome, posto: a + 1, totale: stato.voci.length }));
 }
@@ -599,11 +640,17 @@ function disegnaTesto() {
   if (blocchi) {  // in diretta: tocca solo i paragrafi cambiati
     if (testoDi !== chiave) { scritto.replaceChildren(); testoDi = chiave; }
     const vicino = scritto.scrollHeight - scritto.scrollTop - scritto.clientHeight < 60;
+    const nuovi = [];
     blocchi.forEach(([s, x], k) => {
       const p = scritto.children[k];
-      if (!p) scritto.append(paragrafo(orarioTesto(s), x));
-      else if (p.lastChild.textContent !== x) p.lastChild.textContent = x;
+      if (!p) { const q = paragrafo(orarioTesto(s), x); nuovi.push(q); scritto.append(q); return; }
+      const frase = p.lastChild, prima = frase.textContent;
+      if (prima === x) return;
+      // le parole nuove in coda al paragrafo affiorano come inchiostro; se il paragrafo è cambiato si riscrive
+      if (prima && x.startsWith(prima)) frase.append(el("span", { class: "affiora" }, x.slice(prima.length)));
+      else frase.textContent = x;
     });
+    entrano(nuovi);
     while (scritto.children.length > blocchi.length) scritto.lastChild.remove();
     if (vicino) scritto.scrollTop = scritto.scrollHeight;
     return;
@@ -628,11 +675,26 @@ function disegnaTesto() {
   const testo = testi.get(v.id);
   if (testo === null) return vuoto(t("testo.manca"));
   if (!testo.trim()) return vuoto(t("testo.vuoto"));
-  scritto.replaceChildren(...testo.split(/\n+/).filter((r) => r.trim()).map((r) => {
+  const paragrafi = testo.split(/\n+/).filter((r) => r.trim()).map((r) => {
     const m = r.match(/^\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s+(.*)$/);
     return m ? paragrafo(m[1].replace(/^00:/, ""), m[2]) : paragrafo(null, r);
-  }));
+  });
+  scritto.replaceChildren(...paragrafi);
+  entrano(paragrafi.slice(0, 14));  // quelli sotto non si vedono: arrivano già scritti
   scritto.scrollTop = 0;
+}
+/* I paragrafi nuovi entrano uno dopo l'altro, dall'alto, come scritti a mano. */
+function entrano(paragrafi) {
+  paragrafi.forEach((p, k) => {
+    p.classList.add("entra");
+    p.style.animationDelay = `${Math.min(k, 13) * 45}ms`;
+    const finito = (e) => {  // anche le parole che affiorano dentro mandano animationend: conta solo il paragrafo
+      if (e.target !== p) return;
+      p.classList.remove("entra"); p.style.animationDelay = "";
+      p.removeEventListener("animationend", finito);
+    };
+    p.addEventListener("animationend", finito);
+  });
 }
 function disegnaPiedeTesto(v) {
   const piede = $("#piede-testo");

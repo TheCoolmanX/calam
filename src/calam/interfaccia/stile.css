@@ -190,8 +190,13 @@ td.c-file { padding-left: 2px; }
 .presa { flex: none; display: grid; border: 0; background: none; padding: 2px 0; border-radius: 5px; color: var(--tenue); cursor: grab; opacity: 0; touch-action: none; }
 .presa .icona { width: 16px; height: 16px; stroke-width: 2.6; }
 tr:hover .presa, .presa:focus-visible, tr.trascinata .presa { opacity: 1; }
-tr.trascinata td { background: color-mix(in srgb, var(--quercia) 14%, var(--foglio)); }
-tr.trascinata .presa { cursor: grabbing; }
+/* la riga presa si solleva dal foglio e segue il puntatore; le altre le fanno posto (app.js, trascinaRiga) */
+tr.trascinata { position: relative; z-index: 2; filter: drop-shadow(0 10px 16px rgb(48 32 16 / .2)); outline: 1px solid var(--filo-forte); outline-offset: -1px; border-radius: 10px; }
+tr.trascinata td { background: color-mix(in srgb, var(--quercia) 10%, var(--foglio)); border-bottom-color: transparent; }
+tr.trascinata td:first-child { border-radius: 10px 0 0 10px; }
+tr.trascinata td:last-child { border-radius: 0 10px 10px 0; }
+tr.trascinata .presa, body.spostando, body.spostando * { cursor: grabbing; }
+body.spostando { user-select: none; }
 .lingua-scelta {
   appearance: none; border: 0; background: none; padding: 2px 16px 2px 0; margin: -2px 0; width: 100%; border-radius: 6px; cursor: pointer;
   text-overflow: ellipsis; font-weight: inherit; color: var(--testo-2);
@@ -249,6 +254,12 @@ tr:hover .togli, tr:focus-within .togli, .togli:focus-visible { opacity: 1; }
 .scritto p:last-child { color: var(--testo); }
 .scritto.in-corso p:last-child::after { content: ""; display: inline-block; width: 2px; height: 18px; background: var(--inchiostro); vertical-align: -3px; margin-left: 2px; animation: cursore 1.1s steps(1) infinite; }
 @keyframes cursore { 50% { opacity: 0; } }
+/* il testo arriva come inchiostro che si posa: prima sfocato e trasparente, poi nitido (app.js, entrano) */
+.scritto p.entra { animation: si-posa .55s cubic-bezier(.2, .8, .2, 1) backwards; }
+.scritto .affiora { animation: affiora .7s ease-out; }
+.scritto .vuoto { animation: compare .35s ease-out; }
+@keyframes si-posa { from { opacity: 0; transform: translateY(8px); filter: blur(3px); } }
+@keyframes affiora { from { opacity: 0; filter: blur(2px); color: var(--quercia); } }
 .scritto .orario { font-size: 12px; color: var(--tenue); margin-right: 10px; }
 .diretta footer .collegamento { overflow-wrap: anywhere; }
 .scritto .vuoto { height: 100%; display: grid; place-items: center; text-align: center; color: var(--tenue); padding: 0 24px; }
@@ -453,7 +464,12 @@ body.in-benvenuto .schede, body.in-benvenuto .barra .pc, body.in-benvenuto .inte
 :root[data-modalita="esperto"] .solo-facile { display: none; }
 #dida .collegamento { margin-left: 14px; }
 .tratto.scelto { outline: 2px solid var(--quercia); outline-offset: 2px; }
-tbody tr.in-vista td { box-shadow: inset 0 1.5px 0 var(--quercia), inset 0 -1.5px 0 var(--quercia); }
+/* il file in vista: un bordo intero e arrotondato attorno alla riga, disegnato dalla riga e non dalle celle
+   (con lo schermo al 125% o al 150% i bordi delle singole celle uscivano spezzati) */
+tbody tr.in-vista { outline: 1.5px solid var(--quercia); outline-offset: -1.5px; border-radius: 10px; }
+tbody tr.in-vista td, tbody tr:has(+ tr.in-vista) td { border-bottom-color: transparent; }
+tbody tr.in-vista td:first-child { border-radius: 10px 0 0 10px; }
+tbody tr.in-vista td:last-child { border-radius: 0 10px 10px 0; }
 
 /* Benvenuto: le tre scelte come nella schermata Modelli, dentro il foglio "Come vuoi trascrivere?" */
 .ben-scelte .scelta-riga:first-child { border-top: 0; }
