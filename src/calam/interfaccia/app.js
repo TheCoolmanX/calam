@@ -1153,7 +1153,7 @@ function disegnaImpostazioni() {
         el("div", { class: "impostazione" }, el("div", { class: "cosa" }, el("h3", {}, t("imp.rapporto", { versione: i().versione })), el("p", {}, t("imp.rapporto.testo"))), rapporto))] : []),
       gruppo("trascrizione",
         riga("profilo_riga", profilo),
-        riga("pulita", scelte("pulita", [true, false], (v) => t(v ? "imp.pulita.si" : "imp.pulita.no"))),
+        riga("pulita", scelte("pulita", [true, false], (v) => t(v ? "imp.pulita.si" : "imp.pulita.no"), (v) => t(v ? "imp.pulita.si.spiega" : "imp.pulita.no.spiega"))),
         riga("modello", tendina, "solo-esperto"),
         riga("prepara", levetta("prepara"), "solo-esperto")),
       gruppo("file",

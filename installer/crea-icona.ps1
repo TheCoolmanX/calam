@@ -21,7 +21,8 @@ function Trova-Edge {
 }
 
 # Disegna un SVG in un PNG con fondo trasparente; il disegno occupa il quadrato in alto a sinistra di $lato pixel.
-# La finestra è più alta del disegno perché Edge senza schermo toglie qualche pixel in basso.
+# La finestra è il doppio del disegno e la scala è fissata a 1: con una finestra stretta, o con lo schermo
+# ingrandito al 125-150%, Edge restringeva il disegno e l'icona usciva tagliata a destra.
 function Disegna-Svg([string]$svg, [string]$png, [int]$lato) {
     $html = Join-Path $lavoro ([IO.Path]::GetFileNameWithoutExtension($png) + '.html')
     $uri = ([Uri](Resolve-Path $svg).Path).AbsoluteUri
@@ -29,10 +30,18 @@ function Disegna-Svg([string]$svg, [string]$png, [int]$lato) {
         "<img src=`"$uri`" width=`"$lato`" height=`"$lato`" style=`"display:block`"></body></html>")
     $profilo = Join-Path $lavoro 'profilo-edge'
     $argomenti = @('--headless', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--allow-file-access-from-files',
-                   "--user-data-dir=`"$profilo`"", '--default-background-color=00000000',
-                   "--window-size=$lato,$($lato + 300)", "--screenshot=`"$png`"", ([Uri]$html).AbsoluteUri)
+                   "--user-data-dir=`"$profilo`"", '--default-background-color=00000000', '--force-device-scale-factor=1',
+                   "--window-size=$(2 * $lato),$(2 * $lato)", "--screenshot=`"$png`"", ([Uri]$html).AbsoluteUri)
     $p = Start-Process -FilePath (Trova-Edge) -ArgumentList $argomenti -Wait -PassThru -WindowStyle Hidden
     if (-not (Test-Path $png)) { throw "Edge non ha creato $png (codice $($p.ExitCode))." }
+    # il quadrato carta deve arrivare fino all'ultimo pixel a destra e in basso, altrimenti il disegno è deformato
+    $b = New-Object System.Drawing.Bitmap $png
+    $destra = $b.GetPixel($lato - 2, [int]($lato / 2)).A; $sotto = $b.GetPixel([int]($lato / 2), $lato - 2).A
+    $fuori = $b.GetPixel($lato + 2, [int]($lato / 2)).A
+    if ($destra -lt 200 -or $sotto -lt 200 -or $fuori -gt 0) { $b.Dispose(); throw "Edge ha disegnato $png deformato: l'icona verrebbe tagliata." }
+    # si tiene solo il quadrato del disegno
+    $quadrato = $b.Clone((New-Object System.Drawing.Rectangle 0, 0, $lato, $lato), $b.PixelFormat); $b.Dispose()
+    $quadrato.Save($png, [System.Drawing.Imaging.ImageFormat]::Png); $quadrato.Dispose()
 }
 
 function Rimpicciolisci([System.Drawing.Bitmap]$origine, [int]$lato) {
