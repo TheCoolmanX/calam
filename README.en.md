@@ -47,6 +47,23 @@
   and deletes them. Models already downloaded by Buzz or in the Hugging Face cache are moved into Calam without
   downloading them again.
 
+## What sets it apart
+
+- **No endless repetitions.** Models that write one word at a time sometimes get stuck and repeat the same word
+  dozens of times (in one test lecture, "acidic" 75 times in a row). Calam notices, redoes that piece while
+  forbidding the model to repeat itself, and removes whatever is left, for every model. A speaker's real
+  repetitions ("no, no, no") stay.
+- **The right model for each file.** Calam finds the language and picks the most accurate model for that language
+  and for your PC: graphics card, memory, models already downloaded.
+- **Times and scores from your PC, not a lab.** Each model shows accuracy, speed and size. Speed starts as an
+  estimate and becomes the one measured on your computer after the first transcription.
+- **It works while you add files.** The language of each file is found in the background while the others wait in
+  the queue or are being transcribed.
+- **Safe updates.** With one click Calam downloads the new version, checks the file's fingerprint (SHA-256) before
+  installing it and reopens. Never while it is transcribing.
+- **A test report with no secrets.** If something goes wrong, the report holds times, speeds and errors, never audio,
+  text or file names, and you send it yourself.
+
 ## Three promises
 
 <p align="center">

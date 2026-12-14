@@ -47,6 +47,23 @@
   verifica, li cancella. Quelli già scaricati da Buzz o nella cache di Hugging Face li sposta dentro Calam senza
   riscaricarli.
 
+## Cosa lo rende diverso
+
+- **Niente ripetizioni infinite.** I modelli che scrivono una parola alla volta a volte si incastrano e ripetono la
+  stessa parola decine di volte (in una lezione di prova «acidic» 75 volte di fila). Calam se ne accorge, rifà quel
+  pezzo vietando al modello di ripetersi, e se resta qualcosa lo toglie, per tutti i modelli. Le ripetizioni vere di
+  chi parla («no, no, no») restano.
+- **Il modello giusto per ogni file.** Calam riconosce la lingua e sceglie da solo il modello più preciso per quella
+  lingua e per il tuo PC: scheda video, memoria, modelli già scaricati.
+- **Tempi e punteggi del tuo PC, non di un laboratorio.** Per ogni modello mostra precisione, velocità e peso. La
+  velocità all'inizio è una stima, e dopo la prima trascrizione diventa quella misurata sul tuo computer.
+- **Lavora mentre aggiungi i file.** La lingua di ogni file si riconosce in sottofondo, mentre gli altri aspettano
+  in coda o vengono trascritti.
+- **Aggiornamenti sicuri.** Con un clic Calam scarica la nuova versione, controlla l'impronta del file (SHA-256) prima
+  di installarla e si riapre. Non lo fa mai mentre sta trascrivendo.
+- **Un rapporto di prova senza segreti.** Se qualcosa non va, il rapporto contiene tempi, velocità ed errori, mai
+  audio, testi o nomi di file, e lo mandi tu, a mano.
+
 ## Tre promesse
 
 <p align="center">
