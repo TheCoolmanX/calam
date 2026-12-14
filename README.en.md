@@ -17,7 +17,8 @@
 > **Version 0.1, preview.** The window already has every screen planned for 1.0 (welcome, queue, models, settings,
 > Italian and English) and the installer works, but so far it has been tested on one PC only, with an NVIDIA
 > graphics card. It has not yet been tried on PCs without a graphics card, with small cards or on a freshly installed
-> PC: if something goes wrong, please open an [issue](https://github.com/TheCoolmanX/calam/issues). Version 1.0 is
+> PC: if something goes wrong, please open an [issue](https://github.com/TheCoolmanX/calam/issues). Settings has a
+> **test report** (times, speeds and errors, never audio, transcripts or file names) to save and send by hand. Version 1.0 is
 > planned for the end of February 2027. Project decisions (in Italian) are in [docs/progetto.md](docs/progetto.md).
 
 <p align="center">

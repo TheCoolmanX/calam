@@ -41,10 +41,15 @@ def avvia(debug: bool = False) -> int:
 
     _nome_per_windows()
 
-    from calam import impostazioni
+    import time
+
+    from calam import impostazioni, prova
     from calam.interfaccia.ponte import Ponte
 
+    partito = time.monotonic()
+    prova.annota("avvio")
     ponte = Ponte(prepara=True)
+    ponte._partito = partito
     scuro = impostazioni.leggi().get("tema") == "scuro"
     finestra = webview.create_window(
         "Calam", str(PAGINA), js_api=ponte, width=1320, height=860, min_size=(1040, 680),

@@ -22,7 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
-from calam import __version__, audio, catalogo, gestore, impostazioni, misure, modelli, pc, scelta, segmenti, uscite
+from calam import __version__, audio, catalogo, gestore, impostazioni, misure, modelli, pc, prova, scelta, segmenti, uscite
 from calam.coda import Annullata, Coda, Opzioni, Stato, Voce
 from calam.interfaccia import servizi
 
@@ -169,6 +169,7 @@ class Ponte:
         self._whisper: frozenset[str] | None = None
         self._ancora = False   # durante il lavoro è cambiato qualcosa: serve un altro giro
         self._giro_fatti: set[str] = set()   # i file toccati da quando è partita la coda, per l'avviso finale
+        self._partito: float | None = None   # quando è partita la finestra (per il rapporto di prova)
         self._carica_coda()
 
     # --- collegamento con la finestra ----------------------------------------------------------------------------
@@ -245,12 +246,17 @@ class Ponte:
 
     def stato_iniziale(self) -> dict:
         p = self._computer()
+        if self._partito is not None:   # la prima volta: quanto ci ha messo la finestra ad aprirsi
+            prova.annota("finestra_pronta", secondi=round(time.monotonic() - self._partito, 1),
+                         dispositivo=self._dispositivo())
+            self._partito = None
         dispositivo = self._dispositivo()
         valori = self._valori()
         with self._blocco:
             voci = [dict(v) for v in self._voci.values()]
         return {
             "versione": __version__,
+            "prova": prova.ATTIVA,
             "scheda": p.scheda.nome.replace("NVIDIA GeForce ", "") if p.scheda else None,
             "memoria_scheda_gb": round(p.scheda.memoria_mb / 1024) if p.scheda else None,
             "ram_gb": round(p.ram_mb / 1024),
@@ -284,9 +290,28 @@ class Ponte:
         if not self._ammesso(chiave, valore):
             return False
         impostazioni.salva(**{chiave: valore})
+        if chiave in ("profilo", "modello", "modalita", "benvenuto_fatto", "prepara"):
+            prova.annota("impostazione", chiave=chiave, valore=valore)
         if chiave in ("profilo", "modello", "prepara"):
             self._ristima()
         return True
+
+    def salva_rapporto(self) -> dict:
+        """Scrive il rapporto di prova sul Desktop e lo mostra in Esplora file (solo nelle versioni 0.x)."""
+        if not prova.ATTIVA:
+            return {"ok": False}
+        try:
+            presenti = [s.modello.nome + ("" if s.in_calam else " (fuori da Calam)") for s in gestore.stato()
+                        if s.in_calam or s.altrove]
+        except Exception:
+            presenti = None
+        try:
+            testo = prova.rapporto(self._computer(), self._valori(), presenti)
+            file = prova.salva(testo)
+        except Exception as e:
+            return {"ok": False, "messaggio": prova.pulisci(_prima_riga(e))}
+        self.mostra_nella_cartella(str(file))
+        return {"ok": True, "percorso": str(file), "nome": file.name}
 
     def scegli_cartella(self, cosa: str) -> dict:
         """Apre la finestra di Windows per scegliere una cartella: «uscita» (dove salvare i testi) o «modelli»
@@ -630,9 +655,12 @@ class Ponte:
                     if fermo():
                         break
                     try:
-                        lingua = riconoscitore.rileva(Path(copia["percorso"]), copia["durata"])
+                        with prova.Cronometro() as c:
+                            lingua = riconoscitore.rileva(Path(copia["percorso"]), copia["durata"])
                     except Exception:
                         continue  # un file che non si legge: lo dirà il giro vero
+                    prova.annota("lingua", dispositivo=dispositivo, secondi=c.secondi, durata=round(copia["durata"] or 0),
+                                 lingua=lingua.codice, sicurezza=round(lingua.sicurezza, 2), incerta=lingua.incerta)
                     with self._blocco:
                         v = self._voci.get(copia["id"])
                         if v is None or v["stato"] != "attesa" or v["lingua"]:
@@ -656,7 +684,9 @@ class Ponte:
         nome = a_mano if a_mano in coda.motori else coda.scegli(prima["lingua"])
         if nome in coda.motori and self._caldi.nome != nome:
             self._manda({"tipo": "prepara", "cosa": "modello"})
-            coda.motori[nome]()
+            with prova.Cronometro() as c:
+                coda.motori[nome]()
+            prova.annota("modello_caricato", modello=nome, dispositivo=dispositivo, secondi=c.secondi)
 
     def _riposa(self) -> None:
         """Dopo un po' che non si lavora il modello tenuto caricato si lascia: la scheda video torna libera."""
@@ -733,6 +763,7 @@ class Ponte:
                     break
         except Exception as e:  # un modello che manca o un errore di caricamento: lo dice alla pagina
             self._da_lasciare = True
+            prova.annota("errore_giro", tipo_errore=type(e).__name__, messaggio=_prima_riga(e))
             mancano = [m.nome for m in catalogo.tutti() if set(m.repos) & set(getattr(e, "repos", ()))]
             with self._blocco:
                 for v in giro or list(self._voci.values()):  # senza giro: non è partito niente, vale per tutti
@@ -919,6 +950,7 @@ class Ponte:
 
         def filo() -> None:
             esito = {"ok": True, "cosa": cosa}
+            inizio = time.monotonic()
             try:
                 problema = fai(m, lavoro | {"_annulla": annulla})
                 if annulla.is_set():
@@ -928,6 +960,8 @@ class Ponte:
             except Exception as e:  # "errore": il lavoro non è riuscito (diverso da: ha trovato dei problemi)
                 esito = {"ok": False, "cosa": cosa, "codice": "errore", "messaggio": _prima_riga(e)}
             finally:
+                prova.annota("modello_" + cosa, modello=nome, secondi=round(time.monotonic() - inizio, 1),
+                             mega=round((lavoro.get("totale") or 0) / 2**20), **esito)
                 self._lavori.pop(nome, None)
                 self._annulla_lavori.pop(nome, None)
                 self._pc = self._coda_pronta = None
@@ -1127,6 +1161,10 @@ class _Racconta:
                 misure.registra(v.motore, self.dispositivo, v.durata, v.secondi)  # le prossime stime usano questo PC
             ponte._avvisa("notifica_file", parole["file"].format(nome=d["nome"]),
                           Path(d["uscite"][0]).name if d["uscite"] else "")
+        prova.annota("file", stato=d["stato"], modello=v.motore, dispositivo=self.dispositivo,
+                     lingua=v.lingua.codice if v.lingua else None, durata=round(v.durata or 0),
+                     secondi=round(v.secondi or 0, 1), tipo_errore=getattr(v, "tipo_errore", None),
+                     messaggio=v.messaggio if v.stato is Stato.ERRORE else None)
         self._manda(d)
         ponte._salva_coda()
 

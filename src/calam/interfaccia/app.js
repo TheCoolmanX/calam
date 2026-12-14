@@ -903,7 +903,7 @@ function disegnaImpostazioni() {
       aggiornatori.push(() => b.setAttribute("aria-checked", String(!!i()[chiave])));
       return b;
     };
-    const GRUPPI = ["trascrizione", "file", "avvisi", "aspetto", "calam"];
+    const GRUPPI = [...(i().prova ? ["prova"] : []), "trascrizione", "file", "avvisi", "aspetto", "calam"];
     const gruppo = (chiave, ...righe_) => el("section", { class: "gruppo", id: `g-${chiave}` }, el("h2", {}, t(`imp.g.${chiave}`)), el("div", { class: "foglio" }, righe_));
     const schermo = $("#schermo-impostazioni");
     const voci_ = GRUPPI.map((g) => el("button", { onclick: () => $(`#g-${g}`).scrollIntoView({ behavior: "smooth", block: "start" }) }, t(`imp.g.${g}`)));
@@ -983,7 +983,17 @@ function disegnaImpostazioni() {
       if (v) mostraAggiornamento(v);
     } }, t("imp.aggiornamenti.controlla")));
 
+    // rapporto di prova (solo nelle versioni 0.x): si salva sul Desktop e si manda a mano
+    const rapportoEsito = el("span", { class: "tenue", role: "status" });
+    const rapporto = el("div", { class: "aggiornamenti" }, rapportoEsito, el("button", { class: "btn primario", onclick: async () => {
+      rapportoEsito.textContent = t("imp.rapporto.scrivo");
+      const r = await api.salva_rapporto();
+      rapportoEsito.textContent = r.ok ? t("imp.rapporto.fatto", { nome: r.nome }) : t("imp.rapporto.errore", { messaggio: r.messaggio || "" });
+    } }, t("imp.rapporto.salva")));
+
     $("#impostazioni").replaceChildren(
+      ...(i().prova ? [gruppo("prova",
+        el("div", { class: "impostazione" }, el("div", { class: "cosa" }, el("h3", {}, t("imp.rapporto", { versione: i().versione })), el("p", {}, t("imp.rapporto.testo"))), rapporto))] : []),
       gruppo("trascrizione",
         riga("profilo_riga", profilo),
         riga("pulita", scelte("pulita", [true, false], (v) => t(v ? "imp.pulita.si" : "imp.pulita.no"))),
@@ -1226,7 +1236,7 @@ function provaApi(p) {
   }
   if (prova === "pronta") voci = voci.slice(2, 4).concat({ ...base, id: "v6", nome: "Colloquio tesi 2 dicembre.m4a", durata: 2640, stato: "attesa", stima: 35, lingua: "it", lingua_scelta: true });
   const pcSenza = p.get("pc") === "processore";
-  const info = { versione: "0.1.0", scheda: pcSenza ? null : "RTX 4060 Laptop GPU", memoria_scheda_gb: pcSenza ? null : 8, ram_gb: 16,
+  const info = { versione: "0.1.1", prova: true, scheda: pcSenza ? null : "RTX 4060 Laptop GPU", memoria_scheda_gb: pcSenza ? null : 8, ram_gb: 16,
     dispositivo: pcSenza ? "cpu" : "cuda", profilo: pcSenza ? "equilibrato" : "preciso", profili: ["veloce", "equilibrato", "preciso"],
     tema: p.get("tema") || "chiaro", modalita: p.get("modalita") || "facile", lingua_app: p.get("lingua") || "it", lingua_sistema: "it",
     modello: "auto", pulita: true, intestazione: false, notifica_file: false, notifica_coda: true, aggiornamenti: true, prepara: true,
@@ -1276,7 +1286,7 @@ function provaApi(p) {
     annulla: () => fai(true), sposta: () => fai(true), svuota_fatti: () => fai(0), riprova: () => fai(null), fuoco: () => fai(null),
     imposta_modello: (id, nome) => fai({ ...voci.find((v) => v.id === id), modello_scelto: nome }),
     imposta_lingua: (id, codice) => fai({ ...voci.find((v) => v.id === id), lingua: codice, lingua_scelta: !!codice, stato: "attesa", candidate: [], codice: null }),
-    scegli_cartella: () => fai({ ok: true, cartella: "D:\\Trascrizioni" }), controlla_aggiornamenti: () => fai(p.get("versione") ? { versione: p.get("versione"), url: "" } : null),
+    scegli_cartella: () => fai({ ok: true, cartella: "D:\\Trascrizioni" }), salva_rapporto: () => fai({ ok: true, nome: "Calam 0.1.1 - rapporto di prova 2026-12-14 1030.txt" }), controlla_aggiornamenti: () => fai(p.get("versione") ? { versione: p.get("versione"), url: "" } : null),
     apri_pagina_rilasci: () => fai(true), scarica_modello: () => fai(true), importa_modello: () => fai(true), verifica_modello: () => fai(true),
     riscarica_modello: () => fai(true), annulla_lavoro: () => fai(true), cancella_modello: () => fai({ ok: true, byte: 0 }),
     controlla_modello: (testo) => fai(/whisper/i.test(testo) ? { ok: true, repo: testo.replace(/^.*\.co\//, ""), mega: 3090, licenza: "apache-2.0" }

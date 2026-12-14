@@ -556,6 +556,7 @@ namespace Calam
                 File.WriteAllText(c.FilePronto, "pacchetto=" + Pacchetto.Firma(wheel) + "\r\nscelta=" + scelta + "\r\n");
                 // Finito: i file scaricati non servono più (2-3 GB con la scheda video)
                 try { Esegui(c.Uv, "cache clean", true); } catch (Exception) { }
+                Scrivi("== " + Testi.T("pronto", "ready") + " " + DateTime.Now.ToString("s"), false);   // per il rapporto di prova
                 Scrivi("== " + Testi.T("pronto", "ready"));
             }
             catch (Exception e)
@@ -570,6 +571,7 @@ namespace Calam
         {
             if (interrotta) throw new InvalidOperationException(Testi.T("Interrotta.", "Stopped."));
             Ui(() => { stato.Tag = descrizione; ultimaRiga = ""; AggiornaStato(); });
+            Scrivi("-- " + DateTime.Now.ToString("s"), false);   // quando parte ogni passo (rapporto di prova)
             Scrivi("> uv " + argomenti);
             int codice = Esegui(c.Uv, argomenti, false);
             if (interrotta) throw new InvalidOperationException(Testi.T("Interrotta.", "Stopped."));
