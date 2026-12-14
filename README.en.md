@@ -175,6 +175,29 @@ python -m unittest discover -s tests -t .
 The tests use no personal recordings, only sounds generated on the spot. The images on this page are HTML pages in
 [docs/immagini/sorgenti](docs/immagini/sorgenti) and can be remade from there.
 
+## Privacy
+
+Calam sends nobody your audio, your texts or data about you: no account and no telemetry. It goes online only to:
+
+- **check for a new version**, at start-up, asking GitHub for the latest Release (with no data of yours). It can be
+  turned off in Settings › Calam › "Check by itself at startup" (Expert);
+- **download what you ask for**: the components at first start (Python and PyTorch, from PyPI and pytorch.org), the
+  models (from Hugging Face) and the updates (from GitHub), always after you confirm.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org) (application in progress: until it is approved the installer is not
+signed).
+
+- The installer is built from this repository's source with [GitHub Actions](.github/workflows/installer.yml); only
+  files built there are signed.
+- Authors, reviewers and approvers: [TheCoolmanX](https://github.com/TheCoolmanX), the repository owner. Every
+  signing request is approved by hand.
+- Privacy: this program will not transfer any information to other networked systems unless specifically requested
+  by the user or the person installing or operating it, apart from the update check described above, which can be
+  turned off.
+
 ## Models, licences and credits
 
 - Calam: [GPL-3.0](LICENSE). Full installer credits in [installer/crediti.txt](installer/crediti.txt).

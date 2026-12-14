@@ -196,6 +196,28 @@ L'interfaccia si apre anche in un browser, con dati di prova:
 Le immagini di questa pagina sono pagine HTML in [docs/immagini/sorgenti](docs/immagini/sorgenti), fotografate a
 2000 px circa: si rifanno da lì.
 
+## Riservatezza
+
+Calam non manda a nessuno l'audio, i testi o dati su chi lo usa: niente account e niente telemetria. Va su internet
+solo per:
+
+- **controllare se c'è una versione nuova**, all'avvio, chiedendo a GitHub l'ultima Release (senza dati tuoi). Si
+  spegne in Impostazioni › Calam › «Controlla da sola all'avvio» (Esperto);
+- **scaricare quello che chiedi tu**: i componenti al primo avvio (Python e PyTorch, da PyPI e da pytorch.org), i
+  modelli (da Hugging Face) e gli aggiornamenti (da GitHub), sempre dopo una tua conferma.
+
+## Code signing policy
+
+Firma digitale gratuita fornita da [SignPath.io](https://about.signpath.io), certificato di
+[SignPath Foundation](https://signpath.org) (richiesta in corso: finché non è approvata l'installer non è firmato).
+
+- L'installer si costruisce dal codice di questo repository con [GitHub Actions](.github/workflows/installer.yml);
+  si firmano solo i file costruiti lì.
+- Autori, revisori e approvatori: [TheCoolmanX](https://github.com/TheCoolmanX), il proprietario del repository.
+  Ogni firma va approvata a mano.
+- Riservatezza: questo programma non trasferisce informazioni ad altri sistemi in rete se non è chi lo usa o lo
+  installa a chiederlo espressamente, salvo il controllo degli aggiornamenti descritto sopra, che si può spegnere.
+
 ## Modelli, licenze e crediti
 
 - Calam: [GPL-3.0](LICENSE). I crediti completi dell'installer sono in [installer/crediti.txt](installer/crediti.txt).

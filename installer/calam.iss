@@ -10,6 +10,9 @@
 #ifndef Versione
   #define Versione "0.1.0"
 #endif
+#ifndef VersioneNumeri
+  #define VersioneNumeri "0.1.0.0"
+#endif
 #ifndef Staging
   #define Staging "costruzione\app"
 #endif
@@ -22,6 +25,12 @@ AppVersion={#Versione}
 AppVerName=Calam {#Versione}
 AppPublisher=Calam
 AppCopyright=GPL-3.0
+; nome e versione del prodotto nelle proprietà dell'installer, gli stessi di Calam.exe: la firma digitale li controlla
+VersionInfoProductName=Calam
+VersionInfoVersion={#VersioneNumeri}
+VersionInfoProductVersion={#VersioneNumeri}
+VersionInfoDescription=Calam: trascrizione locale di audio e video
+VersionInfoProductTextVersion={#Versione}
 DefaultDirName={localappdata}\Programs\Calam
 DisableDirPage=yes
 DisableProgramGroupPage=yes

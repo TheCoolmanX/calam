@@ -191,8 +191,17 @@ Passo 'Compilo Calam.exe'
 # I caratteri di Calam vanno dentro Calam.exe: la finestra di preparazione li usa prima che l'ambiente esista
 $caratteri = Join-Path $radice 'src\calam\interfaccia\caratteri'
 $risorse = 'IMFellEnglish-Regular.ttf', 'AtkinsonHyperlegibleNext.ttf' | ForEach-Object { "-resource:$caratteri\$_,$_" }
+# La versione dentro Calam.exe (Proprietà > Dettagli), uguale a quella del pacchetto: la firma digitale la controlla
+$numeri = (($versione -split '[^0-9.]')[0].Split('.') + @('0', '0', '0', '0'))[0..3] -join '.'
+$versioneCs = Join-Path $costruzione 'versione.cs'
+[IO.File]::WriteAllText($versioneCs, @(
+    'using System.Reflection;',
+    "[assembly: AssemblyVersion(""$numeri"")]",
+    "[assembly: AssemblyFileVersion(""$numeri"")]",
+    "[assembly: AssemblyInformationalVersion(""$versione"")]"
+) -join [Environment]::NewLine)
 & $csc -nologo -target:winexe -optimize+ -codepage:65001 "-win32icon:$installer\calam.ico" "-out:$app\Calam.exe" `
-    -r:System.Windows.Forms.dll -r:System.Drawing.dll @risorse "$installer\avvio\Calam.cs"
+    -r:System.Windows.Forms.dll -r:System.Drawing.dll @risorse "$installer\avvio\Calam.cs" $versioneCs
 if ($LASTEXITCODE -ne 0) { Ferma 'La compilazione di Calam.exe non è riuscita.' }
 
 # --- 4. Il resto della cartella ---------------------------------------------------------------------------------------
@@ -201,7 +210,7 @@ Copy-Item "$installer\escludi-scheda.txt", "$installer\escludi-processore.txt", 
 Copy-Item "$radice\LICENSE" "$app\LICENSE.txt"
 # le licenze dei caratteri che Calam.exe contiene
 Copy-Item "$caratteri\OFL-*.txt" $app
-Remove-Item -Recurse -Force (Join-Path $costruzione 'uv-zip'), (Join-Path $costruzione 'ffmpeg-zip')
+Remove-Item -Recurse -Force (Join-Path $costruzione 'uv-zip'), (Join-Path $costruzione 'ffmpeg-zip'), $versioneCs
 $peso = (Get-ChildItem $app -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
 Write-Host ("   {0}  ({1:N0} MB prima della compressione)" -f $app, $peso)
 
@@ -213,7 +222,7 @@ if ($SoloCartella) {
 
 # --- 5. L'installer ---------------------------------------------------------------------------------------------------
 Passo 'Compilo l''installer con Inno Setup'
-& $iscc /Q "/DVersione=$versione" "/DStaging=$app" "/O$uscita" "$installer\calam.iss"
+& $iscc /Q "/DVersione=$versione" "/DVersioneNumeri=$numeri" "/DStaging=$app" "/O$uscita" "$installer\calam.iss"
 if ($LASTEXITCODE -ne 0) { Ferma 'Inno Setup non è riuscito a compilare l''installer.' }
 $setup = Join-Path $uscita "Calam-$versione-installa.exe"
 Write-Host ''
