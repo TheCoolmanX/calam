@@ -1485,7 +1485,8 @@ function provaApi(p) {
   }
   if (prova === "pronta") voci = voci.slice(2, 4).concat({ ...base, id: "v6", nome: "Colloquio tesi 2 dicembre.m4a", durata: 2640, stato: "attesa", stima: 35, lingua: "it", lingua_scelta: true });
   const pcSenza = p.get("pc") === "processore";
-  const info = { versione: "0.2.0", prova: true, scheda: pcSenza ? null : "RTX 4060 Laptop GPU", memoria_scheda_gb: pcSenza ? null : 8, ram_gb: Number(p.get("ram")) || 16,
+  const stabile = p.has("stabile");  // per le foto del README: niente sezione Prova
+  const info = { versione: stabile ? "0.3.0" : "0.3.0b1", prova: !stabile, scheda: pcSenza ? null : "RTX 4060 Laptop GPU", memoria_scheda_gb: pcSenza ? null : 8, ram_gb: Number(p.get("ram")) || 16,
     dispositivo: pcSenza ? "cpu" : "cuda", profilo: pcSenza ? "veloce" : "preciso", profili: ["veloce", "preciso"],
     lingue: p.get("lingue") ? p.get("lingue").split(",") : [], lingue_cohere: ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"],
     tema: p.get("tema") || "chiaro", modalita: p.get("modalita") || "facile", lingua_app: p.get("lingua") || "it", lingua_sistema: "it",

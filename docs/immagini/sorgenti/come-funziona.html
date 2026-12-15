@@ -30,15 +30,16 @@
   .file { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
   .file span { align-self: flex-start; font-size: 19px; font-weight: 600; background: var(--tratto); color: var(--testo-2); border-radius: 12px; padding: 7px 14px; }
 
-  /* 2: inizio, metà, fine: un'onda sola, ascoltata in tre punti */
+  /* 2: l'onda tutta scritta, con i tratti da ricontrollare segnati sotto */
   .ascolta { position: relative; height: 92px; }
   .ascolta .onda { height: 60px; display: flex; align-items: center; justify-content: space-between; }
-  .ascolta .onda i { width: 6px; border-radius: 99px; background: var(--onda-vuota); }
-  .ascolta .onda i.sentito { background: var(--inchiostro); }
-  .ascolta small { position: absolute; top: 66px; transform: translateX(-50%); font-size: 17px; color: var(--tenue); white-space: nowrap; }
-  .esito { margin-top: 18px; display: flex; align-items: center; gap: 12px; font-size: 21px; flex-wrap: wrap; }
+  .ascolta .onda i { width: 6px; border-radius: 99px; background: var(--inchiostro); }
+  .ascolta .onda i.difficile { background: var(--quercia); }
+  .ascolta small { position: absolute; top: 68px; transform: translateX(-50%); font-size: 17px; color: var(--tenue); white-space: nowrap; }
+  .esito { margin-top: 24px; display: flex; align-items: center; gap: 12px; font-size: 21px; flex-wrap: wrap; }
   .pastiglia { font-size: 18px; font-weight: 700; border-radius: 99px; padding: 5px 14px; background: var(--ok-fondo); color: var(--ok); }
-  .freccia { width: 34px; height: 18px; stroke: var(--quercia); fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .avviso { display: flex; align-items: center; gap: 8px; color: var(--testo-2); font-size: 19px; }
+  .avviso svg { width: 22px; height: 22px; stroke: var(--quercia); fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
   .esito b { font-weight: 700; }
 
   /* 3: la cartella */
@@ -73,11 +74,11 @@
       </section>
 
       <section class="passo">
-        <div class="testa"><span class="numero">2</span><h2 data-en="Calam finds the language and picks the model">Calam riconosce la lingua e sceglie il modello</h2></div>
-        <p data-en="It listens to the start, middle and end of each file. If it is not sure, it asks you.">Ascolta inizio, metà e fine di ogni file. Se non è sicuro, te lo chiede.</p>
+        <div class="testa"><span class="numero">2</span><h2 data-en="Calam writes, in any of its languages">Calam scrive, in qualsiasi sua lingua</h2></div>
+        <p data-en="The model finds the language on its own. Calam also measures how sure it was, and tells you where to check.">Il modello riconosce da solo la lingua. Calam misura anche quanto era sicuro, e ti dice dove ricontrollare.</p>
         <div class="scena">
           <div class="ascolta" id="ascolta"></div>
-          <div class="esito"><span class="pastiglia" data-en="English 97%">inglese 97%</span><svg class="freccia" viewBox="0 0 34 18"><path d="M2 9h28M23 3l7 6-7 6"/></svg><b>Cohere Transcribe 2.0</b></div>
+          <div class="esito"><span class="pastiglia" data-en="Done in 61 s">Fatto in 61 s</span><span class="avviso"><svg viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4Z"/><path d="M12 10v4.5M12 17.2v.1"/></svg><span data-en="Hard audio: check 21:00 and 52:00">Audio difficile: ricontrolla 21:00 e 52:00</span></span></div>
         </div>
       </section>
 
@@ -98,24 +99,22 @@
 </div>
 <script>
   const en = new URLSearchParams(location.search).get("lingua") === "en";
-  const nomi = en ? ["start", "middle", "end"] : ["inizio", "metà", "fine"];
   let s = 11;
   const caso = () => (s = (s * 9301 + 49297) % 233280) / 233280;
   const a = document.getElementById("ascolta"), o = document.createElement("div"), n = 44;
   o.className = "onda"; a.append(o);
-  const finestre = [[0, 6], [19, 25], [37, 43]];
   for (let k = 0; k < n; k++) {
     const i = document.createElement("i");
     i.style.height = Math.round(12 + 44 * caso() * (0.55 + 0.45 * Math.sin(k / 4) ** 2)) + "px";
-    if (finestre.some(([da, a]) => k >= da && k <= a)) i.className = "sentito";
     o.append(i);
   }
-  requestAnimationFrame(() => {
+  requestAnimationFrame(() => {  // due tratti difficili, in color quercia, a 21:00-25:00 e 52:00-55:00 di 1h15
     const barre = o.querySelectorAll("i");
-    finestre.forEach(([da, fino], j) => {
-      const t = document.createElement("small"); t.textContent = nomi[j];
-      t.style.left = ((barre[da].offsetLeft + barre[fino].offsetLeft + 6) / 2) + "px";
-      a.append(t);
+    [[12, 14, "21:00"], [30, 32, "52:00"]].forEach(([da, fino, ora]) => {
+      const x = barre[da].offsetLeft, l = barre[fino].offsetLeft + 6 - x;
+      for (let k = da; k <= fino; k++) barre[k].className = "difficile";
+      const e = document.createElement("small"); e.textContent = ora; e.style.left = (x + l / 2) + "px";
+      a.append(e);
     });
   });
   if (en) {

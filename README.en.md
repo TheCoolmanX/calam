@@ -29,17 +29,17 @@
 ## How it works
 
 <p align="center">
-  <img src="docs/immagini/en-come-funziona.png" width="100%" alt="How it works, in three steps. One: drop in audio, video or whole folders; they wait in a queue. Two: Calam listens to the start, middle and end of each file, finds the language (English 97 percent) and picks the model (Cohere Transcribe 2.0); if it is not sure, it asks you. Three: the text is next to the audio, with the same name, plus timestamps and subtitles if you want them; nothing is overwritten.">
+  <img src="docs/immagini/en-come-funziona.png" width="100%" alt="How it works, in three steps. One: drop in audio, video or whole folders; they wait in a queue. Two: Calam writes in any of its languages; the model finds the language on its own, and Calam measures how sure it was: under the waveform two marked stretches, with the warning Hard audio: check 21:00 and 52:00. Three: the text is next to the audio, with the same name, plus timestamps and subtitles if you want them; nothing is overwritten.">
 </p>
 
 ## What it does
 
 - Transcribes audio and video files (mp3, m4a, wav, mp4, mkv, …), one at a time, whole folders too.
-- Finds the language by listening to the start, middle and end of the file. If it is unclear, it asks.
+- Finds the language on its own, while it transcribes. If needed, you choose it for each file.
 - Uses **Cohere Transcribe 2.0** for its 14 languages (Italian, English, French, German, Spanish, Portuguese,
   Greek, Dutch, Polish, Chinese, Japanese, Korean, Vietnamese, Arabic) and **Whisper** for the others (about 100).
   Without a graphics card it uses **Cohere nano** (the small version) for the same 14 languages, or the full Cohere
-  in the Accurate profile if the PC has at least 16 GB of memory.
+  if you choose "The most accurate" and the PC has at least 16 GB of memory.
 - Saves next to the audio, with the same name, the plain text (`lecture.txt`), the text with a timestamp for each
   block of speech (`lecture - orari.txt`) and subtitles (`lecture.srt`). If a file already exists it writes
   `lecture (2).txt`.
@@ -70,7 +70,7 @@
 ## Three promises
 
 <p align="center">
-  <img src="docs/immagini/en-promesse.png" width="100%" alt="Three promises, none traded away for the others. One, private and reliable: no account, no telemetry, the audio never leaves your PC. Two, the most accurate: the best model for each language. Three, very fast: with an NVIDIA graphics card one hour of audio in about a minute. The chart shows the time for one hour of audio: about 1 minute with a graphics card for all three profiles; with the processor only about 12 minutes with Accurate, 5 with Balanced and Fast.">
+  <img src="docs/immagini/en-promesse.png" width="100%" alt="Three promises, none traded away for the others. One, private and reliable: no account, no telemetry, the audio never leaves your PC. Two, the most accurate: the best model for each language. Three, very fast: with an NVIDIA graphics card one hour of audio in about a minute. The chart shows the time for one hour of audio: about 1 minute with a graphics card, always with the best model; with the processor only about 5 minutes with The fastest and 12 with The most accurate.">
 </p>
 
 On an RTX 4060 (8 GB) with Cohere, one hour of audio is transcribed in under a minute, timestamps included (a
@@ -93,8 +93,8 @@ Calam only uses NVIDIA cards and works on the processor on the others.
 ## Screens
 
 <p align="center">
-  <img src="docs/immagini/en-modelli.png" width="49%" alt="The Models screen, How to transcribe: three ready choices, Fast, Balanced and Accurate, each with a line on what changes, quality and speed ratings, and the time for one hour of audio on this PC, about 50 seconds. Accurate is selected and marked as recommended for this PC.">
-  <img src="docs/immagini/en-scuro.png" width="49%" alt="The Queue in the dark theme and in Expert mode: dark wood background, paper-coloured text. For each file the table also shows the language probability and the model, for example English 97 percent, Cohere Transcribe 2.0.">
+  <img src="docs/immagini/en-modelli.png" width="49%" alt="The Models screen on a PC without a graphics card, How to transcribe: two choices, The fastest (recommended, about 5 minutes for one hour of audio, ready) and The most accurate (about 12 minutes, 4.3 GB to download), each with a line on what changes and quality and speed ratings.">
+  <img src="docs/immagini/en-scuro.png" width="49%" alt="The Queue in the dark theme and in Expert mode: dark wood background, paper-coloured text. Three files done: one without warnings, with 0.4% uncertain words; one with the warning Hard audio; one with the warning Maybe another language, which you redo by choosing the language in its row. For each file the table also shows the model.">
 </p>
 
 - **Queue**: when it will be done, a timeline, the waveform of the current file and, on the right, the text as it is
@@ -183,7 +183,7 @@ python -m unittest discover -s tests -t .
 ```
 
 The tests use no personal recordings, only sounds generated on the spot. The images on this page are HTML pages in
-[docs/immagini/sorgenti](docs/immagini/sorgenti) and can be remade from there.
+[docs/immagini/sorgenti](docs/immagini/sorgenti), shot with Chrome: `sh docs/immagini/sorgenti/scatta.sh` remakes them all.
 
 ## Privacy
 

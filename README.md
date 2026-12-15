@@ -29,17 +29,17 @@
 ## Come funziona
 
 <p align="center">
-  <img src="docs/immagini/come-funziona.png" width="100%" alt="Come funziona, in tre passi. Uno: trascini i file, audio, video o cartelle intere, che aspettano in coda. Due: Calam ascolta inizio, metà e fine di ogni file, riconosce la lingua (inglese 97 per cento) e sceglie il modello (Cohere Transcribe 2.0); se non è sicuro, te lo chiede. Tre: trovi il testo accanto all'audio, con lo stesso nome, e se vuoi anche orari e sottotitoli; niente viene sovrascritto.">
+  <img src="docs/immagini/come-funziona.png" width="100%" alt="Come funziona, in tre passi. Uno: trascini i file, audio, video o cartelle intere, che aspettano in coda. Due: Calam scrive in qualsiasi sua lingua; il modello riconosce da solo la lingua, e Calam misura quanto era sicuro: sotto l'onda due tratti segnati, con l'avviso Audio difficile: ricontrolla 21:00 e 52:00. Tre: trovi il testo accanto all'audio, con lo stesso nome, e se vuoi anche orari e sottotitoli; niente viene sovrascritto.">
 </p>
 
 ## Cosa fa
 
 - Trascrive file audio e video (mp3, m4a, wav, mp4, mkv, …), uno alla volta, anche intere cartelle.
-- Riconosce la lingua ascoltando inizio, metà e fine del file. Se non è chiara, la chiede.
+- Riconosce la lingua da solo, mentre trascrive. Se serve, la scegli tu per ogni file.
 - Usa **Cohere Transcribe 2.0** per le sue 14 lingue (italiano, inglese, francese, tedesco, spagnolo, portoghese,
   greco, olandese, polacco, cinese, giapponese, coreano, vietnamita, arabo) e **Whisper** per le altre (circa 100).
-  Senza scheda video usa **Cohere nano** (la versione piccola) per le stesse 14 lingue, o Cohere intero nel profilo
-  Preciso se il PC ha almeno 16 GB di memoria.
+  Senza scheda video usa **Cohere nano** (la versione piccola) per le stesse 14 lingue, o Cohere intero se scegli
+  «Il più preciso» e il PC ha almeno 16 GB di memoria.
 - Salva accanto all'audio, con lo stesso nome, il testo semplice (`lezione.txt`), il testo con un orario per ogni
   blocco di parlato (`lezione - orari.txt`) e i sottotitoli (`lezione.srt`). Se un file esiste già, scrive
   `lezione (2).txt`.
@@ -70,7 +70,7 @@
 ## Tre promesse
 
 <p align="center">
-  <img src="docs/immagini/promesse.png" width="100%" alt="Tre promesse, nessuna sacrificata alle altre. Uno, privata e affidabile: niente account e niente telemetria, l'audio non lascia il PC. Due, la più precisa: il modello migliore per ogni lingua. Tre, molto veloce: con una scheda video NVIDIA un'ora di audio in circa un minuto. Il grafico mostra il tempo per un'ora di audio: circa 1 minuto con la scheda video per tutti e tre i profili; solo con il processore circa 12 minuti con Preciso, 5 con Equilibrato e Veloce.">
+  <img src="docs/immagini/promesse.png" width="100%" alt="Tre promesse, nessuna sacrificata alle altre. Uno, privata e affidabile: niente account e niente telemetria, l'audio non lascia il PC. Due, la più precisa: il modello migliore per ogni lingua. Tre, molto veloce: con una scheda video NVIDIA un'ora di audio in circa un minuto. Il grafico mostra il tempo per un'ora di audio: circa 1 minuto con la scheda video, sempre con il modello migliore; solo con il processore circa 5 minuti con Il più veloce e 12 con Il più preciso.">
 </p>
 
 Su una RTX 4060 (8 GB) con Cohere un'ora di audio si trascrive in meno di un minuto, orari compresi (una lezione
@@ -97,12 +97,12 @@ propone i modelli da scaricare, dicendo quanto pesano. Poi trascini dentro audio
 Trascrivi.
 
 <p align="center">
-  <img src="docs/immagini/benvenuto.png" width="49%" alt="Il benvenuto: Prepariamo Calam per questo PC. A sinistra il PC trovato: RTX 4060 Laptop GPU da 8 GB, 16 GB di memoria, 118 GB liberi per i modelli. A destra la domanda Come vuoi trascrivere?, con tre scelte, Veloce, Equilibrato e Preciso, ognuna con il tempo per un'ora di audio e quanto scaricare. Preciso è scelto e segnato come consigliato per questo PC. In fondo: da scaricare 9 GB, una volta sola, e il pulsante Scarica e prepara.">
-  <img src="docs/immagini/modelli.png" width="49%" alt="La schermata Modelli, nel foglio Come trascrivere: tre scelte, Veloce, Equilibrato e Preciso, ognuna con una riga che dice cosa cambia, i voti di qualità e velocità e il tempo per un'ora di audio su questo PC, circa 50 secondi. Preciso è scelto e segnato come consigliato per questo PC.">
+  <img src="docs/immagini/benvenuto.png" width="49%" alt="Il benvenuto: Prepariamo Calam per questo PC. A sinistra il PC trovato: RTX 4060 Laptop GPU da 8 GB, 16 GB di memoria, 118 GB liberi per i modelli. A destra la domanda Che lingue trascrivi?, con le 14 lingue di Cohere da segnare (qui italiano e inglese) e Un'altra lingua. Sotto, Come trascrive Calam: con la scheda video il modello migliore, circa 50 secondi per un'ora di audio, 4,3 GB da scaricare. In fondo il pulsante Scarica e prepara.">
+  <img src="docs/immagini/modelli.png" width="49%" alt="La schermata Modelli su un PC senza scheda video, nel foglio Come trascrivere: due scelte, Il più veloce (consigliata, circa 5 minuti per un'ora di audio, pronta) e Il più preciso (circa 12 minuti, da scaricare 4,3 GB), ognuna con una riga che dice cosa cambia e i voti di qualità e velocità.">
 </p>
 <p align="center">
   <img src="docs/immagini/impostazioni.png" width="49%" alt="La schermata Impostazioni: velocità e qualità, tipo di testo (pulito o parola per parola), cosa salvare (testo, testo con orari, sottotitoli), dove salvare (accanto all'audio o in una cartella) e l'avviso a fine coda.">
-  <img src="docs/immagini/scuro.png" width="49%" alt="La Coda nel tema scuro e in modalità Esperto: fondo di legno scuro, testo color carta. La tabella mostra per ogni file anche la probabilità della lingua e il modello, per esempio inglese 97 per cento, Cohere Transcribe 2.0.">
+  <img src="docs/immagini/scuro.png" width="49%" alt="La Coda nel tema scuro e in modalità Esperto: fondo di legno scuro, testo color carta. Tre file fatti: uno senza avvisi, con lo 0,4% di parole incerte; uno con l'avviso Audio difficile; uno con l'avviso Forse è un'altra lingua, che si rifà scegliendo la lingua nella riga. Per ogni file la tabella mostra anche il modello.">
 </p>
 
 - **Coda**: l'ora in cui finisce, una linea del tempo, la forma d'onda del file in corso e, a destra, il testo che
@@ -204,7 +204,7 @@ I test non usano registrazioni personali: solo suoni generati al momento.
 L'interfaccia si apre anche in un browser, con dati di prova:
 `src/calam/interfaccia/index.html?prova=1` (con `schermo=modelli`, `tema=scuro`, `modalita=esperto`, `lingua=en`).
 Le immagini di questa pagina sono pagine HTML in [docs/immagini/sorgenti](docs/immagini/sorgenti), fotografate a
-2000 px circa: si rifanno da lì.
+2000 px circa con Chrome: si rifanno tutte con `sh docs/immagini/sorgenti/scatta.sh`.
 
 ## Riservatezza
 
