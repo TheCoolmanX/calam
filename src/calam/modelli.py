@@ -22,7 +22,10 @@ WHISPER_LINGUA = WHISPER_TURBO + ("Systran/faster-whisper-large-v3", "Systran/fa
                                   "Systran/faster-whisper-base")
 WHISPER_TRASCRIZIONE = ("Systran/faster-whisper-large-v3",)
 WHISPER_SMALL = ("Systran/faster-whisper-small",)
-PARAKEET = "istupakov/parakeet-tdt-0.6b-v3-onnx"
+PARAKEET = "nvidia/parakeet-tdt-0.6b-v3"
+# Modelli che Calam usava e non usa più: se sono ancora nella sua cartella, li toglie (la 0.2.0 usava Parakeet
+# compresso, che sulle lezioni difficili perdeva metà delle parole).
+VECCHI = ("istupakov/parakeet-tdt-0.6b-v3-onnx",)
 
 
 class ModelloMancante(Exception):
@@ -93,8 +96,8 @@ def _snapshot(cartella: Path, completo: bool = True) -> Path | None:
 
 def _ha_pesi(cartella: Path) -> bool:
     """I pesi principali ci sono tutti. Hugging Face mette nella cartella un file solo quando è arrivato per intero,
-    ma un download interrotto lascia i file piccoli senza quello grande: per Cohere fp8_scales.safetensors (18 KB)
-    senza model.safetensors, per Parakeet nemo128.onnx senza codificatore e decodificatore."""
+    ma un download interrotto lascia i file piccoli senza quello grande: per esempio per Cohere fp8_scales.safetensors (18 KB)
+    senza model.safetensors."""
     indice = cartella / "model.safetensors.index.json"
     if indice.is_file():
         try:
@@ -104,5 +107,4 @@ def _ha_pesi(cartella: Path) -> bool:
         return bool(pezzi) and all((cartella / p).is_file() for p in pezzi)
     if (cartella / "model.safetensors").is_file() or (cartella / "model.bin").is_file():
         return True
-    onnx = [p.name.lower() for p in cartella.glob("*.onnx")]
-    return any("encoder" in n for n in onnx) and any("decoder" in n for n in onnx)
+    return False

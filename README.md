@@ -213,9 +213,7 @@ solo per:
 - Calam: [GPL-3.0](LICENSE). I crediti completi dell'installer sono in [installer/crediti.txt](installer/crediti.txt).
 - [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0): Apache-2.0.
 - [Whisper](https://github.com/openai/whisper) (via [faster-whisper](https://github.com/SYSTRAN/faster-whisper)): MIT.
-- [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) di NVIDIA: CC-BY-4.0. Versione ONNX
-  compressa di [istupakov](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx), con
-  [onnx-asr](https://github.com/istupakov/onnx-asr) (MIT).
+- [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) di NVIDIA: CC-BY-4.0.
 - [FFmpeg](https://ffmpeg.org) legge audio e video. L'installer ne include una build LGPL di
   [BtbN](https://github.com/BtbN/FFmpeg-Builds); FFmpeg è un marchio di Fabrice Bellard.
 - [uv](https://github.com/astral-sh/uv) di Astral (MIT o Apache-2.0) prepara Python al primo avvio.

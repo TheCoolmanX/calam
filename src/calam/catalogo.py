@@ -65,10 +65,11 @@ WHISPER_SMALL = Modello(
     "leggero: senza scheda video, le lingue che Cohere non conosce nel profilo Veloce", 490, "MIT",
     lingue="circa 100 lingue", qualita=DISCRETA, cpu=4)
 PARAKEET = Modello(
-    "parakeet", "Parakeet TDT 0.6B v3 (compresso)", (modelli.PARAKEET,),
-    "il più veloce sul processore, ma sulle lezioni vere salta interi pezzi: nessun profilo lo usa", 670, "CC-BY-4.0",
-    lingue="25 lingue europee", qualita=DISCRETA, gpu=19, cpu=17,
-    solo=("config.json", "vocab.txt", "nemo128.onnx", "*.int8.onnx"))
+    "parakeet", "Parakeet TDT 0.6B v3", (modelli.PARAKEET,),
+    "il più veloce sul processore, per 25 lingue europee", 2510, "CC-BY-4.0",
+    lingue="25 lingue europee", qualita=MOLTO_BUONA, gpu=55, cpu=15,
+    solo=("config.json", "generation_config.json", "processor_config.json", "tokenizer.json", "tokenizer_config.json",
+          "model.safetensors"))
 
 CATALOGO = (COHERE, COHERE_NANO, WHISPER_LARGE, WHISPER_TURBO, WHISPER_SMALL, PARAKEET)
 NOMI = tuple(m.nome for m in CATALOGO)

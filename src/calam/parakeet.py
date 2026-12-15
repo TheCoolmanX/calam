@@ -1,13 +1,17 @@
-"""Parakeet TDT 0.6B v3 (NVIDIA), versione compressa int8 con onnx-asr: il motore per i PC senza scheda video.
+"""Parakeet TDT 0.6B v3 (NVIDIA), il modello originale con transformers: veloce sul processore e sulla scheda video.
 
 - 25 lingue europee, riconosciute da sole (non si può indicare la lingua);
 - l'audio si taglia nelle pause in pezzi di al massimo 30 secondi: sui tratti lunghi smette di mettere la punteggiatura;
-- su questo PC: 12 volte il tempo reale sul processore, 19 sulla scheda video (dove Cohere è molto più veloce).
+- la versione compressa (int8, ONNX) usata fino alla 0.2.0 sulle lezioni difficili perdeva da metà a tre quarti
+  delle parole; l'originale no (15/12: Gambarotti 1089 parole contro 367, Cohere 1130), ed è anche più veloce
+  sul processore (circa 15 volte il tempo reale, misurato con i tagli e gli orari delle parole);
+- sulla scheda video si usa in bf16, sul processore in fp32.
 Licenza del modello: CC-BY-4.0 (va citata NVIDIA).
 """
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable
 from pathlib import Path
 
@@ -15,12 +19,13 @@ import numpy as np
 
 from calam import pause
 from calam.audio import FREQUENZA
+from calam.cohere import a_gruppi
 from calam.segmenti import Segmento, unisci_pezzi
 
 NOME = "Parakeet TDT 0.6B v3"
 LINGUE = frozenset({"bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt",
                     "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk"})
-GRUPPO = 8  # pezzi riconosciuti insieme
+GRUPPO = {"cuda": 8, "cpu": 4}  # pezzi riconosciuti insieme
 
 
 class MotoreParakeet:
@@ -28,17 +33,35 @@ class MotoreParakeet:
     lingue = LINGUE
 
     def __init__(self, cartella_modello: Path, dispositivo: str = "cpu"):
-        import onnx_asr
-        import onnxruntime
+        import torch
+        from transformers import AutoProcessor, ParakeetForTDT
+        from transformers.utils import logging
 
-        onnxruntime.set_default_logger_severity(3)  # niente avvisi tecnici nel terminale
-        if dispositivo == "cuda":
-            import torch  # noqa: F401  carica le librerie CUDA che ONNX Runtime cerca
-            fornitori = ["CUDAExecutionProvider", "CPUExecutionProvider"]
-        else:
-            fornitori = ["CPUExecutionProvider"]
-        self._modello = onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v3", cartella_modello, quantization="int8",
-                                            providers=fornitori).with_timestamps()
+        logging.set_verbosity_error()  # niente avvisi tecnici nel terminale
+        self._torch = torch
+        self._dispositivo = dispositivo
+        self._tipo = torch.bfloat16 if dispositivo == "cuda" else torch.float32
+        self._processore = AutoProcessor.from_pretrained(cartella_modello)
+        self._modello = ParakeetForTDT.from_pretrained(cartella_modello, dtype=self._tipo).to(dispositivo).eval()
+
+    def _riconosci(self, pezzi: list[np.ndarray]) -> list[tuple[str, list[dict]]]:
+        """Testo e orari dei pezzetti di parola, per ogni pezzo."""
+        torch = self._torch
+        ingresso = self._processore(pezzi, sampling_rate=FREQUENZA, return_tensors="pt")
+        ingresso = ingresso.to(self._dispositivo, dtype=self._tipo)
+        with torch.inference_mode(), warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # «max_length» e «RNN weights»: avvisi di transformers e torch, innocui
+            uscita = self._modello.generate(**ingresso, return_dict_in_generate=True)
+        risultati = []
+        for sequenza, durate in zip(uscita.sequences, uscita.durations):
+            testo, orari = self._processore.decode(sequenza.unsqueeze(0), durations=durate.unsqueeze(0),
+                                                   skip_special_tokens=True)
+            risultati.append(((testo[0] if isinstance(testo, list) else testo).strip(), orari[0]))
+        return risultati
+
+    def _libera(self) -> None:
+        if self._dispositivo == "cuda":
+            self._torch.cuda.empty_cache()
 
     def trascrivi(
         self,
@@ -52,19 +75,21 @@ class MotoreParakeet:
         """Un segmento per pezzo di parlato, con l'orario di ogni parola (Parakeet lo dà sempre, senza costi)."""
         tagli = pause.pezzi(audio)
         segmenti: list[Segmento] = []
-        for da in range(0, len(tagli), GRUPPO):
-            gruppo = tagli[da:da + GRUPPO]
-            risultati = self._modello.recognize([audio[i:f] for i, f in gruppo])
-            for (i, f), r in zip(gruppo, risultati):
+
+        def esegui(da: int, a: int) -> list[Segmento]:
+            nuovi = []
+            for (i, f), (testo, pezzetti) in zip(tagli[da:a], self._riconosci([audio[i:f] for i, f in tagli[da:a]])):
                 inizio = i / FREQUENZA
-                fini = r.end_timestamps or r.timestamps or []
-                parole = unisci_pezzi(list(zip(r.timestamps or [], fini, r.tokens or [])), inizio)
-                segmenti.append(Segmento(round(inizio, 2), round(f / FREQUENZA, 2), r.text.strip(), parole))
+                parole = unisci_pezzi([(p["start"], p["end"], p["token"]) for p in pezzetti], inizio)
+                nuovi.append(Segmento(round(inizio, 2), round(f / FREQUENZA, 2), testo, parole))
+            segmenti.extend(nuovi)
             if parziale:
                 parziale(segmenti)
-            if avanzamento:
-                avanzamento(min(da + GRUPPO, len(tagli)), len(tagli))
+            return nuovi
+
+        a_gruppi(len(tagli), GRUPPO.get(self._dispositivo, 4), esegui, libera=self._libera, avanzamento=avanzamento)
         return segmenti
 
     def chiudi(self) -> None:
         del self._modello
+        self._libera()

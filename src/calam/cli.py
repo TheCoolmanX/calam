@@ -137,7 +137,7 @@ def _parakeet(dispositivo: str):
     from calam.parakeet import NOME, MotoreParakeet
 
     cartella = modelli.trova(modelli.PARAKEET)
-    print(f"Carico {NOME} (compresso)…", flush=True)
+    print(f"Carico {NOME}…", flush=True)
     return MotoreParakeet(cartella, dispositivo)
 
 

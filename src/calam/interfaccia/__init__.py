@@ -93,6 +93,13 @@ def avvia(debug: bool = False) -> int:
     cartella_finestra = impostazioni.cartella_utente() / "finestra"
     if svuota_cache_se_cambiata(cartella_finestra):
         prova.annota("cache_pagina_svuotata")
+    try:
+        from calam import gestore
+
+        if liberati := gestore.togli_vecchi():
+            prova.annota("modelli_vecchi_tolti", mega=round(liberati / 1e6))
+    except Exception:
+        pass  # non è un motivo per non aprire la finestra
     webview.start(debug=debug, http_server=True, private_mode=False,
                   storage_path=str(cartella_finestra), icon=str(ICONA))
     return 0

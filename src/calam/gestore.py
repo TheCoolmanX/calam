@@ -319,6 +319,19 @@ def cancella(m: Modello, cartella: Path | None = None) -> int:
     return liberati
 
 
+def togli_vecchi(cartella: Path | None = None) -> int:
+    """Toglie dalla cartella di Calam (solo da lì) i modelli che Calam non usa più. Restituisce i byte liberati."""
+    cartella = modelli.cartella_calam() if cartella is None else cartella
+    liberati = 0
+    for repo in modelli.VECCHI:
+        repo_dir = cartella / cartella_repo(repo)
+        if repo_dir.exists():
+            snapshot = repo_dir / "snapshots"
+            liberati += dimensione(snapshot) if snapshot.exists() else 0
+            _togli_dalla_cache(cartella, repo)
+    return liberati
+
+
 def riscarica(m: Modello, cartella: Path | None = None, scaricatore: Callable | None = None) -> Path:
     cancella(m, cartella)
     return scarica(m, cartella, scaricatore)

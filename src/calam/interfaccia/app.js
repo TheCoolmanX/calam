@@ -1449,16 +1449,16 @@ function provaApi(p) {
     m("whisper-turbo", "Whisper Large V3 Turbo", "circa 100 lingue", "molto buona", "MIT", 1620, 120, 900, vuoto ? "manca" : "calam", { consiglio: "serve", profili: ["equilibrato", "preciso"], riconosce_lingua: true }),
     m("cohere", "Cohere Transcribe 2.0", "14 lingue", "ottima", "Apache-2.0", 4300, 48, 720, "manca", { consiglio: "facoltativo", profili: ["preciso"] }),
     m("whisper-small", "Whisper small", "circa 100 lingue", "discreta", "MIT", 490, null, 900, vuoto ? "manca" : "altrove", { consiglio: "facoltativo", profili: ["veloce"] }),
-    m("parakeet", "Parakeet TDT 0.6B v3 (compresso)", "25 lingue europee", "discreta", "CC-BY-4.0", 670, 189, 212, "manca"),
+    m("parakeet", "Parakeet TDT 0.6B v3", "25 lingue europee", "molto buona", "CC-BY-4.0", 2510, 65, 240, "manca"),
   ] : [
     m("cohere", "Cohere Transcribe 2.0", "14 lingue", "ottima", "Apache-2.0", 4300, 48, 720, vuoto ? "manca" : "calam", { consiglio: "serve", profili: ["veloce", "equilibrato", "preciso"] }),
     m("whisper-turbo", "Whisper Large V3 Turbo", "circa 100 lingue", "molto buona", "MIT", 1620, 120, 900, vuoto ? "manca" : "calam", { consiglio: "serve", profili: ["veloce", "equilibrato"], riconosce_lingua: true }),
     m("whisper-large", "Whisper Large V3", "circa 100 lingue", "molto buona", "MIT", 3090, 360, null, vuoto ? "manca" : "altrove", { consiglio: "facoltativo", profili: ["preciso"] }),
     m("cohere-nano", "Cohere Transcribe 2.0 nano", "14 lingue", "molto buona", "Apache-2.0", 920, 18, 277, "manca"),
     m("whisper-small", "Whisper small", "circa 100 lingue", "discreta", "MIT", 490, null, 900, "manca"),
-    m("parakeet", "Parakeet TDT 0.6B v3 (compresso)", "25 lingue europee", "discreta", "CC-BY-4.0", 670, 189, 212, p.get("scarico") ? "manca" : "calam"),
+    m("parakeet", "Parakeet TDT 0.6B v3", "25 lingue europee", "molto buona", "CC-BY-4.0", 2510, 65, 240, p.get("scarico") ? "manca" : "calam"),
   ];
-  if (p.get("scarico")) righe.find((x) => x.nome === "parakeet").lavoro = { cosa: "scarico", fatti: 281e6, totale: 670e6 };
+  if (p.get("scarico")) righe.find((x) => x.nome === "parakeet").lavoro = { cosa: "scarico", fatti: 1050e6, totale: 2510e6 };
   const diCohere = ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"];
   const diParakeet = ["bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "pl", "pt", "ro", "ru", "sk", "sl", "es", "sv", "uk"];
   for (const x of righe) x.codici = x.nome.startsWith("cohere") ? diCohere : x.nome === "parakeet" ? diParakeet : null;

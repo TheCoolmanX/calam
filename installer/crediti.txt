@@ -15,7 +15,7 @@ Scaricati al primo avvio, nella cartella del programma:
 - Python (Python Software Foundation License): https://www.python.org
 - PyTorch (licenza BSD): https://pytorch.org
 - I pacchetti Python di Calam elencati in pyproject.toml, ognuno con la sua licenza (Transformers, faster-whisper,
-  CTranslate2, ONNX Runtime, onnx-asr, pywebview e le loro dipendenze).
+  CTranslate2, ONNX Runtime, pywebview e le loro dipendenze).
 
 I caratteri dell'interfaccia (Atkinson Hyperlegible Next, IM Fell English) hanno la licenza SIL Open Font License:
 Calam.exe li contiene per la finestra di preparazione; i testi delle licenze sono nei file OFL-*.txt.

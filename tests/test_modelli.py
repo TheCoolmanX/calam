@@ -55,16 +55,21 @@ class Trova(unittest.TestCase):
         (snap / "model-00002-of-00002.safetensors").write_bytes(b"0")
         self.assertEqual(modelli.trova("X/m", [self.a, self.b]), snap)
 
-    def test_onnx_servono_codificatore_e_decodificatore(self):
-        # Parakeet: nemo128.onnx è piccolo e può arrivare da solo
-        snap = finto_modello(self.a, "X/m", pesi="nemo128.onnx")
+    def test_vecchio_parakeet_compresso_non_basta(self):
+        # i file ONNX della versione compressa non sono un modello che Calam sa usare
+        finto_modello(self.a, "X/m", pesi="encoder-model.int8.onnx")
         with self.assertRaises(modelli.ModelloMancante):
             modelli.trova("X/m", [self.a, self.b])
-        (snap / "encoder-model.int8.onnx").write_bytes(b"0")
-        with self.assertRaises(modelli.ModelloMancante):
-            modelli.trova("X/m", [self.a, self.b])
-        (snap / "decoder_joint-model.int8.onnx").write_bytes(b"0")
-        self.assertEqual(modelli.trova("X/m", [self.a, self.b]), snap)
+
+    def test_togli_i_modelli_vecchi(self):
+        from calam import gestore
+
+        vecchio = finto_modello(self.a, modelli.VECCHI[0], pesi="encoder-model.int8.onnx")
+        nuovo = finto_modello(self.a, modelli.PARAKEET, commit="def")  # impronte diverse, come nella realtà
+        self.assertEqual(gestore.togli_vecchi(self.a), 3)  # config.json (2 byte) e il file finto (1 byte)
+        self.assertFalse(vecchio.exists())
+        self.assertTrue(nuovo.exists())
+        self.assertEqual(gestore.togli_vecchi(self.a), 0)
 
     def test_primo_disponibile(self):
         snap = finto_modello(self.b, "X/grande")

@@ -14,10 +14,6 @@ dependencies = [
     "sentencepiece>=0.2",
     "huggingface-hub>=1",
     "faster-whisper>=1.2.1",
-    "onnx-asr>=0.13",
-    # ONNX Runtime per la scheda video: la 1.26 è l'ultima per CUDA 12 (dalla 1.27 serve CUDA 13).
-    # Sostituisce onnxruntime (per processore), che faster-whisper chiederebbe e che va escluso: vedi sotto.
-    "onnxruntime-gpu>=1.21,<1.27",
     # La finestra: una pagina HTML locale nel motore di Edge (WebView2) che Windows ha già
     "pywebview>=6.2",
 ]
@@ -34,10 +30,6 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/calam"]
-
-[tool.uv]
-# onnxruntime e onnxruntime-gpu installano lo stesso modulo: si tiene solo quello per la scheda video
-override-dependencies = ["onnxruntime; sys_platform == 'never'"]
 
 # PyTorch per schede NVIDIA (CUDA 12.8). L'installer sceglierà la versione per processore sui PC senza scheda video.
 [tool.uv.sources]

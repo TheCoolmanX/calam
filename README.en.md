@@ -191,9 +191,7 @@ Calam sends nobody your audio, your texts or data about you: no account and no t
 - Calam: [GPL-3.0](LICENSE). Full installer credits in [installer/crediti.txt](installer/crediti.txt).
 - [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0): Apache-2.0.
 - [Whisper](https://github.com/openai/whisper) (via [faster-whisper](https://github.com/SYSTRAN/faster-whisper)): MIT.
-- [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA: CC-BY-4.0. Compressed ONNX
-  version by [istupakov](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx), with
-  [onnx-asr](https://github.com/istupakov/onnx-asr) (MIT).
+- [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA: CC-BY-4.0.
 - [FFmpeg](https://ffmpeg.org) reads audio and video. The installer includes an LGPL build by
   [BtbN](https://github.com/BtbN/FFmpeg-Builds); FFmpeg is a trademark of Fabrice Bellard.
 - [uv](https://github.com/astral-sh/uv) by Astral (MIT or Apache-2.0) sets up Python on first launch.
