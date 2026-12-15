@@ -859,10 +859,10 @@ namespace Calam
                 soloProcessore.Visible = notaProcessore.Visible = false;
             }
             t.Append("\n\n");
-            t.Append(Testi.T("Poi scegli Veloce, Equilibrato o Preciso, con i tempi per questo PC, e Calam scarica il modello " +
-                             "di trascrizione. Dopo, internet non serve più.",
-                             "Then you choose Fast, Balanced or Accurate, with the times for this PC, and Calam downloads the " +
-                             "transcription model. After that no internet is needed."));
+            t.Append(Testi.T("Poi segni le lingue che trascrivi e Calam scarica il modello di trascrizione, con i tempi per " +
+                             "questo PC. Dopo, internet non serve più.",
+                             "Then you tick the languages you transcribe and Calam downloads the transcription model, with " +
+                             "the times for this PC. After that no internet is needed."));
             if (ripresa)
                 t.Append(Testi.T(" La preparazione si era interrotta: riparte da dove era arrivata.",
                                  " The setup was interrupted: it will resume where it stopped."));

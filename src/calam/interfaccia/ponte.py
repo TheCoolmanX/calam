@@ -4,8 +4,8 @@ pywebview espone a JavaScript i metodi pubblici di `Ponte` come `window.pywebvie
 restituisce una promessa. Quello che succede durante il lavoro arriva alla pagina come eventi:
 `calam.evento({tipo: ...})`. Tutto lo stato interno ha nomi con il trattino basso, così pywebview non lo espone.
 
-Stati di un file in coda: attesa, lingua (la sto riconoscendo), corso, fatto, errore, saltato, annullato,
-chiedi (lingua incerta: la sceglie chi usa Calam).
+Stati di un file in coda: attesa, corso, fatto, errore, saltato, annullato. La lingua di un file è quella scelta a
+mano, oppure None: la riconosce il modello (Cohere) mentre trascrive.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
-from calam import __version__, audio, catalogo, gestore, impostazioni, misure, modelli, pc, prova, prova_pc, scelta, segmenti, uscite
+from calam import __version__, audio, catalogo, cohere, gestore, impostazioni, misure, modelli, pc, prova, prova_pc, scelta, segmenti, uscite
 from calam.coda import Annullata, Coda, Opzioni, Stato, Voce
 from calam.interfaccia import servizi
 
@@ -47,8 +47,9 @@ SCELTE: dict[str, tuple] = {
     "aggiornamenti": (bool, True),
     "anteprime": (bool, False),  # offre anche le versioni di prova (pre-release)
     "benvenuto_fatto": (bool, False),
-    "prepara": (bool, True),   # si porta avanti (lingua e modello) appena ci sono file in coda
+    "prepara": (bool, True),   # carica il modello appena ci sono file in coda
 }
+LINGUE_MAX = 20  # quante lingue si possono segnare nel benvenuto («Che lingue trascrivi?»)
 RIPOSO = 600.0  # secondi senza lavorare dopo i quali il modello tenuto caricato si lascia (libera la scheda video)
 FORMATI_BASE = ("txt",)
 GLOSSARIO_MAX = 600  # caratteri: Whisper ne usa comunque al massimo metà della sua finestra di suggerimento
@@ -56,12 +57,15 @@ TRANSITORI = ("onda", "partito")  # campi di una voce che non si ricordano alla 
 
 _PAROLE = {
     "it": {"file": "Trascritto: {nome}", "coda": "Coda finita", "coda_testo": "{n} file trascritti.",
-           "coda_uno": "1 file trascritto.", "coda_errori": " {n} da controllare.",
-           "chiedi": "Lingua incerta: {nome}", "chiedi_testo": "Apri Calam e scegli la lingua."},
+           "coda_uno": "1 file trascritto.", "coda_errori": " {n} da controllare."},
     "en": {"file": "Transcribed: {nome}", "coda": "Queue finished", "coda_testo": "{n} files transcribed.",
-           "coda_uno": "1 file transcribed.", "coda_errori": " {n} to check.",
-           "chiedi": "Uncertain language: {nome}", "chiedi_testo": "Open Calam and choose the language."},
+           "coda_uno": "1 file transcribed.", "coda_errori": " {n} to check."},
 }
+
+
+def _codice(c) -> bool:
+    """Un codice di lingua ammesso: due o tre lettere minuscole (it, en, yue)."""
+    return isinstance(c, str) and 2 <= len(c) <= 3 and c.isascii() and c.isalpha() and c.islower()
 
 
 def _codici(modello: str) -> list[str] | None:
@@ -237,6 +241,8 @@ class Ponte:
         valori["cartella_uscita"] = uscita if isinstance(uscita, str) and uscita else None
         glossario = salvati.get("glossario")
         valori["glossario"] = glossario[:GLOSSARIO_MAX] if isinstance(glossario, str) else ""
+        lingue = salvati.get("lingue")
+        valori["lingue"] = [c for c in lingue if _codice(c)][:LINGUE_MAX] if isinstance(lingue, list) else []
         return valori
 
     def _trascrittori(self) -> tuple[str, ...]:
@@ -252,13 +258,20 @@ class Ponte:
     def _profilo(self, dispositivo: str | None = None) -> str:
         return self._valori()["profilo"]
 
+    def _lingua_breve(self) -> str | None:
+        """La lingua per i file cortissimi, dove la lingua automatica sbaglia: la prima che Cohere conosce tra quelle
+        segnate nel benvenuto, altrimenti quella di Calam."""
+        from calam import cohere
+
+        return next((c for c in self._valori()["lingue"] + [self._lingua_app()] if c in cohere.LINGUE), None)
+
     def _lingua_app(self) -> str:
         scelta_ = self._valori()["lingua_app"]
         return servizi.lingua_di_windows() if scelta_ == "sistema" else scelta_
 
     def _opzioni(self) -> Opzioni:
         v = self._valori()
-        return Opzioni(pulita=v["pulita"], intestazione=v["intestazione"],
+        return Opzioni(pulita=v["pulita"], intestazione=v["intestazione"], lingua_breve=self._lingua_breve(),
                        cartella_uscita=Path(v["cartella_uscita"]) if v["cartella_uscita"] else None,
                        formati=tuple(v["formati"]), glossario=v["glossario"])
 
@@ -283,6 +296,7 @@ class Ponte:
             "profilo_di_base": scelta.predefinito(dispositivo),
             **valori,
             "lingua_sistema": servizi.lingua_di_windows(),
+            "lingue_cohere": sorted(cohere.LINGUE),
             "cartella_modelli": str(modelli.cartella_calam()),
             "lavora": self._lavora.locked(),
             "in_pausa": self._pausa.is_set(),
@@ -297,6 +311,12 @@ class Ponte:
             if not formati:
                 return False
             impostazioni.salva(formati=formati)
+            return True
+        if chiave == "lingue":
+            if not isinstance(valore, list) or not all(_codice(c) for c in valore):
+                return False
+            impostazioni.salva(lingue=list(dict.fromkeys(valore))[:LINGUE_MAX])
+            prova.annota("impostazione", chiave=chiave, valore=list(dict.fromkeys(valore))[:LINGUE_MAX])
             return True
         if chiave == "glossario":
             if not isinstance(valore, str):
@@ -470,14 +490,15 @@ class Ponte:
 
     def _voce_nuova(self, f: Path) -> dict:
         return {"id": f"v{next(self._numeri)}", "nome": f.name, "percorso": str(f), "durata": 0.0,
-                "stima": None, "stato": "attesa", "lingua": None, "sicurezza": None, "lingua_scelta": False,
-                "candidate": [], "motore": None, "titolo_motore": None, "fatti": 0, "pezzi": 0, "uscite": [],
-                "messaggio": "", "codice": None, "secondi": 0.0, "onda": None, "partito": None, "modello_scelto": None}
+                "stima": None, "stato": "attesa", "lingua": None, "lingua_scelta": False,
+                "motore": None, "titolo_motore": None, "fatti": 0, "pezzi": 0, "uscite": [],
+                "messaggio": "", "codice": None, "secondi": 0.0, "onda": None, "partito": None, "modello_scelto": None,
+                "avviso": None, "incerte": None, "tratti": []}
 
     def togli(self, id: str) -> bool:
         with self._blocco:
             voce = self._voci.get(id)
-            if voce is None or voce["stato"] in ("lingua", "corso"):
+            if voce is None or voce["stato"] == "corso":
                 return False
             del self._voci[id]
             self._salva_coda()
@@ -502,13 +523,27 @@ class Ponte:
             self._salva_coda()
         return True
 
+    @staticmethod
+    def _si_cambia(voce: dict | None) -> bool:
+        """Lingua e modello si cambiano nei file non ancora trascritti, e in quelli fatti con un avviso (la
+        trascrizione sembra sbagliata): cambiandoli il file torna in attesa e si trascrive di nuovo."""
+        return voce is not None and (voce["stato"] in ("attesa", "saltato", "errore", "annullato")
+                                     or (voce["stato"] == "fatto" and bool(voce.get("avviso"))))
+
+    @staticmethod
+    def _da_rifare(voce: dict) -> dict:
+        """Quello che si azzera quando un file fatto torna in attesa."""
+        if voce["stato"] != "fatto":
+            return {}
+        return {"fatti": 0, "pezzi": 0, "uscite": [], "secondi": 0.0, "avviso": None, "incerte": None, "tratti": []}
+
     def imposta_lingua(self, id: str, codice: str | None) -> dict | None:
-        """Sceglie a mano la lingua di un file non ancora trascritto (None = la riconosce Calam)."""
+        """Sceglie a mano la lingua di un file (None = automatica: la riconosce il modello). Vedi _si_cambia."""
         with self._blocco:
             voce = self._voci.get(id)
-            if voce is None or voce["stato"] not in ("attesa", "chiedi", "saltato", "errore", "annullato"):
+            if not self._si_cambia(voce):
                 return None
-            if codice is not None and (not isinstance(codice, str) or not 2 <= len(codice) <= 3):
+            if codice is not None and not _codice(codice):
                 return None
             if self._lavora.locked():
                 # una copia: il giro in corso, che ha già preparato questo file con la lingua vecchia, lo salta
@@ -518,18 +553,18 @@ class Ponte:
             a_mano = voce.get("modello_scelto")
             if a_mano and codice and not scelta.conosce(a_mano, codice, self._lingue_whisper()):
                 voce["modello_scelto"] = None  # il modello scelto a mano non conosce la lingua nuova
-            voce.update(lingua=codice, lingua_scelta=codice is not None, sicurezza=None, candidate=[],
-                        stato="attesa", messaggio="", codice=None, motore=None, titolo_motore=None, stima=None)
+            voce.update(lingua=codice, lingua_scelta=codice is not None, messaggio="", codice=None,
+                        motore=None, titolo_motore=None, stima=None, **self._da_rifare(voce), stato="attesa")
             self._ristima()
             self._salva_coda()
             return dict(voce)
 
     def imposta_modello(self, id: str, nome: str | None) -> dict | None:
-        """Sceglie a mano il modello di un file non ancora trascritto (None = lo sceglie Calam, secondo lingua e
-        profilo). Deve conoscere la lingua del file, se la lingua si sa già."""
+        """Sceglie a mano il modello di un file (None = lo sceglie Calam, secondo lingua e profilo). Deve conoscere
+        la lingua del file, se la lingua è scelta. Vedi _si_cambia."""
         with self._blocco:
             voce = self._voci.get(id)
-            if voce is None or voce["stato"] not in ("attesa", "chiedi", "saltato", "errore", "annullato"):
+            if not self._si_cambia(voce):
                 return None
             if nome is not None:
                 if nome not in self._trascrittori():
@@ -539,9 +574,8 @@ class Ponte:
             if self._lavora.locked():  # come per la lingua: una copia, che il giro in corso salta
                 voce = self._voci[id] = dict(voce)
                 self._ancora = True
-            voce.update(modello_scelto=nome, motore=None, titolo_motore=None, stima=None, messaggio="", codice=None)
-            if voce["stato"] != "chiedi":
-                voce["stato"] = "attesa"
+            voce.update(modello_scelto=nome, motore=None, titolo_motore=None, stima=None, messaggio="", codice=None,
+                        **self._da_rifare(voce), stato="attesa")
             self._ristima()
             self._salva_coda()
             return dict(voce)
@@ -677,29 +711,14 @@ class Ponte:
         if pronta is None or pronta[0] != chiave:
             coda = crea()
             coda.motori = {nome: (lambda nome=nome, f=f: self._caldi.prendi(nome, f)) for nome, f in coda.motori.items()}
-            coda.crea_riconoscitore = (lambda crea=coda.crea_riconoscitore, d=dispositivo: self._riconoscitore(crea, d))
             pronta = self._coda_pronta = (chiave, coda)
         return pronta[1], dispositivo
-
-    def _riconoscitore(self, crea: Callable[[], object], dispositivo: str):
-        """Chi riconosce la lingua: il Whisper già caricato per trascrivere, se è uno dei grandi (niente secondo
-        modello da caricare, e niente da ricaricare dopo); altrimenti il riconoscitore suo, lasciando prima il
-        modello caricato se si lavora sulla scheda video (insieme ne stringono la memoria)."""
-        from calam.lingua import RiconoscitoreLingua
-
-        modello = getattr(self._caldi.motore, "modello_whisper", None)
-        if modello is not None:
-            prova.annota("lingua_con", modello=self._caldi.nome)
-            return RiconoscitoreLingua.da_modello(modello)
-        if dispositivo == "cuda":
-            self._caldi.lascia()
-        return crea()
 
     # --- portarsi avanti -----------------------------------------------------------------------------------------
 
     def _prepara(self) -> None:
-        """Si porta avanti in un filo a parte: riconosce la lingua dei file in attesa e carica il modello del primo,
-        così «Trascrivi» parte subito. È solo un anticipo: se qualcosa non va, se ne occupa il giro vero."""
+        """Si porta avanti in un filo a parte: carica il modello del primo file in attesa, così «Trascrivi» parte
+        subito. È solo un anticipo: se qualcosa non va, se ne occupa il giro vero."""
         if not self._prepara_attiva or self._lavora.locked() or not self._valori()["prepara"]:
             return
         with self._blocco:
@@ -730,39 +749,8 @@ class Ponte:
         fermo = self._prepara_ferma.is_set
         coda, dispositivo = self._coda()   # la prima volta prepara anche la scheda video (qualche secondo)
         with self._blocco:
-            senza = [dict(v) for v in self._voci.values() if v["stato"] == "attesa" and not v["lingua"]]
-        if senza and not fermo():
-            self._manda({"tipo": "prepara", "cosa": "lingua"})
-            riconoscitore = coda.crea_riconoscitore()   # vedi _riconoscitore
-            try:
-                for copia in senza:
-                    if fermo():
-                        break
-                    try:
-                        with prova.Cronometro() as c:
-                            lingua = riconoscitore.rileva(Path(copia["percorso"]), copia["durata"])
-                    except Exception:
-                        continue  # un file che non si legge: lo dirà il giro vero
-                    prova.annota("lingua", dispositivo=dispositivo, secondi=c.secondi, durata=round(copia["durata"] or 0),
-                                 lingua=lingua.codice, sicurezza=round(lingua.sicurezza, 2), incerta=lingua.incerta)
-                    with self._blocco:
-                        v = self._voci.get(copia["id"])
-                        if v is None or v["stato"] != "attesa" or v["lingua"]:
-                            continue
-                        v.update(lingua=lingua.codice, sicurezza=round(lingua.sicurezza, 2),
-                                 candidate=list(dict.fromkeys((lingua.codice,) + tuple(lingua.tratti))))
-                        if lingua.incerta:
-                            v.update(stato="chiedi", codice="lingua_incerta")
-                        self._ristima()
-                        self._salva_coda()
-                        self._manda({"tipo": "voce", "voce": dict(v)})
-            finally:
-                riconoscitore.chiudi()
-        if fermo():
-            return
-        with self._blocco:
-            prima = next((dict(v) for v in self._voci.values() if v["stato"] == "attesa" and v["lingua"]), None)
-        if prima is None:
+            prima = next((dict(v) for v in self._voci.values() if v["stato"] == "attesa"), None)
+        if prima is None or fermo():
             return
         a_mano = prima.get("modello_scelto")
         nome = a_mano if a_mano in coda.motori else coda.scegli(prima["lingua"])
@@ -824,8 +812,6 @@ class Ponte:
             while not self._ferma.is_set():
                 with self._blocco:
                     giro = [v for v in self._voci.values() if v["stato"] == "attesa"]
-                    for v in giro:
-                        v["stato"] = "attesa" if v["lingua"] else "lingua"
                 if not giro:
                     break
                 self._ancora = False
@@ -838,10 +824,6 @@ class Ponte:
                             prossimo=racconta.prossimo,
                             modelli={Path(v["percorso"]): v["modello_scelto"] for v in giro if v.get("modello_scelto")})
                 with self._blocco:
-                    for v in giro:  # fermata a metà riconoscimento: tornano in attesa
-                        if v["stato"] == "lingua":
-                            v["stato"] = "attesa"
-                            self._manda({"tipo": "voce", "voce": v})
                     self._salva_coda()
                 if not racconta.cambiate and not self._ancora:  # niente è andato avanti: meglio fermarsi
                     break
@@ -851,7 +833,7 @@ class Ponte:
             mancano = [m.nome for m in catalogo.tutti() if set(m.repos) & set(getattr(e, "repos", ()))]
             with self._blocco:
                 for v in giro or list(self._voci.values()):  # senza giro: non è partito niente, vale per tutti
-                    if v["stato"] in ("attesa", "lingua", "corso"):
+                    if v["stato"] in ("attesa", "corso"):
                         v.update(stato="errore", messaggio=_prima_riga(e),
                                  codice="modello_mancante" if isinstance(e, modelli.ModelloMancante) else None)
                         if mancano:
@@ -883,7 +865,7 @@ class Ponte:
         with self._blocco:
             stati = [v["stato"] for v in self._voci.values() if v["id"] in self._giro_fatti]
         fatti = stati.count("fatto")
-        guasti = stati.count("errore") + stati.count("chiedi")
+        guasti = stati.count("errore")
         if not fatti and not guasti:
             return
         testo = p["coda_uno"] if fatti == 1 else p["coda_testo"].format(n=fatti)
@@ -921,8 +903,12 @@ class Ponte:
                 continue
             f = Path(s["percorso"])
             voce = self._voce_nuova(f) | {k: v for k, v in s.items() if k not in TRANSITORI}
-            if voce["stato"] in ("lingua", "corso"):  # Calam è stata chiusa a metà: si rifà da capo
+            if voce["stato"] in ("lingua", "corso", "chiedi"):  # chiusa a metà (o stati della 0.2.x): da capo
                 voce.update(stato="attesa", fatti=0, pezzi=0)
+            if not voce.get("lingua_scelta"):  # fino alla 0.2.x la lingua la riconosceva Whisper: ora è automatica
+                voce["lingua"] = None
+            for vecchia in ("sicurezza", "candidate"):
+                voce.pop(vecchia, None)
             if voce["stato"] != "fatto" and not f.is_file():
                 continue  # il file non c'è più
             numero = str(voce["id"]).lstrip("v")
@@ -935,7 +921,7 @@ class Ponte:
     def modelli(self) -> dict:
         p = self._computer()
         dispositivo = self._dispositivo()
-        servono, facoltativi = pc.consigliati(p)
+        servono, facoltativi = pc.consigliati(p, self._valori()["lingue"], self._profilo())
         cartella = modelli.cartella_calam()
         viste = misure.leggi()
 
@@ -958,19 +944,31 @@ class Ponte:
                 "doppie": len(s.altrove) if s.in_calam else max(0, len(s.altrove) - 1),
                 "consiglio": "serve" if m in servono else "facoltativo" if m in facoltativi else None,
                 "profili": [nome for nome in scelta.PROFILI_NOMI if m.nome in scelta.PROFILI[(dispositivo, nome)]],
-                "riconosce_lingua": m.repo in modelli.WHISPER_TURBO and not m.aggiunto,
                 "codici": _codici(m.nome),
                 "lavoro": self._lavori.get(m.nome),
             })
         return {"cartella": str(cartella), "libero_gb": round(pc.libero_mb(cartella) / 1024, 1),
                 "fissata": bool(os.environ.get("CALAM_MODELLI")), "avviso_buzz": gestore.AVVISO_BUZZ,
                 "scelte": {nome: list(scelta.ordine(dispositivo, nome, self._computer().ram_mb)) for nome in scelta.PROFILI_NOMI},
+                "servono": {nome: [m.nome for m in pc.consigliati(p, self._valori()["lingue"], nome)[0]]
+                            for nome in scelta.PROFILI_NOMI},
+                "lingue_pronte": self._lingue_pronte(),
                 **self._voti(dispositivo, ora, viste), "corretti": misure.fattore(dispositivo, viste) is not None,
                 "prova": {"fattore": misure.prova(dispositivo, viste), "in_corso": self._prova_filo is not None},
                 "righe": righe}
 
+    def _lingue_pronte(self) -> list[str] | None:
+        """Le lingue che i modelli sul disco sanno trascrivere (quelle di Cohere sempre: è il modello di base).
+        None se c'è un Whisper: le conosce quasi tutte."""
+        from calam import cohere, parakeet
+
+        presenti = {s.modello.nome for s in gestore.stato() if s.in_calam or s.altrove}
+        if presenti & set(scelta.WHISPER_TUTTI) or any(m.nome in presenti for m in catalogo.aggiunti()):
+            return None
+        return sorted(cohere.LINGUE | (parakeet.LINGUE if scelta.PARAKEET in presenti else frozenset()))
+
     def _voti(self, dispositivo: str, ora: Callable[[str, str], int | None], viste: dict) -> dict:
-        """Per le tre scelte pronte: voto di qualità e di velocità (da 1 a 5) su questo PC, quale consigliamo, e se
+        """Per le due scelte pronte: voto di qualità e di velocità (da 1 a 5) su questo PC, quale consigliamo, e se
         fuori dalle scelte pronte c'è un modello più preciso di quello di Preciso (si sceglie in Esperto).
 
         Il consiglio è quello generale finché non si sa quanto è veloce questo PC: dalla prova del PC o dalle
@@ -1189,7 +1187,6 @@ class _Racconta:
         self.cambiate = 0
         self._mandati: list[list] = []   # i blocchi di testo già mandati per il file in corso
         self._ultimo_testo = 0.0
-        self._da_chiedere: set[str] = set()
 
     def _voce(self, v: Voce) -> dict:
         return self.voci[str(v.file)]
@@ -1206,16 +1203,6 @@ class _Racconta:
                     return per_percorso[d["percorso"]]
         return None
 
-    def lingua_trovata(self, v: Voce) -> None:
-        d = self._voce(v)
-        d.update(lingua=v.lingua.codice, sicurezza=round(v.lingua.sicurezza, 2), durata=v.durata, stato="attesa",
-                 candidate=list(dict.fromkeys((v.lingua.codice,) + tuple(v.lingua.tratti))))
-        self._manda(d)
-
-    def conferma_lingua(self, v: Voce) -> str | None:
-        self._da_chiedere.add(str(v.file))  # non blocca la coda: lo chiede alla pagina e va avanti con gli altri
-        return None
-
     def _aspetta(self, d: dict) -> None:
         """La pausa: aspetta qui finché non si riprende; poi, se il file è stato annullato, lo lascia."""
         while self.ponte._pausa.is_set() and self.ponte._annulla != d["id"]:
@@ -1226,7 +1213,7 @@ class _Racconta:
     def inizio(self, v: Voce, indice: int, totale: int) -> None:
         d = self._voce(v)
         self._mandati = []
-        d.update(stato="corso", motore=v.motore, fatti=0, pezzi=0, codice=None,
+        d.update(stato="corso", motore=v.motore, fatti=0, pezzi=0, codice=None, avviso=None, incerte=None, tratti=[],
                  stima=scelta.stima_secondi(v.durata, v.motore, self.dispositivo) if v.motore else None)
         m = Ponte._modello(v.motore)
         d["titolo_motore"] = m.titolo if m else v.motore
@@ -1255,7 +1242,7 @@ class _Racconta:
         if adesso - self._ultimo_testo < INTERVALLO_TESTO:
             return
         self._ultimo_testo = adesso
-        blocchi = [[round(b.inizio), b.testo] for b in segmenti.blocchi(finora, v.lingua.codice if v.lingua else "")]
+        blocchi = [[round(b.inizio), b.testo] for b in segmenti.blocchi(finora, v.lingua or "")]
         da = next((i for i, (a, b) in enumerate(zip(self._mandati, blocchi)) if a != b),
                   min(len(self._mandati), len(blocchi)))
         if da == len(blocchi) == len(self._mandati):
@@ -1279,21 +1266,22 @@ class _Racconta:
                 d.update(stato="attesa", messaggio="", fatti=0, pezzi=0)
             else:
                 d["codice"] = "annullato"
-        elif v.stato is Stato.SALTATO and str(v.file) in self._da_chiedere:
-            d.update(stato="chiedi", codice="lingua_incerta")
-            ponte._avvisa("notifica_coda", parole["chiedi"].format(nome=d["nome"]), parole["chiedi_testo"])
         elif v.stato is Stato.SALTATO and v.motore is None and v.lingua:
             d["codice"] = "nessun_modello"
         elif v.stato is Stato.ERRORE:
             d["codice"] = v.tipo_errore
             ponte._da_lasciare = v.tipo_errore != "illeggibile"  # un file rotto non c'entra con il modello
         elif v.stato is Stato.FATTO:
+            g = v.giudizio
+            d.update(avviso=g.avviso if g else None, incerte=g.incerte if g else None,
+                     tratti=[[round(a), round(b)] for a, b in g.tratti] if g else [])
             if v.motore:
                 misure.registra(v.motore, self.dispositivo, v.durata, v.secondi)  # le prossime stime usano questo PC
             ponte._avvisa("notifica_file", parole["file"].format(nome=d["nome"]),
                           Path(d["uscite"][0]).name if d["uscite"] else "")
         prova.annota("file", stato=d["stato"], modello=v.motore, dispositivo=self.dispositivo,
-                     lingua=v.lingua.codice if v.lingua else None, durata=round(v.durata or 0),
+                     lingua=v.lingua, durata=round(v.durata or 0),
+                     incerte=v.giudizio.incerte if v.giudizio else None, avviso=v.giudizio.avviso if v.giudizio else None,
                      secondi=round(v.secondi or 0, 1), tipo_errore=getattr(v, "tipo_errore", None),
                      messaggio=v.messaggio if v.stato is Stato.ERRORE else None)
         self._manda(d)

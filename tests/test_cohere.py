@@ -1,6 +1,8 @@
 import unittest
 
-from calam.cohere import MemoriaEsaurita, a_gruppi, gruppo_per_memoria, memoria_finita
+import numpy as np
+
+from calam.cohere import INCERTO, MemoriaEsaurita, _registro, a_gruppi, blocchi, gruppo_per_memoria, memoria_finita, unisci
 
 
 class Finita(Exception):
@@ -76,3 +78,52 @@ class Memoria(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Blocchi(unittest.TestCase):
+    """L'audio lungo si prepara a blocchi: oltre le 2h35 il processore di Cohere tutto insieme si chiudeva di colpo."""
+
+    def test_corto_resta_intero(self):
+        audio = np.ones(16000 * 10, dtype=np.float32)
+        self.assertEqual(len(blocchi(audio, 16000, blocco=60)), 1)
+
+    def test_lungo_si_taglia_nella_pausa_e_non_perde_niente(self):
+        audio = np.ones(16000 * 250, dtype=np.float32)
+        audio[16000 * 95:16000 * 96] = 0       # una pausa nell'ultimo «minuto» del primo blocco (cerca 30 s)
+        parti = blocchi(audio, 16000, blocco=100, cerca=30)
+        self.assertEqual(sum(len(x) for x in parti), len(audio))
+        self.assertTrue(all(len(x) <= 16000 * 100 for x in parti))
+        self.assertTrue(95 <= len(parti[0]) / 16000 <= 96)   # taglio dentro la pausa
+        self.assertTrue(np.array_equal(np.concatenate(parti), audio))
+
+
+class Unisci(unittest.TestCase):
+    def test_allunga_e_mette_in_fila(self):
+        import torch
+
+        a = {"input_features": torch.ones(2, 5, 3), "attention_mask": torch.ones(2, 5, dtype=torch.bool),
+             "decoder_input_ids": torch.zeros(2, 6, dtype=torch.long), "audio_chunk_index": [(0, 0), (0, 1)]}
+        b = {"input_features": torch.ones(1, 3, 3), "attention_mask": torch.ones(1, 3, dtype=torch.bool),
+             "decoder_input_ids": torch.zeros(1, 6, dtype=torch.long), "audio_chunk_index": [(0, 0)]}
+        x = unisci(torch, [a, b], vuoto=0.0)
+        self.assertEqual(tuple(x["input_features"].shape), (3, 5, 3))
+        self.assertEqual(x["attention_mask"].sum(-1).tolist(), [5, 5, 3])   # l'allungato resta fuori dalla maschera
+        self.assertEqual(x["input_features"][2, 3:].abs().sum().item(), 0)
+        self.assertEqual(tuple(x["decoder_input_ids"].shape), (3, 6))
+        self.assertNotIn("audio_chunk_index", x)
+        self.assertIs(unisci(torch, [a]), a)
+
+
+class Registro(unittest.TestCase):
+    def test_quota_di_pezzi_incerti_senza_i_simboli_speciali(self):
+        import torch
+
+        r = _registro(torch)
+        sicuro, incerto = torch.tensor([[9.0, 0, 0, 0]]), torch.tensor([[1.0, 1.0, 1.0, 1.0]])   # 100% e 25%
+        ids = torch.tensor([[2]])
+        for punteggi, scelto in ((sicuro, 0), (incerto, 1), (incerto, 3)):
+            r(ids, punteggi)
+            ids = torch.cat([ids, torch.tensor([[scelto]])], 1)
+        quote = r.quote(ids, speciali={3})    # il 3 (fine) non conta: restano un sicuro e un incerto
+        self.assertEqual(quote, [0.5])
+        self.assertLess(torch.log(torch.tensor(0.25)).item(), INCERTO)

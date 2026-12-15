@@ -50,15 +50,15 @@ COHERE = Modello(
     lingue="14 lingue", qualita=OTTIMA, gpu=75, cpu=5, salta=("assets/*", "tests/*"))
 COHERE_NANO = Modello(
     "cohere-nano", "Cohere Transcribe 2.0 nano", (modelli.COHERE_NANO,),
-    "versione piccola di Cohere: senza scheda video è il modello di Veloce ed Equilibrato", 920, "Apache-2.0",
+    "versione piccola di Cohere: senza scheda video è il modello del più veloce", 920, "Apache-2.0",
     lingue="14 lingue", qualita=MOLTO_BUONA, gpu=200, cpu=13, salta=("assets/*", "tests/*"))
 WHISPER_LARGE = Modello(
     "whisper-large", "Whisper Large V3", modelli.WHISPER_TRASCRIZIONE,
-    "per le lingue che Cohere non conosce, profilo Preciso", 3090, "MIT",
+    "per le lingue che Cohere non conosce, con la scheda video", 3090, "MIT",
     lingue="circa 100 lingue", qualita=MOLTO_BUONA, gpu=10)
 WHISPER_TURBO = Modello(
     "whisper-turbo", "Whisper Large V3 Turbo", modelli.WHISPER_TURBO,
-    "riconosce la lingua di ogni file e trascrive le lingue che Cohere non conosce",
+    "senza scheda video, per le lingue che né Cohere né Parakeet conoscono",
     1620, "MIT", lingue="circa 100 lingue", qualita=MOLTO_BUONA, gpu=30, cpu=4)
 WHISPER_SMALL = Modello(
     "whisper-small", "Whisper small", modelli.WHISPER_SMALL,

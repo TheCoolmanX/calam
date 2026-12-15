@@ -20,16 +20,25 @@ class Consigli(unittest.TestCase):
 
     def test_con_scheda_video_cohere(self):
         servono, facoltativi = pc.consigliati(self._pc(2048, 8188))
-        self.assertEqual(servono, (catalogo.COHERE, catalogo.WHISPER_TURBO))
+        self.assertEqual(servono, (catalogo.COHERE,))   # la lingua la riconosce Cohere: nient'altro
         self.assertEqual(facoltativi, (catalogo.WHISPER_LARGE,))
 
     def test_scheda_piccola_come_senza(self):
         for p in (self._pc(4096), self._pc()):
             servono, facoltativi = pc.consigliati(p)
-            self.assertEqual(servono, (catalogo.COHERE_NANO, catalogo.WHISPER_TURBO))
-            self.assertEqual(facoltativi, (catalogo.COHERE, catalogo.WHISPER_SMALL))
+            self.assertEqual(servono, (catalogo.COHERE_NANO,))
+            self.assertEqual(facoltativi, (catalogo.COHERE, catalogo.PARAKEET, catalogo.WHISPER_TURBO))
         servono, facoltativi = pc.consigliati(pc.PC((), 8000, 50000))
-        self.assertEqual(facoltativi, (catalogo.WHISPER_SMALL,))  # 8 GB: Cohere intero non si propone
+        self.assertEqual(facoltativi, (catalogo.PARAKEET, catalogo.WHISPER_TURBO))  # 8 GB: niente Cohere intero
+
+    def test_le_lingue_segnate_aggiungono_i_modelli(self):
+        servono, _ = pc.consigliati(self._pc(), ["it", "ro", "sw"])
+        self.assertEqual(servono, (catalogo.COHERE_NANO, catalogo.PARAKEET, catalogo.WHISPER_TURBO))
+        servono, facoltativi = pc.consigliati(self._pc(8188), ["en", "ro"])
+        self.assertEqual(servono, (catalogo.COHERE, catalogo.WHISPER_LARGE))
+        self.assertEqual(facoltativi, ())
+        servono, _ = pc.consigliati(self._pc(), ["it"], "preciso")   # 16 GB: Cohere intero
+        self.assertEqual(servono, (catalogo.COHERE,))
 
     def test_ram_letta(self):
         self.assertGreater(pc.ram_mb(), 0)

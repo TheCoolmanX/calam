@@ -3,7 +3,6 @@
     calam                    (oppure calam finestra) apre la finestra
     calam trascrivi <file o cartelle> [--lingua it] [--formati txt,orari,srt] [--profilo preciso] [--modello cohere]
                     [--parola-per-parola] [--intestazione] [--uscita CARTELLA]
-    calam lingua <file o cartelle>
     calam modelli [scarica|importa|cancella|riscarica|verifica] [nomi] · calam modelli cartella [NUOVA]
     calam pc
 """
@@ -19,7 +18,6 @@ from pathlib import Path
 
 from calam import __version__, audio, catalogo, cohere, gestore, misure, modelli, scelta, uscite
 from calam.coda import Coda, Opzioni, Stato, Voce
-from calam.lingua import RiconoscitoreLingua
 
 
 def _durata_leggibile(secondi: float) -> str:
@@ -57,25 +55,9 @@ class Stampa:
         self.dispositivo = dispositivo
         self._ultimo = 0.0
 
-    def lingua_trovata(self, v: Voce) -> None:
-        l = v.lingua
-        nota = " (audio misto: uso la lingua prevalente)" if l.mista else ""
-        print(f"  {v.file.name}: {l.codice} (probabilità {l.sicurezza:.0%}, "
-              f"{l.quota:.0%} delle finestre), {_durata_leggibile(v.durata)}{nota}")
-
-    def conferma_lingua(self, v: Voce) -> str | None:
-        if not self.interattivo:
-            print(f"  Lingua incerta per {v.file.name}: lo salto. Rilancia con --lingua per sceglierla.")
-            return None
-        risposta = input(f"  Lingua incerta per {v.file.name}. Invio per confermare «{v.lingua.codice}», "
-                         "un altro codice (per esempio en) per cambiarla, «-» per saltarlo: ").strip().lower()
-        if risposta == "-":
-            return None
-        return risposta or v.lingua.codice
-
     def inizio(self, v: Voce, i: int, n: int) -> None:
         stima = scelta.stima_secondi(v.durata, v.motore, self.dispositivo) if v.motore else None
-        print(f"[{i}/{n}] {v.file.name} ({v.lingua.codice}, {_durata_leggibile(v.durata)}, "
+        print(f"[{i}/{n}] {v.file.name} ({v.lingua or 'lingua automatica'}, {_durata_leggibile(v.durata)}, "
               f"{_circa(stima)})", flush=True)
         self._ultimo = 0.0
 
@@ -94,16 +76,22 @@ class Stampa:
             print(f"      fatto con {v.motore} in {_durata_leggibile(v.secondi)} ({velocita:.0f} volte il tempo reale):")
             for u in v.uscite:
                 print(f"        {u}")
+            if v.giudizio and v.giudizio.avviso == "lingua":
+                print(f"      ATTENZIONE: {v.giudizio.incerte:.0%} di parole incerte. Forse la lingua non è tra quelle "
+                      "del modello: rilancia con --lingua.")
+            elif v.giudizio and v.giudizio.avviso == "difficile":
+                tratti = ", ".join(f"{_orario(a)}-{_orario(b)}" for a, b in v.giudizio.tratti)
+                print(f"      Audio difficile: ricontrolla{' i tratti ' + tratti if tratti else ' il testo'}.")
         elif v.stato is Stato.ERRORE:
             print(f"      ERRORE · {v.file.name}: {v.messaggio}", file=sys.stderr)
         else:
             print(f"      saltato · {v.file.name}: {v.messaggio}")
 
 
-def _riconoscitore(dispositivo: str) -> RiconoscitoreLingua:
-    repo, cartella = modelli.trova_primo(modelli.WHISPER_LINGUA)
-    print(f"Riconosco la lingua con {repo.split('/')[-1]}…", flush=True)
-    return RiconoscitoreLingua(cartella, dispositivo)
+def _orario(secondi: float) -> str:
+    m, s = divmod(round(secondi), 60)
+    h, m = divmod(m, 60)
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
 
 
 def _cohere(dispositivo: str, quale: str = scelta.COHERE) -> cohere.MotoreCohere:
@@ -123,7 +111,7 @@ def _whisper(quale: str, dispositivo: str):
     repo, cartella = modelli.trova_primo(REPO_WHISPER[quale])
     nome = catalogo.per_nome(quale).titolo
     print(f"Carico {nome}…", flush=True)
-    return MotoreWhisper(cartella, nome, dispositivo, riconosce_lingua=quale in (scelta.WHISPER_LARGE, scelta.WHISPER_TURBO))
+    return MotoreWhisper(cartella, nome, dispositivo)
 
 
 def _aggiunto(m: catalogo.Modello, dispositivo: str):
@@ -166,8 +154,7 @@ def crea_coda(dispositivo: str, profilo: str, modello: str | None = None) -> Cod
     for m in catalogo.aggiunti():  # i Whisper aggiunti dall'utente: si scelgono a mano, file per file o per tutti
         motori[m.nome] = lambda m=m: _aggiunto(m, dispositivo)
     presenti = frozenset(s.modello.nome for s in gestore.stato() if s.in_calam or s.altrove)
-    return Coda(lambda: _riconoscitore(dispositivo), motori,
-                lambda lingua: scelta.motore_per(lingua, dispositivo, profilo, modello, presenti=presenti))
+    return Coda(motori, lambda lingua: scelta.motore_per(lingua, dispositivo, profilo, modello, presenti=presenti))
 
 
 def trascrivi(arg: argparse.Namespace) -> int:
@@ -191,24 +178,6 @@ def trascrivi(arg: argparse.Namespace) -> int:
     for v in errori + saltati:
         print(f"  {v.stato.value}: {v.file.name} · {v.messaggio}")
     return 1 if errori else 0
-
-
-def lingua(arg: argparse.Namespace) -> int:
-    file = _file(arg.percorsi)
-    riconoscitore = _riconoscitore(_dispositivo(arg.cpu))
-    try:
-        for f in file:
-            try:
-                l = riconoscitore.rileva(f, audio.durata(f))
-            except audio.AudioIllegibile as e:
-                print(f"{f.name}: {e}")
-                continue
-            dubbio = " · INCERTA" if l.incerta else ""
-            print(f"{f.name}: {l.codice}, probabilità {l.sicurezza:.0%}, {l.quota:.0%} delle finestre "
-                  f"({', '.join(l.tratti)}){dubbio}")
-    finally:
-        riconoscitore.chiudi()
-    return 0
 
 
 # --- modelli e PC ----------------------------------------------------------------------------------------------------
@@ -439,11 +408,11 @@ def main(argv: list[str] | None = None) -> int:
 
     t = comandi.add_parser("trascrivi", help="trascrive file audio o video, o tutti quelli di una cartella")
     t.add_argument("percorsi", nargs="+", help="file o cartelle")
-    t.add_argument("--lingua", help="codice della lingua (it, en, …): salta il riconoscimento")
+    t.add_argument("--lingua", help="codice della lingua (it, en, …); di base la riconosce il modello")
     t.add_argument("--formati", type=_formati, default=("txt",), metavar="txt,orari,srt",
                    help="txt = testo semplice, orari = testo con un orario per blocco, srt = sottotitoli (di base txt)")
     t.add_argument("--profilo", choices=scelta.PROFILI_NOMI,
-                   help="veloce, equilibrato o preciso (di base preciso con la scheda video, equilibrato senza); "
+                   help="veloce o preciso: cambia solo senza scheda video (di base veloce); "
                         "calam pc mostra cosa usa ognuno e quanto ci mette")
     t.add_argument("--modello", choices=scelta.TRASCRITTORI + (scelta.WHISPER,),
                    help="modello da usare per tutti i file al posto di quello del profilo "
@@ -454,11 +423,6 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("--uscita", help="cartella dove salvare i testi (di base accanto all'audio)")
     t.add_argument("--cpu", action="store_true", help="usa il processore anche se c'è una scheda video")
     t.set_defaults(esegui=trascrivi)
-
-    l = comandi.add_parser("lingua", help="dice solo in che lingua è ogni file")
-    l.add_argument("percorsi", nargs="+", help="file o cartelle")
-    l.add_argument("--cpu", action="store_true", help="usa il processore anche se c'è una scheda video")
-    l.set_defaults(esegui=lingua)
 
     m = comandi.add_parser("modelli", help="mostra i modelli; li scarica, importa, cancella, riscarica, verifica")
     azioni = m.add_subparsers(dest="azione")

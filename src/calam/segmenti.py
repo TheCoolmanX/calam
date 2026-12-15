@@ -37,6 +37,7 @@ class Segmento:
     fine: float
     testo: str
     parole: tuple[Parola, ...] = field(default=())
+    incerte: float | None = None  # quota dei pezzi di parola scritti con poca sicurezza (solo Cohere); None se non si sa
 
 
 @dataclass(frozen=True)

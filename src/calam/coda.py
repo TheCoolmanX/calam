@@ -1,10 +1,9 @@
 """La coda: trascrive una lista di file uno alla volta, e se uno si rompe passa al successivo.
 
-Lavora in due giri, per tenere nella scheda video un solo modello alla volta:
-1. riconosce la lingua di tutti i file (Whisper Large V3 Turbo), poi lo chiude;
-2. per ogni motore che serve (Cohere per le sue lingue, Whisper per le altre) lo carica, trascrive i suoi file
-   uno dopo l'altro e lo chiude.
-Chi usa la coda (riga di comando, finestra) decide cosa fare con le lingue incerte e come mostrare l'avanzamento.
+Per tenere nella scheda video un solo modello alla volta, prima sceglie il motore di ogni file (secondo la lingua,
+se è indicata; con la lingua automatica quello del profilo, Cohere o nano, che la riconosce da sé), poi per ogni
+motore che serve lo carica, trascrive i suoi file uno dopo l'altro e lo chiude.
+Alla fine di ogni file guarda quanto il modello era sicuro di quello che ha scritto (vedi `fiducia`).
 
 Chi ascolta può anche ricevere, se ha i metodi: `audio_caricato(voce, audio)` (per disegnare la forma d'onda) e
 `testo(voce, segmenti)` (i segmenti scritti finora, mentre il file è ancora in corso). Per annullare il file in corso
@@ -25,21 +24,19 @@ from typing import Protocol
 import numpy as np
 
 from calam import audio as _audio
-from calam import giri
+from calam import fiducia, giri
 from calam import uscite
-from calam.lingua import Lingua
 from calam.segmenti import Segmento
 
-
-class Riconoscitore(Protocol):
-    def rileva(self, file: Path, durata: float) -> Lingua: ...
-    def chiudi(self) -> None: ...
+# Sotto questa durata la lingua automatica sbaglia spesso (prova del 15/12: ritagli da 2-3 s scritti in portoghese o
+# vuoti): per i file così corti si usa `Opzioni.lingua_breve`, se c'è.
+BREVE = 4.0
 
 
 class Trascrittore(Protocol):
     nome: str
     lingue: frozenset[str]
-    def trascrivi(self, audio: np.ndarray, lingua: str, pulita: bool = True, orari: bool = False,
+    def trascrivi(self, audio: np.ndarray, lingua: str | None, pulita: bool = True, orari: bool = False,
                   avanzamento: Callable[[int, int], None] | None = None,
                   parziale: Callable[[list[Segmento]], None] | None = None) -> list[Segmento]: ...
     def chiudi(self) -> None: ...
@@ -60,18 +57,20 @@ class Annullata(Exception):
 class Voce:
     file: Path
     durata: float = 0.0
-    lingua: Lingua | None = None
+    lingua: str | None = None  # None: la riconosce il modello
     motore: str | None = None
     stato: Stato | None = None
     uscite: list[Path] = field(default_factory=list)
     messaggio: str = ""
     secondi: float = 0.0
     tipo_errore: str | None = None  # "illeggibile" o "memoria", quando si sa: la finestra lo spiega con parole sue
+    giudizio: fiducia.Giudizio | None = None  # quanto il modello era sicuro (solo per i modelli che lo dicono)
 
 
 @dataclass(frozen=True)
 class Opzioni:
-    lingua: str | None = None  # se indicata, nessun riconoscimento
+    lingua: str | None = None  # per tutti i file; None: automatica (o quella data file per file)
+    lingua_breve: str | None = None  # per i file sotto i 4 s con la lingua automatica
     pulita: bool = True
     intestazione: bool = False
     cartella_uscita: Path | None = None
@@ -81,17 +80,12 @@ class Opzioni:
 
 class Ascoltatore(Protocol):
     """Quello che la coda racconta mentre lavora. Tutti i metodi hanno un comportamento vuoto di base."""
-    def lingua_trovata(self, voce: Voce) -> None: ...
-    def conferma_lingua(self, voce: Voce) -> str | None: ...
     def inizio(self, voce: Voce, indice: int, totale: int) -> None: ...
     def avanzamento(self, voce: Voce, fatti: int, pezzi: int) -> None: ...
     def fine(self, voce: Voce) -> None: ...
 
 
 class AscoltatoreMuto:
-    def lingua_trovata(self, voce: Voce) -> None: pass
-    def conferma_lingua(self, voce: Voce) -> str | None:
-        return voce.lingua.codice if voce.lingua else None
     def inizio(self, voce: Voce, indice: int, totale: int) -> None: pass
     def avanzamento(self, voce: Voce, fatti: int, pezzi: int) -> None: pass
     def fine(self, voce: Voce) -> None: pass
@@ -99,9 +93,8 @@ class AscoltatoreMuto:
 
 @dataclass
 class Coda:
-    crea_riconoscitore: Callable[[], Riconoscitore]
     motori: dict[str, Callable[[], Trascrittore]]  # nome del motore → come caricarlo
-    scegli: Callable[[str], str | None]  # lingua → nome del motore, None se nessuno la conosce
+    scegli: Callable[[str | None], str | None]  # lingua (None: automatica) → motore, None se nessuno la conosce
     durata: Callable[[Path], float] = _audio.durata
     carica: Callable[[Path], np.ndarray] = _audio.carica
 
@@ -111,57 +104,40 @@ class Coda:
                prossimo: Callable[[list[Voce]], Voce | None] | None = None,
                modelli: dict[Path, str] | None = None) -> list[Voce]:
         """`ferma`, se restituisce True, ferma la coda prima del file successivo: i file non iniziati restano
-        senza stato (None), da rifare. `lingue` dà la lingua dei file per cui si sa già (scelta a mano o
-        riconosciuta in un giro precedente): per quelli il riconoscimento si salta. `prossimo` sceglie quale file
+        senza stato (None), da rifare. `lingue` dà la lingua scelta a mano per un file (gli altri: automatica,
+        o `opzioni.lingua`). `prossimo` sceglie quale file
         fare tra quelli che restano per il modello caricato (di base il primo); con None li lascia tutti, da rifare:
         serve a chi lascia cambiare l'ordine o togliere file mentre la coda lavora. `modelli` dà il modello scelto a
         mano per un file: vale al posto di quello che sceglierebbe `scegli`."""
         a = ascoltatore or AscoltatoreMuto()
         voci = [Voce(f) for f in file]
-        self._riconosci(voci, opzioni, a, lingue or {}, ferma or (lambda: False), modelli or {})
+        self._prepara(voci, opzioni, a, lingue or {}, ferma or (lambda: False), modelli or {})
         self._trascrivi(voci, opzioni, a, ferma or (lambda: False), prossimo or (lambda restanti: restanti[0]))
         return voci
 
-    def _riconosci(self, voci: list[Voce], opzioni: Opzioni, a: Ascoltatore, lingue: dict[Path, str],
-                   ferma: Callable[[], bool], modelli: dict[Path, str]) -> None:
-        riconoscitore: Riconoscitore | None = None
-        try:
-            for v in voci:
-                if ferma():
-                    break
-                try:
-                    v.durata = self.durata(v.file)
-                    nota = opzioni.lingua or lingue.get(v.file)
-                    if nota:
-                        v.lingua = Lingua(nota, 1.0)
-                        continue
-                    if riconoscitore is None:
-                        riconoscitore = self.crea_riconoscitore()
-                    v.lingua = riconoscitore.rileva(v.file, v.durata)
-                except _audio.AudioIllegibile as e:
-                    v.tipo_errore = "illeggibile"
-                    _chiudi_voce(v, Stato.ERRORE, str(e), a)
-                    continue
-                a.lingua_trovata(v)
-                if v.lingua.incerta:
-                    scelta = a.conferma_lingua(v)
-                    if not scelta:
-                        _chiudi_voce(v, Stato.SALTATO, "Lingua incerta, non confermata.", a)
-                        continue
-                    v.lingua = Lingua(scelta, 1.0, v.lingua.tratti)
-        finally:
-            if riconoscitore is not None:
-                riconoscitore.chiudi()
+    def _prepara(self, voci: list[Voce], opzioni: Opzioni, a: Ascoltatore, lingue: dict[Path, str],
+                 ferma: Callable[[], bool], modelli: dict[Path, str]) -> None:
+        """Durata, lingua e motore di ogni file."""
         for v in voci:
-            if v.stato is None and v.lingua:
-                a_mano = modelli.get(v.file)
-                v.motore = a_mano if a_mano in self.motori else self.scegli(v.lingua.codice)
-                if v.motore is None:
-                    _chiudi_voce(v, Stato.SALTATO, f"Nessun modello conosce la lingua «{v.lingua.codice}».", a)
+            if ferma():
+                break
+            try:
+                v.durata = self.durata(v.file)
+            except _audio.AudioIllegibile as e:
+                v.tipo_errore = "illeggibile"
+                _chiudi_voce(v, Stato.ERRORE, str(e), a)
+                continue
+            v.lingua = lingue.get(v.file) or opzioni.lingua
+            if v.lingua is None and v.durata < BREVE:
+                v.lingua = opzioni.lingua_breve
+            a_mano = modelli.get(v.file)
+            v.motore = a_mano if a_mano in self.motori else self.scegli(v.lingua)
+            if v.motore is None:
+                _chiudi_voce(v, Stato.SALTATO, f"Nessun modello conosce la lingua «{v.lingua}».", a)
 
     def _trascrivi(self, voci: list[Voce], opzioni: Opzioni, a: Ascoltatore, ferma: Callable[[], bool],
                    prossimo: Callable[[list[Voce]], Voce | None]) -> None:
-        da_fare = [v for v in voci if v.stato is None and v.motore]
+        da_fare = [v for v in voci if v.stato is None and v.motore]  # i file non preparati (coda fermata) restano
         formati = [uscite.FORMATI[f] for f in opzioni.formati]
         orari = any(f.servono_orari for f in formati)
         indice = 0
@@ -194,16 +170,17 @@ class Coda:
                         if "parziale" in in_piu:
                             in_piu["parziale"] = lambda finora, v=v: a.testo(v, finora)
                         segmenti = trascrittore.trascrivi(
-                            audio, v.lingua.codice, opzioni.pulita, orari,
+                            audio, v.lingua, opzioni.pulita, orari,
                             avanzamento=lambda fatti, n, v=v: a.avanzamento(v, fatti, n), **in_piu,
                         )
                         segmenti = giri.senza_giri(segmenti)
                         del audio
-                        intestazione = uscite.Intestazione(trascrittore.nome, v.lingua.codice, datetime.now(),
+                        v.giudizio = fiducia.giudica(segmenti)
+                        intestazione = uscite.Intestazione(trascrittore.nome, v.lingua, datetime.now(),
                                                            v.file.name) if opzioni.intestazione else None
                         for f in formati:
                             percorso = uscite.percorso_libero(v.file, f.estensione, opzioni.cartella_uscita, f.suffisso)
-                            v.uscite.append(uscite.scrivi(percorso, f.scrivi_testo(segmenti, v.lingua.codice,
+                            v.uscite.append(uscite.scrivi(percorso, f.scrivi_testo(segmenti, v.lingua or "",
                                                                                    intestazione)))
                         v.secondi = time.monotonic() - inizio
                         _chiudi_voce(v, Stato.FATTO, "", a)

@@ -66,7 +66,7 @@ class MotoreParakeet:
     def trascrivi(
         self,
         audio: np.ndarray,
-        lingua: str,
+        lingua: str | None,
         pulita: bool = True,
         orari: bool = False,
         avanzamento: Callable[[int, int], None] | None = None,

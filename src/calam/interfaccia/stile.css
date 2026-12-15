@@ -203,7 +203,6 @@ body.spostando { user-select: none; }
   background: no-repeat right 0 center / 12px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a7860' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 .lingua-scelta:hover { color: var(--testo); }
-.lingua-scelta.chiedi { color: var(--avviso); font-weight: 700; }
 .icona-azione { border: 0; background: none; padding: 3px; border-radius: 6px; color: var(--testo-2); vertical-align: middle; margin-left: 6px; }
 .icona-azione:hover { color: var(--testo); background: var(--tratto); }
 .icona-azione .icona { width: 17px; height: 17px; }
@@ -511,3 +510,20 @@ tbody tr.in-vista td:last-child { border-radius: 0 10px 10px 0; }
 .prova-riga .prova-azioni { justify-content: flex-end; }
 .prova-riga.prova-in-corso .prova-azioni { width: 240px; }
 @media (prefers-reduced-motion: reduce) { .prova-in-corso .prova-segno .icona { animation: none; } }
+
+/* Benvenuto: «Che lingue trascrivi?», spunte che vanno a capo; con la scheda video una riga sola, senza scelta */
+.ben-lingue { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 6px; }
+.ben-lingue .lingue-spunte { flex: 1 1 100%; flex-wrap: wrap; }
+.ben-lingue .lingua-scelta { min-width: 0; }
+#ben-lingue-nota { margin: 10px 0 2px; font-size: 13.5px; }
+.ben-secondo { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--filo); }
+.scelta-sola .scelta-bottone { grid-template-columns: minmax(0, 1fr) auto; cursor: default; }
+.scelta-sola .scelta-bottone:hover .scelta-nome { text-decoration: none; }
+.ben-scelte .scelta-sola { border-top: 0; }
+.scelta button[disabled] { opacity: .45; cursor: default; }
+.scelta-bottone[disabled] { cursor: default; }
+.scelta-bottone[disabled] .scelta-nome, .scelta-bottone[disabled] .scelta-cosa { opacity: .6; }
+.ben-lingue .lingua-scelta { flex: none; width: auto; }
+/* l'avviso su un file fatto: una riga sotto «Fatto», con la spiegazione al passaggio del mouse */
+.motivo.avviso-riga { display: flex; width: fit-content; align-items: center; gap: 5px; color: var(--avviso); font-weight: 700; cursor: help; border-radius: 4px; }
+.motivo.avviso-riga .icona { width: 13px; height: 13px; stroke-width: 2.2; flex: none; }

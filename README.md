@@ -54,12 +54,14 @@
   stessa parola decine di volte (in una lezione di prova «acidic» 75 volte di fila). Calam se ne accorge, rifà quel
   pezzo vietando al modello di ripetersi, e se resta qualcosa lo toglie, per tutti i modelli. Le ripetizioni vere di
   chi parla («no, no, no») restano.
-- **Il modello giusto per ogni file.** Calam riconosce la lingua e sceglie da solo il modello più preciso per quella
-  lingua e per il tuo PC: scheda video, memoria, modelli già scaricati.
+- **Il modello giusto per ogni file.** Il modello riconosce da solo la lingua di ogni file, e Calam usa il più preciso
+  per il tuo PC: scheda video, memoria, modelli già scaricati. I modelli per le altre lingue si scaricano solo se
+  servono.
+- **Ti dice dove ricontrollare.** Calam misura quanto il modello era sicuro di ogni parola. Se l'audio è difficile
+  indica i minuti da riascoltare; se la trascrizione sembra sbagliata, per esempio perché la lingua non è tra quelle
+  di Cohere, lo dice e propone di scegliere la lingua o un altro modello.
 - **Tempi e punteggi del tuo PC, non di un laboratorio.** Per ogni modello mostra precisione, velocità e peso. La
   velocità all'inizio è una stima, e dopo la prima trascrizione diventa quella misurata sul tuo computer.
-- **Lavora mentre aggiungi i file.** La lingua di ogni file si riconosce in sottofondo, mentre gli altri aspettano
-  in coda o vengono trascritti.
 - **Aggiornamenti sicuri.** Con un clic Calam scarica la nuova versione, controlla l'impronta del file (SHA-256) prima
   di installarla e si riapre. Non lo fa mai mentre sta trascrivendo.
 - **Un rapporto di prova senza segreti.** Se qualcosa non va, il rapporto contiene tempi, velocità ed errori, mai
@@ -72,13 +74,17 @@
 </p>
 
 Su una RTX 4060 (8 GB) con Cohere un'ora di audio si trascrive in meno di un minuto, orari compresi (una lezione
-di 2h33 in 1 minuto e 40 secondi). Tre profili, Veloce, Equilibrato e Preciso, scelgono i modelli:
+di 2h33 in 1 minuto e 40 secondi). Con la scheda video Calam usa sempre il modello migliore; senza, si sceglie tra
+il più veloce e il più preciso:
 
-| Un'ora di audio | Con scheda video | Senza |
-|---|---|---|
-| Preciso (predefinito con la scheda video) | circa 1 minuto (6 per le lingue che Cohere non conosce) | circa 12 minuti, con almeno 16 GB di memoria |
-| Equilibrato (predefinito senza) | circa 1 minuto (2) | circa 5 minuti (15) |
-| Veloce | circa 1 minuto (2) | circa 5 minuti (15, meno preciso) |
+| Un'ora di audio | Tempo |
+|---|---|
+| Con la scheda video: Cohere | circa 1 minuto (6 per le lingue che Cohere non conosce, con Whisper Large V3) |
+| Senza, il più veloce (predefinito): Cohere nano | circa 5 minuti |
+| Senza, il più preciso: Cohere, con almeno 16 GB di memoria | circa 12 minuti |
+
+Senza scheda video le lingue europee che Cohere non conosce le trascrive Parakeet, tutte le altre Whisper Turbo
+(circa 15 minuti).
 
 Sono misure fatte su un solo PC. Su un altro i tempi cambiano: dopo la prima trascrizione Calam li corregge con la
 velocità vera del tuo. «Senza» vale anche per i PC con una scheda video AMD Radeon o Intel: per ora Calam usa solo le
@@ -101,9 +107,10 @@ Trascrivi.
 
 - **Coda**: l'ora in cui finisce, una linea del tempo, la forma d'onda del file in corso e, a destra, il testo che
   si scrive mentre Calam trascrive. Puoi mettere in pausa, annullare un file, cambiare l'ordine trascinando le
-  righe, scegliere la lingua di un file. Se chiudi Calam la coda resta e la ritrovi alla riapertura. A fine coda
+  righe, scegliere la lingua di un file. Se un testo va ricontrollato, la riga lo dice. Se chiudi Calam la coda resta e la ritrovi alla riapertura. A fine coda
   arriva una notifica di Windows.
-- **Modelli**: tre scelte pronte (Veloce, Equilibrato, Preciso) con il tempo per un'ora di audio sul tuo PC. In
+- **Modelli**: come trascrive Calam su questo PC (senza scheda video, il più veloce o il più preciso), con il tempo
+  per un'ora di audio. In
   Esperto anche i singoli modelli: quanto pesano, a cosa servono; scarica, verifica, cancella, porta in Calam quelli
   già scaricati da altri programmi.
 - **Impostazioni**: profilo, testo pulito o parola per parola, cosa salvare (testo, testo con orari, sottotitoli) e
@@ -116,7 +123,7 @@ Trascrivi.
 Un interruttore in alto cambia quanto si vede. La disposizione resta la stessa.
 
 - **Facile** mostra l'essenziale: Calam sceglie la lingua, il modello e le impostazioni giuste per il tuo PC.
-- **Esperto** aggiunge il modello per ogni file, la probabilità della lingua, i singoli modelli e altre
+- **Esperto** aggiunge il modello per ogni file, la quota di parole incerte, i singoli modelli e altre
   impostazioni (modello fisso per tutti i file, intestazione in cima al testo, avviso a ogni file, cartella dei
   modelli). Si può anche aggiungere un modello Whisper da Hugging Face.
 
@@ -129,8 +136,9 @@ di amministratore.
 1. **Primo avvio.** Calam scarica il suo motore di trascrizione, una volta sola: circa 2,8 GB con una scheda video
    NVIDIA (5 GB sul disco), circa 400 MB senza. Lo dice prima e aspetta la conferma. Sui PC di prova ci è voluto
    meno di un minuto e mezzo.
-2. **Benvenuto.** Scegli Veloce, Equilibrato o Preciso, con il tempo per un'ora di audio sul tuo PC, e Calam scarica
-   il modello di trascrizione. Da lì in poi internet non serve più.
+2. **Benvenuto.** Segni le lingue che trascrivi e, senza scheda video, scegli tra il più veloce e il più preciso, con
+   il tempo per un'ora di audio sul tuo PC. Calam scarica il modello di trascrizione, e da lì in poi internet non
+   serve più.
 
 Si disinstalla dalle App di Windows. L'installer delle Release lo costruisce GitHub Actions dal codice di questo repository
 ([il workflow](.github/workflows/installer.yml)). Le versioni di prova (pre-release, per esempio 0.1.9b1) le
@@ -154,8 +162,8 @@ Calam si usa anche dalla riga di comando.
 calam trascrivi "C:\Registrazioni\lezione.mp4"
 calam trascrivi "C:\Registrazioni"                 # tutti i file della cartella
 calam trascrivi lezione.mp4 --formati txt,orari,srt  # testo, testo con orari, sottotitoli
-calam trascrivi lezione.mp4 --lingua en            # lingua scelta, niente riconoscimento
-calam trascrivi lezione.mp4 --profilo veloce       # veloce, equilibrato o preciso (calam pc mostra i tempi)
+calam trascrivi lezione.mp4 --lingua en            # lingua scelta (di base la riconosce il modello)
+calam trascrivi lezione.mp4 --profilo veloce       # senza scheda video: veloce o preciso (calam pc mostra i tempi)
 calam trascrivi lezione.mp4 --modello whisper      # Whisper anche per le lingue di Cohere
 calam trascrivi lezione.mp4 --cpu                  # solo processore, come su un PC senza scheda video
 calam trascrivi lezione.mp4 --parola-per-parola    # tiene esitazioni e ripetizioni

@@ -24,7 +24,7 @@ def _lingue() -> frozenset[str]:
 
 
 class MotoreWhisper:
-    def __init__(self, cartella_modello: Path, nome: str, dispositivo: str = "cuda", riconosce_lingua: bool = False):
+    def __init__(self, cartella_modello: Path, nome: str, dispositivo: str = "cuda"):
         if dispositivo == "cuda":
             import torch  # noqa: F401  carica le librerie CUDA (cuBLAS, cuDNN) che CTranslate2 cerca senza trovarle
         from faster_whisper import WhisperModel
@@ -33,19 +33,11 @@ class MotoreWhisper:
         self.lingue = _lingue()
         tipo = "float16" if dispositivo == "cuda" else "int8"
         self._modello = WhisperModel(str(cartella_modello), device=dispositivo, compute_type=tipo)
-        # True per i Whisper grandi di Calam: riconoscono la lingua bene quanto il riconoscitore, che così non si
-        # carica a parte. Non per Small (sbaglia di più) né per gli aggiunti (spesso ritoccati per una sola lingua).
-        self.riconosce_lingua = riconosce_lingua
-
-    @property
-    def modello_whisper(self):
-        """Il modello di faster-whisper, per riconoscere la lingua senza caricarne un altro; None se non va usato."""
-        return self._modello if self.riconosce_lingua else None
 
     def trascrivi(
         self,
         audio: np.ndarray,
-        lingua: str,
+        lingua: str | None,
         pulita: bool = True,
         orari: bool = False,
         avanzamento: Callable[[int, int], None] | None = None,
@@ -53,6 +45,7 @@ class MotoreWhisper:
         glossario: str = "",
     ) -> list[Segmento]:
         """Segmenti di Whisper (una frase o poco più). `pulita` non cambia niente: Whisper scrive già pulito.
+        `lingua` None: Whisper la riconosce dai primi 30 secondi.
         `glossario`: parole che Whisper deve aspettarsi, separate da virgole."""
         segmenti_whisper, info = self._modello.transcribe(
             audio,

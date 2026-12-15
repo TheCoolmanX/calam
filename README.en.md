@@ -54,12 +54,14 @@
   dozens of times (in one test lecture, "acidic" 75 times in a row). Calam notices, redoes that piece while
   forbidding the model to repeat itself, and removes whatever is left, for every model. A speaker's real
   repetitions ("no, no, no") stay.
-- **The right model for each file.** Calam finds the language and picks the most accurate model for that language
-  and for your PC: graphics card, memory, models already downloaded.
+- **The right model for each file.** The model detects the language of each file by itself, and Calam uses the most
+  accurate one for your PC: graphics card, memory, models already downloaded. Models for other languages are
+  downloaded only when needed.
+- **It tells you where to check.** Calam measures how sure the model was of each word. If the audio is hard it
+  points out the minutes to listen to again; if the transcription looks wrong, for example because the language is
+  not one of Cohere's, it says so and suggests choosing the language or another model.
 - **Times and scores from your PC, not a lab.** Each model shows accuracy, speed and size. Speed starts as an
   estimate and becomes the one measured on your computer after the first transcription.
-- **It works while you add files.** The language of each file is found in the background while the others wait in
-  the queue or are being transcribed.
 - **Safe updates.** With one click Calam downloads the new version, checks the file's fingerprint (SHA-256) before
   installing it and reopens. Never while it is transcribing.
 - **A test report with no secrets.** If something goes wrong, the report holds times, speeds and errors, never audio,
@@ -72,13 +74,17 @@
 </p>
 
 On an RTX 4060 (8 GB) with Cohere, one hour of audio is transcribed in under a minute, timestamps included (a
-2h33 lecture in 1 minute 40 seconds).
+2h33 lecture in 1 minute 40 seconds). With a graphics card Calam always uses the best model; without one, you
+choose between the fastest and the most accurate:
 
-| One hour of audio | With graphics card | Without |
-|---|---|---|
-| Accurate (default with a graphics card) | about 1 minute (6 for languages Cohere does not know) | about 12 minutes, with at least 16 GB of memory |
-| Balanced (default without) | about 1 minute (2) | about 5 minutes (15) |
-| Fast | about 1 minute (2) | about 5 minutes (15, less accurate) |
+| One hour of audio | Time |
+|---|---|
+| With a graphics card: Cohere | about 1 minute (6 for languages Cohere does not know, with Whisper Large V3) |
+| Without, the fastest (default): Cohere nano | about 5 minutes |
+| Without, the most accurate: Cohere, with at least 16 GB of memory | about 12 minutes |
+
+Without a graphics card the European languages Cohere does not know go to Parakeet, all the others to Whisper Turbo
+(about 15 minutes).
 
 These were measured on one PC. On yours the times will differ: after the first transcription Calam corrects them
 with the real speed of your PC. "Without" also applies to PCs with an AMD Radeon or Intel graphics card: for now
@@ -92,9 +98,10 @@ Calam only uses NVIDIA cards and works on the processor on the others.
 </p>
 
 - **Queue**: when it will be done, a timeline, the waveform of the current file and, on the right, the text as it is
-  written. Pause, cancel a file, drag rows to reorder, choose the language of a file. If you close Calam the queue
+  written. Pause, cancel a file, drag rows to reorder, choose the language of a file. If a text needs checking, its row says so. If you close Calam the queue
   stays. A Windows notification arrives when the queue is done.
-- **Models**: three ready choices (Fast, Balanced, Accurate) with the time for one hour of audio on your PC. In
+- **Models**: how Calam transcribes on this PC (without a graphics card, the fastest or the most accurate), with the
+  time for one hour of audio. In
   Expert also the single models: size, purpose; download, check, delete, move in models from other programs.
 - **Settings**: profile, clean text or word for word, what to save (text, text with timestamps, subtitles) and
   where, notifications, light or dark theme, Italian or English, update check.
@@ -102,7 +109,7 @@ Calam only uses NVIDIA cards and works on the processor on the others.
   real one after the first transcription.
 
 **Simple and Expert.** A switch at the top changes how much you see; the layout stays the same. Simple shows the
-essentials and Calam chooses for you. Expert adds the model for each file, the language probability, the single
+essentials and Calam chooses for you. Expert adds the model for each file, the share of uncertain words, the single
 models and more settings. In Expert you can also add a Whisper model from Hugging Face.
 
 ## Installing
@@ -114,8 +121,9 @@ administrator rights.
 1. **First launch.** Calam downloads its transcription engine, once: about 2.8 GB with an NVIDIA graphics card
    (5 GB on disk), about 400 MB without. It tells you first and waits for your OK. On the test PCs it took under a
    minute and a half.
-2. **Welcome.** Pick Fast, Balanced or Accurate, with the time for one hour of audio on your PC, and Calam downloads
-   the transcription model. From then on no internet is needed.
+2. **Welcome.** Tick the languages you transcribe and, without a graphics card, pick the fastest or the most
+   accurate, with the time for one hour of audio on your PC. Calam downloads the transcription model, and from then
+   on no internet is needed.
 
 It uninstalls from Windows Apps. The Release installer is built by GitHub Actions from this repository's source
 ([the workflow](.github/workflows/installer.yml)). Test versions (pre-releases, e.g. 0.1.9b1) are offered by the
@@ -139,8 +147,8 @@ The commands are in Italian.
 calam trascrivi "C:\Registrazioni\lezione.mp4"     # transcribe a file
 calam trascrivi "C:\Registrazioni"                 # every file in the folder
 calam trascrivi lezione.mp4 --formati txt,orari,srt  # text, text with timestamps, subtitles
-calam trascrivi lezione.mp4 --lingua en            # set the language, no detection
-calam trascrivi lezione.mp4 --profilo veloce       # veloce, equilibrato or preciso (calam pc shows the times)
+calam trascrivi lezione.mp4 --lingua en            # set the language (by default the model detects it)
+calam trascrivi lezione.mp4 --profilo veloce       # without a graphics card: veloce or preciso (calam pc shows the times)
 calam trascrivi lezione.mp4 --modello whisper      # Whisper for Cohere's languages too
 calam trascrivi lezione.mp4 --cpu                  # processor only, as on a PC without a graphics card
 calam trascrivi lezione.mp4 --parola-per-parola    # keep hesitations and repetitions

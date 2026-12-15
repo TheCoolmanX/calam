@@ -9,16 +9,7 @@ from pathlib import Path
 from calam import pc
 from calam.coda import Coda
 from calam.interfaccia.ponte import Ponte
-from calam.lingua import Lingua
 from calam.segmenti import Segmento
-
-
-class Riconoscitore:
-    def rileva(self, file, durata):
-        return Lingua("en" if "english" in file.name else "it", 0.98)
-
-    def chiudi(self):
-        pass
 
 
 class Motore:
@@ -44,7 +35,7 @@ class Finestra:
 
 
 def crea_coda(dispositivo, profilo):
-    return Coda(Riconoscitore, {"finto": Motore}, lambda lingua: "finto",
+    return Coda({"finto": Motore}, lambda lingua: "finto",
                 durata=lambda f: 60.0, carica=lambda f: None)
 
 
@@ -121,26 +112,6 @@ class TestPonte(unittest.TestCase):
         self.ponte.imposta("glossario", "x" * 2000)
         self.assertEqual(len(self.ponte._opzioni().glossario), 600)
 
-    def test_la_lingua_con_il_whisper_gia_caricato(self):
-        class Whisper:
-            modello_whisper = object()
-            def chiudi(self): pass
-        creati = []
-        crea = lambda: creati.append(1) or "suo"  # noqa: E731
-        self.ponte._caldi.prendi("whisper-large", Whisper)
-        r = self.ponte._riconoscitore(crea, "cuda")
-        self.assertIs(r._modello, Whisper.modello_whisper)
-        r.chiudi()
-        self.assertEqual(self.ponte._caldi.nome, "whisper-large")  # resta caricato
-        self.assertEqual(creati, [])
-
-        class Cohere:
-            def chiudi(self): pass
-        self.ponte._caldi.prendi("cohere", Cohere)
-        self.assertEqual(self.ponte._riconoscitore(crea, "cuda"), "suo")
-        self.assertIsNone(self.ponte._caldi.nome)  # lasciato prima di caricare il riconoscitore
-        self.assertEqual(creati, [1])
-
     def test_il_profilo_cambia_la_stima(self):
         # sul processore i profili usano modelli diversi (con la scheda video tutti partono da Cohere)
         ponte = Ponte(crea_coda=crea_coda, durata=lambda f: 1800.0, riconosci=lambda: pc.PC((), 16000, 50000))
@@ -155,7 +126,8 @@ class TestPonte(unittest.TestCase):
         self.assertFalse(self.ponte.togli(voce["id"]))
 
     def test_trascrive_e_racconta(self):
-        self.ponte.aggiungi([str(f) for f in self.file])
+        voci = self.ponte.aggiungi([str(f) for f in self.file])
+        self.ponte.imposta_lingua(voci[1]["id"], "en")   # la seconda scelta a mano, la prima automatica
         finito = threading.Event()
         originale = self.ponte._manda
 
@@ -169,7 +141,8 @@ class TestPonte(unittest.TestCase):
         self.assertTrue(finito.wait(10))
         voci = self.ponte.stato_iniziale()["voci"]
         self.assertEqual([v["stato"] for v in voci], ["fatto", "fatto"])
-        self.assertEqual([v["lingua"] for v in voci], ["it", "en"])
+        self.assertEqual([v["lingua"] for v in voci], [None, "en"])
+        self.assertEqual(self.ponte.testo(voci[0]["id"]).strip(), "Testo in None.")
         self.assertEqual(self.ponte.testo(voci[1]["id"]).strip(), "Testo in en.")
         for u in voci[1]["uscite"]:  # spostato o cancellato dopo: non è un file senza parole
             Path(u).unlink()
@@ -200,7 +173,7 @@ class TestPonte(unittest.TestCase):
                 via.wait(5)
                 return super().trascrivi(audio, lingua, pulita, orari, avanzamento)
 
-        ponte = Ponte(crea_coda=lambda d, p: Coda(Riconoscitore, {"finto": Lento}, lambda l: "finto",
+        ponte = Ponte(crea_coda=lambda d, p: Coda({"finto": Lento}, lambda l: "finto",
                                                    durata=lambda f: 60.0, carica=lambda f: None),
                       durata=lambda f: 60.0, riconosci=lambda: PC_FINTO)
         finito = self._aspetta_la_fine(ponte)
@@ -227,7 +200,7 @@ class TestPonte(unittest.TestCase):
                 via.wait(5)
                 return super().trascrivi(audio, lingua, pulita, orari, avanzamento)
 
-        ponte = Ponte(crea_coda=lambda d, p: Coda(Riconoscitore, {"finto": Lento}, lambda l: "finto",
+        ponte = Ponte(crea_coda=lambda d, p: Coda({"finto": Lento}, lambda l: "finto",
                                                    durata=lambda f: 60.0, carica=lambda f: None),
                       durata=lambda f: 60.0, riconosci=lambda: PC_FINTO)
         finito = self._aspetta_la_fine(ponte)

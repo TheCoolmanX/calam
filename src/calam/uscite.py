@@ -17,12 +17,12 @@ from calam.segmenti import Segmento, blocchi, sottotitoli
 @dataclass(frozen=True)
 class Intestazione:
     modello: str
-    lingua: str
+    lingua: str | None  # None: riconosciuta dal modello
     quando: datetime
     file: str
 
     def testo(self) -> str:
-        return (f"Trascritto con Calam · {self.modello} · lingua {self.lingua} · "
+        return (f"Trascritto con Calam · {self.modello} · lingua {self.lingua or 'automatica'} · "
                 f"{self.quando:%d/%m/%Y %H:%M} · {self.file}\n\n")
 
 

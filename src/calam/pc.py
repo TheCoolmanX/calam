@@ -91,17 +91,25 @@ def riconosci(cartella_modelli: Path) -> PC:
     return PC(schede_nvidia(), ram_mb(), libero_mb(cartella_modelli))
 
 
-def consigliati(pc: PC) -> tuple[tuple[Modello, ...], tuple[Modello, ...]]:
+def consigliati(pc: PC, lingue: list[str] | tuple[str, ...] = (), profilo: str | None = None,
+                ) -> tuple[tuple[Modello, ...], tuple[Modello, ...]]:
     """(modelli che servono, modelli facoltativi) per questo PC, secondo i predefiniti del progetto.
 
-    Con una scheda video che regge Cohere: Cohere per le sue 14 lingue e Turbo per la lingua e le altre lingue;
-    Whisper Large V3 facoltativo (profilo Preciso per le altre lingue). Senza: Cohere nano per le 14 lingue e Turbo
-    per la lingua e le altre lingue (Equilibrato, il predefinito); facoltativi Cohere per Preciso, se la memoria
-    basta, e Whisper small per Veloce.
+    Serve il primo modello del profilo: Cohere con una scheda video che lo regge, nano senza (o Cohere nel profilo
+    più preciso, se la memoria basta). Con la lingua automatica non serve altro. Per le `lingue` segnate nel benvenuto
+    che Cohere non conosce servono anche Parakeet o Whisper; gli altri modelli del profilo sono facoltativi.
     """
-    if pc.regge_cohere:
-        return (catalogo.COHERE, catalogo.WHISPER_TURBO), (catalogo.WHISPER_LARGE,)
     from calam import scelta
 
-    facoltativi = ((catalogo.COHERE,) if pc.ram_mb >= scelta.MEMORIA_PER_COHERE_CPU_MB else ()) + (catalogo.WHISPER_SMALL,)
-    return (catalogo.COHERE_NANO, catalogo.WHISPER_TURBO), facoltativi
+    dispositivo = "cuda" if pc.regge_cohere else "cpu"
+    ordine = scelta.ordine(dispositivo, profilo, pc.ram_mb)
+    nomi = [ordine[0]]
+    for lingua in lingue:
+        nome = scelta.motore_per(lingua, dispositivo, profilo, ram_mb=pc.ram_mb)
+        if nome and nome not in nomi:
+            nomi.append(nome)
+    altri = list(ordine[1:])
+    if dispositivo == "cpu" and pc.ram_mb >= scelta.MEMORIA_PER_COHERE_CPU_MB:
+        altri.insert(0, scelta.COHERE)
+    facoltativi = [n for n in dict.fromkeys(altri) if n not in nomi]
+    return tuple(catalogo.per_nome(n) for n in nomi), tuple(catalogo.per_nome(n) for n in facoltativi)

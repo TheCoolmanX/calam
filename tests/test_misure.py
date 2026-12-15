@@ -122,23 +122,23 @@ class ProvaDelPC(Base):
 
 
 class Consiglio(unittest.TestCase):
-    def tempi(self, preciso, equilibrato, veloce):
-        return {"preciso": preciso, "equilibrato": equilibrato, "veloce": veloce}
+    def tempi(self, preciso, veloce):
+        return {"preciso": preciso, "veloce": veloce}
 
     def test_senza_prova_vale_il_consiglio_generale(self):
-        self.assertEqual(scelta.consigliata("cpu", self.tempi(600, 300, 300), 32_000, False), "equilibrato")
-        self.assertEqual(scelta.consigliata("cuda", self.tempi(60, 50, 50), 16_000, False), "preciso")
+        self.assertEqual(scelta.consigliata("cpu", self.tempi(600, 300), 32_000, False), "veloce")
+        self.assertEqual(scelta.consigliata("cuda", self.tempi(60, 50), 16_000, False), "preciso")
 
     def test_processore_veloce_e_molta_memoria_consiglia_preciso(self):
         # come un i5-12600K con 32 GB e una Radeon (che Calam non usa)
-        self.assertEqual(scelta.consigliata("cpu", self.tempi(700, 280, 270), 32_000, True), "preciso")
+        self.assertEqual(scelta.consigliata("cpu", self.tempi(700, 270), 32_000, True), "preciso")
 
     def test_con_poca_memoria_preciso_non_si_consiglia_sul_processore(self):
-        self.assertEqual(scelta.consigliata("cpu", self.tempi(700, 280, 270), 16_000, True), "equilibrato")
+        self.assertEqual(scelta.consigliata("cpu", self.tempi(700, 270), 16_000, True), "veloce")
 
     def test_un_processore_lento_scende_di_scelta(self):
-        self.assertEqual(scelta.consigliata("cpu", self.tempi(2400, 1000, 950), 32_000, True), "veloce")
-        self.assertEqual(scelta.consigliata("cpu", self.tempi(2400, 1000, 1000), 32_000, True), "veloce")
+        self.assertEqual(scelta.consigliata("cpu", self.tempi(2400, 950), 32_000, True), "veloce")
+        self.assertEqual(scelta.consigliata("cpu", self.tempi(2400, 1000), 32_000, True), "veloce")
 
     def test_con_la_scheda_video_resta_preciso(self):
-        self.assertEqual(scelta.consigliata("cuda", self.tempi(60, 50, 50), 16_000, True), "preciso")
+        self.assertEqual(scelta.consigliata("cuda", self.tempi(60, 50), 16_000, True), "preciso")

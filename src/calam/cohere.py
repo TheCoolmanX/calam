@@ -26,8 +26,15 @@ GRUPPO = 16  # pezzi per volta al massimo
 # che sul caso del 14/12 recupera il testo vero; se non basta, 3 parole e una piccola penalità. Il resto lo toglie
 # `giri.senza_giri` per tutti i motori.
 RIPROVE_GIRO = ({"no_repeat_ngram_size": 4}, {"no_repeat_ngram_size": 3, "repetition_penalty": 1.2})
+# Un pezzo di parola è «incerto» se Cohere lo sceglie con probabilità sotto e^-1 (circa 37%). Con una lingua che non
+# conosce (russo, turco) ne scrive incerti circa la metà; sull'audio buono 7-22% (prova del 15/12).
+INCERTO = -1.0
 MEMORIA_PEZZO = 0.13 * 2**30  # misurato 0,11 GB a pezzo su RTX 4060, più un po' di scorta
 MARGINE = 1.0 * 2**30  # memoria da lasciare libera per cuBLAS e il resto del sistema
+# Il processore di Cohere prepara l'audio tutto insieme: oltre le 2h35 circa torch.stft si chiudeva di colpo
+# (access violation su una riunione di 2h39, 15/12), e con lui Calam. Quindi l'audio lungo si prepara un'ora alla
+# volta, tagliando nel punto più silenzioso dell'ultimo minuto.
+BLOCCO = 3600.0
 
 
 def gruppo_per_memoria(libera: float, massimo: int = GRUPPO) -> int:
@@ -53,6 +60,79 @@ def _parole(allineato: dict, inizio: float) -> tuple[Parola, ...]:
         return ()
     return tuple(Parola(round(inizio + a, 2), round(inizio + b, 2), w["text"])
                  for w in allineato["chunks"] for a, b in [w["timestamp"]])
+
+
+def _registro(torch):
+    """Un LogitsProcessor che non cambia nulla: annota, passo per passo, quanto Cohere era sicuro del pezzo scelto."""
+    from transformers import LogitsProcessor
+
+    class Registro(LogitsProcessor):
+        def __init__(self) -> None:
+            self.passi: list = []
+            self._prima = None
+
+        def __call__(self, input_ids, scores):
+            if self._prima is not None:  # il pezzo scelto al passo prima è l'ultimo arrivato
+                self.passi.append(self._prima.gather(1, input_ids[:, -1:]).squeeze(1))
+            self._prima = torch.log_softmax(scores.float(), -1)
+            return scores
+
+        def quote(self, sequenze, speciali: set[int]) -> list[float | None]:
+            """Per ogni pezzo d'audio, la quota di pezzi di parola incerti (None se non ha scritto nulla)."""
+            if self._prima is not None:
+                self.passi.append(self._prima.gather(1, sequenze[:, -1:]).squeeze(1))
+                self._prima = None
+            if not self.passi:
+                return [None] * sequenze.shape[0]
+            sicurezze = torch.stack(self.passi, 1)
+            scelti = sequenze[:, -sicurezze.shape[1]:]
+            veri = torch.ones_like(scelti, dtype=torch.bool)
+            for s in speciali:
+                veri &= scelti != s
+            contati = veri.sum(1)
+            incerti = ((sicurezze < INCERTO) & veri).sum(1)
+            return [round(i / c, 3) if c else None for i, c in zip(incerti.tolist(), contati.tolist())]
+
+    return Registro()
+
+
+def blocchi(audio: np.ndarray, frequenza: int, blocco: float = BLOCCO, cerca: float = 60.0) -> list[np.ndarray]:
+    """L'audio in pezzi contigui di al massimo `blocco` secondi; ognuno finisce nel punto più silenzioso (a passi di
+    0,1 s) degli ultimi `cerca` secondi, così il taglio non cade in mezzo a una parola."""
+    passo, finestra = int(blocco * frequenza), max(1, int(0.1 * frequenza))
+    parti, inizio = [], 0
+    while len(audio) - inizio > passo:
+        fine = inizio + passo
+        da = max(inizio + 1, fine - int(cerca * frequenza))
+        n = (fine - da) // finestra
+        energia = (audio[da:da + n * finestra].astype(np.float32).reshape(n, finestra) ** 2).mean(1)
+        taglio = da + int(energia.argmin()) * finestra + finestra // 2
+        parti.append(audio[inizio:taglio])
+        inizio = taglio
+    parti.append(audio[inizio:])
+    return parti
+
+
+def unisci(torch, parti: list[dict], vuoto: float = 0.0) -> dict:
+    """Mette insieme i pezzi preparati blocco per blocco, come se il processore li avesse preparati tutti insieme:
+    le caratteristiche più corte si allungano con `vuoto`, fuori dalla maschera."""
+    if len(parti) == 1:
+        return parti[0]
+    lunga = max(x["input_features"].shape[1] for x in parti)
+
+    def allunga(v, valore):
+        manca = lunga - v.shape[1]
+        if not manca:
+            return v
+        coda = torch.full((v.shape[0], manca, *v.shape[2:]), valore, dtype=v.dtype)
+        return torch.cat([v, coda], 1)
+
+    return {
+        "input_features": torch.cat([allunga(x["input_features"], vuoto) for x in parti]),
+        "attention_mask": torch.cat([allunga(x["attention_mask"], False) for x in parti]),
+        **{k: torch.cat([x[k] for x in parti]) for k in parti[0]
+           if k not in ("input_features", "attention_mask", "audio_chunk_index")},
+    }
 
 
 def a_gruppi[T](
@@ -114,53 +194,61 @@ class MotoreCohere:
     def trascrivi(
         self,
         audio: np.ndarray,
-        lingua: str,
+        lingua: str | None,
         pulita: bool = True,
         orari: bool = False,
         avanzamento: Callable[[int, int], None] | None = None,
         parziale: Callable[[list[Segmento]], None] | None = None,
     ) -> list[Segmento]:
         """Un segmento per pezzo (circa 35 s, tagliato nelle pause); con `orari`, anche l'orario di ogni parola.
-        `parziale` riceve, dopo ogni gruppo, tutti i segmenti scritti finora."""
+        `parziale` riceve, dopo ogni gruppo, tutti i segmenti scritti finora. `lingua` None: la riconosce Cohere
+        (va bene sui pezzi di almeno 4 s; sui ritagli più corti a volte sbaglia lingua).
+        Ogni segmento porta la quota di pezzi di parola incerti (`Segmento.incerte`)."""
         torch = self._torch
         p = self._processore
-        ingressi = p.apply_transcription_request(
-            audio, language=lingua, transcript_mode="clean" if pulita else "verbatim"
-        )
+        estrattore = p.feature_extractor
+        ingressi = unisci(torch, [
+            p.apply_transcription_request(b, language=lingua, transcript_mode="clean" if pulita else "verbatim")
+            for b in blocchi(audio, estrattore.sampling_rate)], estrattore.padding_value)
         n = ingressi["input_features"].shape[0]
         maschera = ingressi["attention_mask"]
-        passo = p.feature_extractor.hop_length / p.feature_extractor.sampling_rate
+        passo = estrattore.hop_length / estrattore.sampling_rate
         durate = (maschera.sum(-1) * passo).tolist()  # i pezzi sono contigui: l'inizio è la somma dei precedenti
         inizi = [sum(durate[:i]) for i in range(n)]
         tensori = {k: v for k, v in ingressi.items() if k != "audio_chunk_index"}
+        speciali = set(p.tokenizer.all_special_ids)
         finora: list[Segmento] = []
 
-        def genera(da: int, a: int, **divieti) -> tuple[list[str], list[tuple[Parola, ...]]]:
+        def genera(da: int, a: int, **divieti) -> tuple[list[str], list[tuple[Parola, ...]], list[float | None]]:
             gruppo = {
                 k: v[da:a].to(self.dispositivo, dtype=self._modello.dtype) if v.is_floating_point()
                 else v[da:a].to(self.dispositivo)
                 for k, v in tensori.items()
             }
+            registro = _registro(torch)
             with torch.inference_mode():
-                uscita = self._modello.generate(**gruppo, return_alignment_logits=orari, **divieti)
+                uscita = self._modello.generate(**gruppo, return_alignment_logits=orari, logits_processor=[registro],
+                                                **divieti)
             sequenze = uscita.sequences if orari else uscita
             testi = p.decode(sequenze, skip_special_tokens=True)
+            incerte = registro.quote(sequenze, speciali)
             parole: list[tuple[Parola, ...]] = [()] * len(testi)
             if orari:
                 allineati = p.align_word_timestamps(testi, uscita.alignment_logits, maschera[da:a], language=lingua)
                 parole = [_parole(x, inizi[da + k]) for k, x in enumerate(allineati)]
-            return testi, parole
+            return testi, parole, incerte
 
         def esegui(da: int, a: int) -> list[Segmento]:
-            testi, parole = genera(da, a)
+            testi, parole, incerte = genera(da, a)
             for k, testo in enumerate(testi):
                 # un pezzo incastrato in un giro si rifà da solo, vietando di ripetere 4 parole di fila (poi 3)
                 for divieti in RIPROVE_GIRO:
                     if not giri.ha_giro(testo):
                         break
-                    altri, altre_parole = genera(da + k, da + k + 1, **divieti)
-                    testo, testi[k], parole[k] = altri[0], altri[0], altre_parole[0]
-            nuovi = [Segmento(round(inizi[da + k], 2), round(inizi[da + k] + durate[da + k], 2), t.strip(), parole[k])
+                    altri, altre_parole, altre_incerte = genera(da + k, da + k + 1, **divieti)
+                    testo, testi[k], parole[k], incerte[k] = altri[0], altri[0], altre_parole[0], altre_incerte[0]
+            nuovi = [Segmento(round(inizi[da + k], 2), round(inizi[da + k] + durate[da + k], 2), t.strip(), parole[k],
+                              incerte[k])
                      for k, t in enumerate(testi)]
             if parziale:
                 finora.extend(nuovi)

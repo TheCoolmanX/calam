@@ -1,4 +1,4 @@
-"""Il ponte: pausa, annulla, ordine, memoria della coda, lingua incerta, testo in diretta, impostazioni, modelli."""
+"""Il ponte: pausa, annulla, ordine, memoria della coda, avvisi, testo in diretta, impostazioni, modelli."""
 
 import os
 import tempfile
@@ -14,20 +14,9 @@ from calam.coda import Coda
 from calam.interfaccia import ponte as modulo_ponte
 from calam.interfaccia import servizi
 from calam.interfaccia.ponte import Ponte
-from calam.lingua import Lingua
 from calam.segmenti import Segmento
 
 PC_FINTO = pc.PC((pc.SchedaVideo("NVIDIA GeForce RTX 4060 Laptop GPU", 8188, "1"),), 16000, 50000)
-
-
-class Riconoscitore:
-    def rileva(self, file, durata):
-        if "incerta" in file.name:
-            return Lingua("it", 0.2, ("it", "en", "la"))
-        return Lingua("en" if "english" in file.name else "it", 0.98)
-
-    def chiudi(self):
-        pass
 
 
 class Motore:
@@ -45,7 +34,10 @@ class Motore:
                 self.partito.set()
             if i == 2 and self.cancello is not None:
                 self.cancello.wait(5)
-            finora.append(Segmento(float(i - 1), float(i), f"Frase {i} in {lingua}."))
+            # «straniero»: come Cohere con una lingua che non conosce, quasi tutto incerto
+            incerte = 0.5 if "straniero" in self.__class__.__name__.lower() else 0.0
+            finora.append(Segmento(float(i - 1) * 40, float(i) * 40, f"Frase {i} in {lingua}. " +
+                                   " ".join(f"parola{k}" for k in range(12)), incerte=incerte))
             if parziale:
                 parziale(list(finora))
             if avanzamento:
@@ -91,7 +83,7 @@ class Base(unittest.TestCase):
         return creati
 
     def ponte(self, motore=Motore, **altro):
-        coda = lambda d, p: Coda(Riconoscitore, {"finto": motore}, lambda lingua: "finto",  # noqa: E731
+        coda = lambda d, p: Coda({"finto": motore}, lambda lingua: "finto",  # noqa: E731
                                  durata=lambda f: 60.0, carica=lambda f: self.audio)
         p = Ponte(crea_coda=coda, durata=lambda f: 60.0, riconosci=lambda: PC_FINTO,
                   notifica=lambda titolo, testo: self.notifiche.append((titolo, testo)), **altro)
@@ -123,7 +115,7 @@ class TestCoda(Base):
         self.assertTrue(finito.wait(10))
         eventi = "\n".join(p._finestra.eventi)
         self.assertIn('"tipo": "testo"', eventi)
-        self.assertIn("Frase 1 in it.", eventi)
+        self.assertIn("Frase 1 in None.", eventi)
         self.assertIn('"tipo": "onda"', eventi)
         self.assertEqual(self.stati(p), ["fatto"])
 
@@ -214,23 +206,39 @@ class TestCoda(Base):
         self.assertEqual(fatti, ["a.mp3", "c.mp3"])
         self.assertEqual([v["nome"] for v in p.stato_iniziale()["voci"]], ["a.mp3", "c.mp3"])
 
-    def test_lingua_incerta_si_chiede_e_poi_si_trascrive(self):
-        p = self.ponte()
-        voce = p.aggiungi(self.file("incerta.mp3", "lezione.mp3"))[0]
+    def test_avviso_se_la_trascrizione_sembra_sbagliata(self):
+        class Straniero(Motore):
+            pass
+
+        p = self.ponte(Straniero)
+        voce = p.aggiungi(self.file("russo.mp3"))[0]
         finito = self.aspetta(p)
         p.trascrivi()
         self.assertTrue(finito.wait(10))
-        self.assertEqual(self.stati(p), ["chiedi", "fatto"])
-        salvata = p.stato_iniziale()["voci"][0]
-        self.assertEqual(salvata["candidate"], ["it", "en", "la"])
-        self.assertIsNone(p.imposta_lingua(voce["id"], "troppolungo"))
-        self.assertEqual(p.imposta_lingua(voce["id"], "en")["stato"], "attesa")
-        ancora = self.aspetta(p)
-        p.trascrivi()
-        self.assertTrue(ancora.wait(10))
         fatta = p.stato_iniziale()["voci"][0]
-        self.assertEqual((fatta["stato"], fatta["lingua"]), ("fatto", "en"))
-        self.assertIn("Frase 1 in en.", p.testo(voce["id"]))
+        self.assertEqual((fatta["stato"], fatta["avviso"], fatta["lingua"]), ("fatto", "lingua", None))
+        self.assertIsNone(p.imposta_lingua(voce["id"], "troppolungo"))
+        rifatta = p.imposta_lingua(voce["id"], "ro")   # con l'avviso si sceglie la lingua e il file torna in attesa
+        self.assertEqual((rifatta["stato"], rifatta["lingua"], rifatta["avviso"], rifatta["uscite"]), ("attesa", "ro", None, []))
+        q = self.ponte()
+        q.aggiungi(self.file("lezione.mp3"))
+        finito = self.aspetta(q)
+        q.trascrivi()
+        self.assertTrue(finito.wait(10))
+        self.assertIsNone(q.stato_iniziale()["voci"][-1]["avviso"])   # tutto sicuro: nessun avviso
+
+    def test_la_coda_della_0_2_si_legge_ancora(self):
+        import json
+        uno, due = self.file("uno.mp3", "due.mp3")
+        (self.base / "utente").mkdir(parents=True, exist_ok=True)
+        (self.base / "utente" / "coda.json").write_text(json.dumps([
+            {"id": "v1", "nome": "uno.mp3", "percorso": uno, "stato": "chiedi", "lingua": "it", "sicurezza": 0.3,
+             "candidate": ["it", "en"], "lingua_scelta": False},
+            {"id": "v2", "nome": "due.mp3", "percorso": due, "stato": "attesa", "lingua": "en", "lingua_scelta": True}]),
+            encoding="utf-8")
+        voci = self.ponte().stato_iniziale()["voci"]
+        self.assertEqual([(v["stato"], v["lingua"]) for v in voci], [("attesa", None), ("attesa", "en")])
+        self.assertNotIn("candidate", voci[0])
 
     def test_lingua_cambiata_mentre_lavora_vale_davvero(self):
         cancello, partito = threading.Event(), threading.Event()
@@ -243,13 +251,13 @@ class TestCoda(Base):
         primo, secondo = [v["id"] for v in p.aggiungi(self.file("uno.mp3", "due.mp3"))]
         finito = self.aspetta(p)
         p.trascrivi()
-        self.assertTrue(partito.wait(5))  # "due" è già stato riconosciuto come italiano
+        self.assertTrue(partito.wait(5))  # "due" è già stato preparato con la lingua automatica
         self.assertEqual(p.imposta_lingua(secondo, "en")["lingua"], "en")
         cancello.set()
         self.assertTrue(finito.wait(10))
         self.assertEqual(self.stati(p), ["fatto", "fatto"])
         self.assertIn("Frase 1 in en.", p.testo(secondo))
-        self.assertIn("Frase 1 in it.", p.testo(primo))
+        self.assertIn("Frase 1 in None.", p.testo(primo))
 
     def test_l_avviso_di_fine_coda_conta_solo_i_file_di_questa_volta(self):
         p = self.ponte()
@@ -270,7 +278,7 @@ class TestCoda(Base):
         class Altro(Motore):
             nome = "Altro"
 
-        coda = lambda d, p: Coda(Riconoscitore, {"finto": Motore, "whisper-small": Altro}, lambda lingua: "finto",  # noqa: E731
+        coda = lambda d, p: Coda({"finto": Motore, "whisper-small": Altro}, lambda lingua: "finto",  # noqa: E731
                                  durata=lambda f: 60.0, carica=lambda f: self.audio)
         p = Ponte(crea_coda=coda, durata=lambda f: 60.0, riconosci=lambda: PC_FINTO, notifica=lambda a, b: None)
         p._collega(Finestra())
@@ -451,10 +459,13 @@ class TestModelli(Base):
         self.assertEqual(set(righe), set(catalogo.NOMI))
         self.assertEqual(righe["cohere"]["consiglio"], "serve")
         self.assertEqual(righe["whisper-large"]["consiglio"], "facoltativo")
-        self.assertTrue(righe["whisper-turbo"]["riconosce_lingua"])
-        self.assertEqual(righe["cohere"]["profili"], ["veloce", "equilibrato", "preciso"])
+        self.assertIsNone(righe["whisper-turbo"]["consiglio"])   # la lingua la riconosce Cohere
+        self.assertEqual(righe["cohere"]["profili"], ["veloce", "preciso"])
         self.assertTrue(m["fissata"])
         self.assertEqual(m["scelte"]["preciso"], ["cohere", "whisper-large"])
+        self.assertEqual(m["servono"]["preciso"], ["cohere"])
+        self.assertIn("it", m["lingue_pronte"])   # nessun modello sul disco: le lingue di Cohere, il modello di base
+        self.assertNotIn("ro", m["lingue_pronte"])
         self.assertIn("it", righe["cohere"]["codici"])
         self.assertIsNone(righe["whisper-turbo"]["codici"])
 
@@ -472,11 +483,9 @@ class TestModelli(Base):
                 creati.append(self)
 
         p = self.ponte(motore=Contato, prepara=True)
-        chiara, incerta = p.aggiungi(self.file("lezione.mp3", "incerta.mp3"))
+        p.aggiungi(self.file("lezione.mp3", "seminario.mp3"))
         self.finche(lambda: p._caldi.nome == "finto" and p._prepara_filo is None)
-        voci = {v["id"]: v for v in p.stato_iniziale()["voci"]}
-        self.assertEqual((voci[chiara["id"]]["lingua"], voci[chiara["id"]]["stato"]), ("it", "attesa"))
-        self.assertEqual((voci[incerta["id"]]["stato"], voci[incerta["id"]]["codice"]), ("chiedi", "lingua_incerta"))
+        self.assertEqual(self.stati(p), ["attesa", "attesa"])
         finito = self.aspetta(p)
         self.assertTrue(p.trascrivi())
         self.assertTrue(finito.wait(5))
@@ -485,7 +494,7 @@ class TestModelli(Base):
         nuovo, = p.aggiungi(self.file("seconda.mp3"))
         finito = self.aspetta(p)
         self.finche(lambda: p._prepara_filo is None and p._caldi.nome == "finto")
-        pronti = len(creati)   # per riconoscere la lingua del file nuovo la scheda video si libera e si ricarica
+        pronti = len(creati)
         p.trascrivi()
         self.assertTrue(finito.wait(5))
         self.assertEqual(len(creati), pronti)   # «Trascrivi» non ricarica niente
@@ -500,7 +509,7 @@ class TestModelli(Base):
         self.assertIsNone(p.stato_iniziale()["voci"][0]["lingua"])
         self.assertIsNone(p._caldi.nome)
 
-    def test_voti_e_consiglio_delle_tre_scelte(self):
+    def test_voti_e_consiglio_delle_due_scelte(self):
         m = self.ponte().modelli()
         self.assertEqual(m["consigliata"], "preciso")
         self.assertEqual(m["voti"]["preciso"], {"qualita": 5, "velocita": 5})
@@ -508,14 +517,14 @@ class TestModelli(Base):
         self.assertFalse(m["corretti"])
         senza = Ponte(riconosci=lambda: pc.PC((), 16000, 50000), durata=lambda f: 60.0, crea_coda=lambda d, p: None)
         m = senza.modelli()
-        self.assertEqual(m["consigliata"], "equilibrato")
+        self.assertEqual(m["consigliata"], "veloce")
         self.assertEqual(m["voti"]["preciso"], {"qualita": 5, "velocita": 3})    # Cohere intero: 16 GB bastano
-        self.assertEqual(m["voti"]["equilibrato"], {"qualita": 4, "velocita": 4})  # nano
-        self.assertEqual(m["scelte"]["veloce"], ["cohere-nano", "whisper-small"])
+        self.assertEqual(m["voti"]["veloce"], {"qualita": 4, "velocita": 4})  # nano
+        self.assertEqual(m["scelte"]["veloce"], ["cohere-nano", "parakeet", "whisper-turbo"])
         self.assertFalse(m["oltre"])
         poca = Ponte(riconosci=lambda: pc.PC((), 8000, 50000), durata=lambda f: 60.0, crea_coda=lambda d, p: None)
         m = poca.modelli()
-        self.assertEqual(m["scelte"]["preciso"], ["cohere-nano", "whisper-turbo"])  # 8 GB: Cohere intero non ci sta
+        self.assertEqual(m["scelte"]["preciso"], ["cohere-nano", "parakeet", "whisper-turbo"])  # 8 GB: niente Cohere
         self.assertTrue(m["oltre"])        # in Esperto si può scegliere Cohere intero, a proprio rischio
 
     def test_i_tempi_seguono_le_trascrizioni_fatte_qui(self):
