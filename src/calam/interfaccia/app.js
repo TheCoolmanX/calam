@@ -134,6 +134,47 @@ function imposta(chiave, valore) {
   disegna();
 }
 
+/* Le scelte che cambiano da un file all'altro, sopra la tabella della coda: cosa salvare, chi parla, tipo di testo.
+   Sono le stesse delle Impostazioni (cambiarle qui le cambia anche lì). Mentre Calam trascrive restano ferme: il giro
+   in corso le ha già lette. */
+let opzioniFatte = null;  // la lingua con cui sono state disegnate
+function disegnaOpzioni() {
+  const box = $("#opzioni-coda"), i = stato.info;
+  if (opzioniFatte !== linguaApp()) {
+    opzioniFatte = linguaApp();
+    const formato = (f) => el("button", { "data-valore": f, "data-spiega": t(`opz.${f}.spiega`), onclick: () => {
+      const attivi = new Set(stato.info.formati);
+      attivi.has(f) ? attivi.delete(f) : attivi.add(f);
+      if (!attivi.size) return annuncia(t("imp.formati.almeno"));
+      imposta("formati", ["txt", "orari", "srt"].filter((x) => attivi.has(x)));
+    } }, icona("fatto"), t(`opz.${f}`));
+    const pulita = (v) => el("button", { "data-valore": String(v), "data-spiega": t(`imp.pulita.${v ? "si" : "no"}.spiega`), onclick: () => imposta("pulita", v) },
+      t(`imp.pulita.${v ? "si" : "no"}`));
+    box.replaceChildren(
+      el("span", { class: "opz-titolo" }, t("opz.titolo")),
+      el("div", { class: "scelta piu", id: "opz-formati" }, ["txt", "orari", "srt"].map(formato)),
+      el("span", { class: "opz-sep", "aria-hidden": "true" }),
+      el("button", { class: "opz-chi", id: "opz-chi", "data-spiega": t("opz.chi_parla.spiega"), onclick: () => imposta("chi_parla", !stato.info.chi_parla) },
+        icona("persone"), t("imp.chi_parla")),
+      el("button", { class: "collegamento piccolo", id: "opz-scarica", onclick: () => accoda("sortformer", "scarica") }, t("opz.scarica")),
+      el("span", { class: "tenue opz-stato", id: "opz-stato" }),
+      el("span", { class: "opz-sep", "aria-hidden": "true" }),
+      el("div", { class: "scelta", id: "opz-pulita" }, [true, false].map(pulita)));
+  }
+  const ferme = !!stato.lavora;
+  box.classList.toggle("ferme", ferme);
+  box.title = ferme ? t("opz.ferme") : "";
+  $$("button", box).forEach((b) => (b.disabled = ferme));
+  $$("#opz-formati button").forEach((b) => b.setAttribute("aria-pressed", String(i.formati.includes(b.dataset.valore))));
+  $$("#opz-pulita button").forEach((b) => b.setAttribute("aria-pressed", String(String(i.pulita) === b.dataset.valore)));
+  $("#opz-chi").setAttribute("aria-pressed", String(!!i.chi_parla));
+  // chi parla acceso senza il modello: lo si scarica da qui
+  const r = stato.modelli?.righe.find((x) => x.nome === "sortformer");
+  const lavoro = r?.lavoro || (stato.inCoda.some((c) => c.nome === "sortformer") ? { cosa: "coda" } : null);
+  $("#opz-scarica").hidden = !(i.chi_parla && r?.dove === "manca" && !lavoro);
+  $("#opz-stato").textContent = i.chi_parla && lavoro ? scrittaLavoro(lavoro).scritta : "";
+}
+
 const SCHERMI = ["benvenuto", "coda", "modelli", "impostazioni"];
 function vai(schermo) {
   stato.schermo = schermo;
@@ -302,6 +343,7 @@ function disegnaCoda() {
   $("#coda-cima").hidden = vuota;
   $("#coda-corpo").hidden = vuota;
   if (vuota) return;
+  disegnaOpzioni();
 
   const totale = voci.reduce((a, v) => a + (v.durata || 0), 0);
   const attesa = voci.some((v) => v.stato === "attesa");

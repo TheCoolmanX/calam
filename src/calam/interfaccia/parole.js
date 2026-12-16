@@ -8,6 +8,12 @@ const PAROLE = { it: {}, en: {} };
 PAROLE.it = {
   // chi parla
   "imp.chi_parla": "Chi parla", "imp.chi_parla.testo": "Riconosce le persone che parlano, fino a quattro, e scrive il nome davanti a quello che dicono: «Persona 1: …». Poi puoi dare i nomi veri. Serve un modello da 471 MB.",
+  "opz.titolo": "Cosa scrivere", "opz.txt": "Testo", "opz.orari": "Con orari", "opz.srt": "Sottotitoli", "opz.scarica": "Scarica (471 MB)",
+  "opz.txt.spiega": "Salva un file .txt con solo il testo, accanto all'audio e con lo stesso nome (per esempio riunione.txt).",
+  "opz.orari.spiega": "Salva un altro file .txt in cui ogni paragrafo comincia con l'orario, per ritrovare il punto nella registrazione (riunione - orari.txt).",
+  "opz.srt.spiega": "Salva un file di sottotitoli .srt, da aprire insieme al video (riunione.srt).",
+  "opz.chi_parla.spiega": "Riconosce le persone che parlano, fino a quattro, e in tutti i file scrive il nome davanti a quello che dicono: «Persona 1: …». Quando il file è fatto puoi dare i nomi veri e unire due persone che sono la stessa.",
+  "opz.ferme": "Calam sta trascrivendo: queste scelte si cambiano quando ha finito o lo fermi.",
   "imp.chi_parla.scarica": "Scarica (471 MB)", "imp.chi_parla.cancella": (p) => `Cancella il modello (${p.peso})`,
   "stato.persone": "Chi parla", "persone.n": (p) => p.n === 1 ? "1 persona" : `${p.n} persone`,
   "persone.titolo": "Chi parla", "persone.sotto": "Dai un nome a ogni persona. Se due righe sono la stessa persona (per esempio chi ha cambiato microfono a metà), uniscile. Calam riscrive i file di questa trascrizione.",
@@ -280,6 +286,12 @@ PAROLE.it = {
 PAROLE.en = {
   // who speaks
   "imp.chi_parla": "Who speaks", "imp.chi_parla.testo": "Recognises the people speaking, up to four, and writes the name before what they say: \u201cSpeaker 1: \u2026\u201d. Then you can give the real names. Needs a 471 MB model.",
+  "opz.titolo": "What to write", "opz.txt": "Text", "opz.orari": "With times", "opz.srt": "Subtitles", "opz.scarica": "Download (471 MB)",
+  "opz.txt.spiega": "Saves a .txt file with just the text, next to the audio and with the same name (for example meeting.txt).",
+  "opz.orari.spiega": "Saves another .txt file where each paragraph starts with its time, to find that point in the recording (meeting - orari.txt).",
+  "opz.srt.spiega": "Saves a .srt subtitle file, to open together with the video (meeting.srt).",
+  "opz.chi_parla.spiega": "Recognises the people speaking, up to four, and in every file writes the name before what they say: \u201cSpeaker 1: \u2026\u201d. When the file is done you can give the real names and merge two speakers who are the same person.",
+  "opz.ferme": "Calam is transcribing: these choices can be changed when it has finished or you stop it.",
   "imp.chi_parla.scarica": "Download (471 MB)", "imp.chi_parla.cancella": (p) => `Delete the model (${p.peso})`,
   "stato.persone": "Who speaks", "persone.n": (p) => p.n === 1 ? "1 speaker" : `${p.n} speakers`,
   "persone.titolo": "Who speaks", "persone.sotto": "Give each person a name. If two rows are the same person (for example someone who switched microphone halfway), merge them. Calam rewrites the files of this transcription.",

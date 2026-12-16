@@ -548,3 +548,15 @@ tbody tr.in-vista td:last-child { border-radius: 0 10px 10px 0; }
 .persone-piede { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 4px; }
 .chi-parla-controllo { display: flex; align-items: center; gap: 12px; flex: none; }
 .chi-parla-controllo .tenue { font-size: 13px; white-space: nowrap; }
+
+/* --- coda: le scelte sopra la tabella ------------------------------------------------------------------------------ */
+.opzioni-coda { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 10px 14px; border-bottom: 1px solid var(--filo); margin-bottom: 4px; }
+.opz-titolo { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--tenue); }
+.opz-sep { width: 1px; height: 24px; background: var(--filo); }
+.opz-chi { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--filo-forte); background: var(--foglio); border-radius: var(--raggio-piccolo); padding: 7px 13px 7px 10px; font-size: 13.5px; font-weight: 700; color: var(--testo-2); }
+.opz-chi:hover { color: var(--testo); }
+.opz-chi .icona { width: 16px; height: 16px; }
+.opz-chi[aria-pressed="true"], :root[data-tema="scuro"] .opz-chi[aria-pressed="true"] { background: var(--inchiostro); border-color: var(--inchiostro); color: var(--sul-inchiostro); }
+.opz-stato { font-size: 13px; }
+.opz-stato:empty { display: none; }
+.opzioni-coda.ferme button { opacity: .55; cursor: default; }
