@@ -35,6 +35,7 @@ class Modello:
     solo: tuple[str, ...] | None = None    # file da scaricare (tutti se None)
     salta: tuple[str, ...] | None = None   # file da non scaricare
     aggiunto: bool = False        # aggiunto dall'utente da Hugging Face (un Whisper in formato faster-whisper)
+    tipo: str = "trascrittore"    # o "persone": non trascrive, riconosce chi parla
 
     @property
     def repo(self) -> str:
@@ -71,7 +72,12 @@ PARAKEET = Modello(
     solo=("config.json", "generation_config.json", "processor_config.json", "tokenizer.json", "tokenizer_config.json",
           "model.safetensors"))
 
-CATALOGO = (COHERE, COHERE_NANO, WHISPER_LARGE, WHISPER_TURBO, WHISPER_SMALL, PARAKEET)
+SORTFORMER = Modello(
+    "sortformer", "Sortformer 4spk v2", (modelli.SORTFORMER,),
+    "riconosce chi parla, fino a 4 persone", 471, "CC-BY-4.0",
+    lingue="tutte", gpu=110, cpu=24, solo=(modelli.FILE_SORTFORMER,), tipo="persone")
+
+CATALOGO = (COHERE, COHERE_NANO, WHISPER_LARGE, WHISPER_TURBO, WHISPER_SMALL, PARAKEET, SORTFORMER)
 NOMI = tuple(m.nome for m in CATALOGO)
 
 

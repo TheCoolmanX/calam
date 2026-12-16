@@ -2,7 +2,7 @@
 
     calam                    (oppure calam finestra) apre la finestra
     calam trascrivi <file o cartelle> [--lingua it] [--formati txt,orari,srt] [--profilo preciso] [--modello cohere]
-                    [--parola-per-parola] [--intestazione] [--uscita CARTELLA]
+                    [--parola-per-parola] [--intestazione] [--uscita CARTELLA] [--chi-parla]
     calam modelli [scarica|importa|cancella|riscarica|verifica] [nomi] · calam modelli cartella [NUOVA]
     calam pc
 """
@@ -129,6 +129,12 @@ def _parakeet(dispositivo: str):
     return MotoreParakeet(cartella, dispositivo)
 
 
+def _sortformer(dispositivo: str):
+    from calam.sortformer import Sortformer
+
+    return Sortformer(modelli.trova(modelli.SORTFORMER) / modelli.FILE_SORTFORMER, dispositivo)
+
+
 def _formati(testo: str) -> tuple[str, ...]:
     formati = tuple(dict.fromkeys(f.strip().lower() for f in testo.split(",") if f.strip()))
     sconosciuti = [f for f in formati if f not in uscite.FORMATI]
@@ -154,7 +160,8 @@ def crea_coda(dispositivo: str, profilo: str, modello: str | None = None) -> Cod
     for m in catalogo.aggiunti():  # i Whisper aggiunti dall'utente: si scelgono a mano, file per file o per tutti
         motori[m.nome] = lambda m=m: _aggiunto(m, dispositivo)
     presenti = frozenset(s.modello.nome for s in gestore.stato() if s.in_calam or s.altrove)
-    return Coda(motori, lambda lingua: scelta.motore_per(lingua, dispositivo, profilo, modello, presenti=presenti))
+    return Coda(motori, lambda lingua: scelta.motore_per(lingua, dispositivo, profilo, modello, presenti=presenti),
+                riconoscitore=lambda: _sortformer(dispositivo))
 
 
 def trascrivi(arg: argparse.Namespace) -> int:
@@ -165,8 +172,11 @@ def trascrivi(arg: argparse.Namespace) -> int:
     dispositivo = _dispositivo(arg.cpu)
     profilo = arg.profilo or scelta.predefinito(dispositivo)
     coda = crea_coda(dispositivo, profilo, arg.modello)
+    if arg.chi_parla:
+        modelli.trova(modelli.SORTFORMER)   # se manca lo dice subito, prima di trascrivere
     opzioni = Opzioni(lingua=arg.lingua, pulita=not arg.parola_per_parola, intestazione=arg.intestazione,
-                      cartella_uscita=Path(arg.uscita) if arg.uscita else None, formati=arg.formati)
+                      cartella_uscita=Path(arg.uscita) if arg.uscita else None, formati=arg.formati,
+                      chi_parla=arg.chi_parla)
     print(f"{len(file)} file da trascrivere, profilo {profilo}.")
     inizio = time.monotonic()
     voci = coda.esegui(file, opzioni, Stampa(interattivo=sys.stdin.isatty(), dispositivo=dispositivo))
@@ -411,6 +421,8 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("--lingua", help="codice della lingua (it, en, …); di base la riconosce il modello")
     t.add_argument("--formati", type=_formati, default=("txt",), metavar="txt,orari,srt",
                    help="txt = testo semplice, orari = testo con un orario per blocco, srt = sottotitoli (di base txt)")
+    t.add_argument("--chi-parla", action="store_true",
+                   help="riconosce chi parla (fino a 4 persone) e lo scrive nei testi: «Persona 1: …»")
     t.add_argument("--profilo", choices=scelta.PROFILI_NOMI,
                    help="veloce o preciso: cambia solo senza scheda video (di base veloce); "
                         "calam pc mostra cosa usa ognuno e quanto ci mette")

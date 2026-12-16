@@ -3,7 +3,9 @@
 Per tenere nella scheda video un solo modello alla volta, prima sceglie il motore di ogni file (secondo la lingua,
 se è indicata; con la lingua automatica quello del profilo, Cohere o nano, che la riconosce da sé), poi per ogni
 motore che serve lo carica, trascrive i suoi file uno dopo l'altro e lo chiude.
-Alla fine di ogni file guarda quanto il modello era sicuro di quello che ha scritto (vedi `fiducia`).
+Alla fine di ogni file guarda quanto il modello era sicuro di quello che ha scritto (vedi `fiducia`) e, se richiesto,
+chi parla (vedi `persone`): il modello per riconoscere le persone è piccolo, resta caricato accanto al trascrittore per
+tutta la coda e si chiude alla fine.
 
 Chi ascolta può anche ricevere, se ha i metodi: `audio_caricato(voce, audio)` (per disegnare la forma d'onda) e
 `testo(voce, segmenti)` (i segmenti scritti finora, mentre il file è ancora in corso). Per annullare il file in corso
@@ -14,6 +16,7 @@ from __future__ import annotations
 
 import inspect
 import time
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -24,7 +27,7 @@ from typing import Protocol
 import numpy as np
 
 from calam import audio as _audio
-from calam import fiducia, giri
+from calam import fiducia, giri, persone
 from calam import uscite
 from calam.segmenti import Segmento
 
@@ -39,6 +42,13 @@ class Trascrittore(Protocol):
     def trascrivi(self, audio: np.ndarray, lingua: str | None, pulita: bool = True, orari: bool = False,
                   avanzamento: Callable[[int, int], None] | None = None,
                   parziale: Callable[[list[Segmento]], None] | None = None) -> list[Segmento]: ...
+    def chiudi(self) -> None: ...
+
+
+class Riconoscitore(Protocol):
+    """Chi parla e quando: tratti (inizio, fine, persona) sull'audio di un file."""
+    def chi_parla(self, audio: np.ndarray, avanzamento: Callable[[int, int], None] | None = None
+                  ) -> list[tuple[float, float, int]]: ...
     def chiudi(self) -> None: ...
 
 
@@ -65,6 +75,9 @@ class Voce:
     secondi: float = 0.0
     tipo_errore: str | None = None  # "illeggibile" o "memoria", quando si sa: la finestra lo spiega con parole sue
     giudizio: fiducia.Giudizio | None = None  # quanto il modello era sicuro (solo per i modelli che lo dicono)
+    persone: int = 0  # quante persone parlano, se Calam le ha riconosciute
+    archivio: Path | None = None  # parole e persone, per riscrivere i file con i nomi (vedi `persone.riscrivi`)
+    avviso_persone: str = ""  # perché non è riuscito a riconoscere chi parla (il testo c'è lo stesso)
 
 
 @dataclass(frozen=True)
@@ -76,6 +89,9 @@ class Opzioni:
     cartella_uscita: Path | None = None
     formati: tuple[str, ...] = ("txt",)  # chiavi di uscite.FORMATI
     glossario: str = ""  # parole da scrivere giuste (nomi, termini tecnici): la usa solo chi la accetta (Whisper)
+    chi_parla: bool = False  # riconosce chi parla e lo scrive nei testi («Persona 1: …»)
+    parola_persona: str = "Persona"  # «Persona 1»; in inglese «Speaker 1»
+    archivio: Path | None = None  # cartella dove tenere parole e persone di ogni file (per rinominarle dopo)
 
 
 class Ascoltatore(Protocol):
@@ -97,6 +113,7 @@ class Coda:
     scegli: Callable[[str | None], str | None]  # lingua (None: automatica) → motore, None se nessuno la conosce
     durata: Callable[[Path], float] = _audio.durata
     carica: Callable[[Path], np.ndarray] = _audio.carica
+    riconoscitore: Callable[[], Riconoscitore] | None = None  # il modello per chi parla, caricato solo se serve
 
     def esegui(self, file: list[Path], opzioni: Opzioni = Opzioni(),
                ascoltatore: Ascoltatore | None = None, ferma: Callable[[], bool] | None = None,
@@ -139,7 +156,18 @@ class Coda:
                    prossimo: Callable[[list[Voce]], Voce | None]) -> None:
         da_fare = [v for v in voci if v.stato is None and v.motore]  # i file non preparati (coda fermata) restano
         formati = [uscite.FORMATI[f] for f in opzioni.formati]
-        orari = any(f.servono_orari for f in formati)
+        chi_parla = opzioni.chi_parla and self.riconoscitore is not None
+        orari = any(f.servono_orari for f in formati) or chi_parla   # le persone si assegnano parola per parola
+        riconoscitore: list[Riconoscitore] = []   # caricato al primo file che serve, chiuso alla fine della coda
+        try:
+            self._trascrivi_con(da_fare, opzioni, a, ferma, prossimo, formati, orari, chi_parla, riconoscitore)
+        finally:
+            for r in riconoscitore:
+                r.chiudi()
+
+    def _trascrivi_con(self, da_fare: list[Voce], opzioni: Opzioni, a: Ascoltatore, ferma: Callable[[], bool],
+                       prossimo: Callable[[list[Voce]], Voce | None], formati: list, orari: bool, chi_parla: bool,
+                       riconoscitore: list) -> None:
         indice = 0
         for motore in dict.fromkeys(v.motore for v in da_fare):  # un motore alla volta, nell'ordine della coda
             if ferma():
@@ -174,14 +202,24 @@ class Coda:
                             avanzamento=lambda fatti, n, v=v: a.avanzamento(v, fatti, n), **in_piu,
                         )
                         segmenti = giri.senza_giri(segmenti)
-                        del audio
                         v.giudizio = fiducia.giudica(segmenti)
+                        if chi_parla:
+                            segmenti = self._persone(v, audio, segmenti, a, riconoscitore)
+                        del audio
                         intestazione = uscite.Intestazione(trascrittore.nome, v.lingua, datetime.now(),
                                                            v.file.name) if opzioni.intestazione else None
+                        scelte = persone.Persone()
+                        etichette = (lambda p: scelte.etichetta(p, opzioni.parola_persona)) if v.persone else None
                         for f in formati:
                             percorso = uscite.percorso_libero(v.file, f.estensione, opzioni.cartella_uscita, f.suffisso)
                             v.uscite.append(uscite.scrivi(percorso, f.scrivi_testo(segmenti, v.lingua or "",
-                                                                                   intestazione)))
+                                                                                   intestazione, etichette)))
+                        if v.persone and opzioni.archivio is not None:
+                            testa = None if intestazione is None else {
+                                "modello": intestazione.modello, "lingua": intestazione.lingua,
+                                "quando": intestazione.quando.isoformat(), "file": intestazione.file}
+                            v.archivio = persone.salva_archivio(opzioni.archivio / f"{uuid.uuid4().hex}.json",
+                                                                segmenti, v.lingua or "", testa)
                         v.secondi = time.monotonic() - inizio
                         _chiudi_voce(v, Stato.FATTO, "", a)
                     except Annullata:
@@ -193,6 +231,23 @@ class Coda:
                         _chiudi_voce(v, Stato.ERRORE, _spiega(e), a)
             finally:
                 trascrittore.chiudi()
+
+
+    def _persone(self, v: Voce, audio: np.ndarray, segmenti: list[Segmento], a: Ascoltatore,
+                 riconoscitore: list) -> list[Segmento]:
+        """Chi parla, parola per parola. Se non riesce, il testo resta senza nomi e la voce lo dice."""
+        if hasattr(a, "fase"):
+            a.fase(v, "persone")
+        try:
+            if not riconoscitore:
+                riconoscitore.append(self.riconoscitore())
+            tratti = riconoscitore[0].chi_parla(audio, avanzamento=lambda fatti, n: a.avanzamento(v, fatti, n))
+            segmenti, v.persone = persone.assegna(segmenti, tratti, v.lingua or "")
+        except Annullata:
+            raise
+        except Exception as e:
+            v.avviso_persone = _spiega(e)
+        return segmenti
 
 
 def _chiudi_voce(v: Voce, stato: Stato, messaggio: str, a: Ascoltatore) -> None:

@@ -17,5 +17,9 @@ Scaricati al primo avvio, nella cartella del programma:
 - I pacchetti Python di Calam elencati in pyproject.toml, ognuno con la sua licenza (Transformers, faster-whisper,
   CTranslate2, ONNX Runtime, pywebview e le loro dipendenze).
 
+Calam contiene codice derivato da NVIDIA NeMo (licenza Apache-2.0, https://github.com/NVIDIA/NeMo): il riconoscimento
+di chi parla con Sortformer (calam/sortformer.py), riscritto per funzionare senza NeMo. I modelli (Cohere, Whisper,
+Parakeet, Sortformer) non sono nell'installer: si scaricano a parte, ognuno con la sua licenza.
+
 I caratteri dell'interfaccia (Atkinson Hyperlegible Next, IM Fell English) hanno la licenza SIL Open Font License:
 Calam.exe li contiene per la finestra di preparazione; i testi delle licenze sono nei file OFL-*.txt.

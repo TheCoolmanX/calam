@@ -43,6 +43,11 @@
 - Saves next to the audio, with the same name, the plain text (`lecture.txt`), the text with a timestamp for each
   block of speech (`lecture - orari.txt`) and subtitles (`lecture.srt`). If a file already exists it writes
   `lecture (2).txt`.
+- **Tells who is speaking** (from 0.4, if you turn it on in Settings): up to four people, with the name in front of
+  what they say ("Speaker 1: …") in the text, the timestamps and the subtitles. Then you give the real names and merge
+  two speakers who are the same person (for example someone who switched microphone halfway): Calam rewrites the
+  files. It uses NVIDIA's Sortformer (471 MB): for an hour of meeting about 10 seconds with the graphics card, a minute
+  and a half on the processor.
 - Adapts to the free memory on the graphics card. If a file is damaged, it says so and moves on to the next.
 - Manages the models: tells you which ones your PC needs, downloads them (an interrupted download resumes), checks
   and deletes them. Models already downloaded by Buzz or in the Hugging Face cache are moved into Calam without
@@ -103,7 +108,7 @@ Calam only uses NVIDIA cards and works on the processor on the others.
 - **Models**: how Calam transcribes on this PC (without a graphics card, the fastest or the most accurate), with the
   time for one hour of audio. In
   Expert also the single models: size, purpose; download, check, delete, move in models from other programs.
-- **Settings**: profile, clean text or word for word, what to save (text, text with timestamps, subtitles) and
+- **Settings**: profile, clean text or word for word, who is speaking, what to save (text, text with timestamps, subtitles) and
   where, notifications, light or dark theme, Italian or English, update check.
 - **Scores** (in Expert): accuracy, speed and size for each model, worked out for your PC; the speed becomes the
   real one after the first transcription.
@@ -152,6 +157,7 @@ calam trascrivi lezione.mp4 --profilo veloce       # without a graphics card: ve
 calam trascrivi lezione.mp4 --modello whisper      # Whisper for Cohere's languages too
 calam trascrivi lezione.mp4 --cpu                  # processor only, as on a PC without a graphics card
 calam trascrivi lezione.mp4 --parola-per-parola    # keep hesitations and repetitions
+calam trascrivi riunione.mp4 --chi-parla           # who is speaking, up to 4 people: "Persona 1: …"
 calam trascrivi lezione.mp4 --intestazione         # model, language, date and time at the top of the text
 calam lingua "C:\Registrazioni"                    # only tell the language of each file
 
@@ -200,6 +206,9 @@ Calam sends nobody your audio, your texts or data about you: no account and no t
 - [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0): Apache-2.0.
 - [Whisper](https://github.com/openai/whisper) (via [faster-whisper](https://github.com/SYSTRAN/faster-whisper)): MIT.
 - [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA: CC-BY-4.0.
+- [Sortformer 4spk v2](https://huggingface.co/nvidia/diar_streaming_sortformer_4spk-v2) by NVIDIA: CC-BY-4.0. The
+  code that runs it ([src/calam/sortformer.py](src/calam/sortformer.py)) is rewritten from
+  [NVIDIA NeMo](https://github.com/NVIDIA/NeMo) (Apache-2.0), so Calam does not need NeMo.
 - [FFmpeg](https://ffmpeg.org) reads audio and video. The installer includes an LGPL build by
   [BtbN](https://github.com/BtbN/FFmpeg-Builds); FFmpeg is a trademark of Fabrice Bellard.
 - [uv](https://github.com/astral-sh/uv) by Astral (MIT or Apache-2.0) sets up Python on first launch.

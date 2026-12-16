@@ -328,6 +328,82 @@ class TestCoda(Base):
         self.assertEqual([t for t, _ in self.notifiche], ["Trascritto: due.mp3", "Coda finita"])
 
 
+class Riconoscitore:
+    """Due persone: la prima parla fino a 40 secondi, poi la seconda."""
+    def chi_parla(self, audio, avanzamento=None):
+        if avanzamento:
+            avanzamento(1, 1)
+        return [(0.0, 40.0, 0), (40.0, 120.0, 1)]
+
+    def chiudi(self):
+        pass
+
+
+class TestChiParla(Base):
+    def setUp(self):
+        super().setUp()
+        vecchio = os.environ.get("HF_HUB_CACHE")
+        os.environ["HF_HUB_CACHE"] = str(self.base / "hf")  # la cache vera di Hugging Face non conta
+        self.addCleanup(lambda: os.environ.__setitem__("HF_HUB_CACHE", vecchio) if vecchio
+                        else os.environ.pop("HF_HUB_CACHE", None))
+
+    def ponte_persone(self):
+        coda = lambda d, p: Coda({"finto": Motore}, lambda lingua: "finto", durata=lambda f: 60.0,  # noqa: E731
+                                 carica=lambda f: self.audio, riconoscitore=Riconoscitore)
+        p = Ponte(crea_coda=coda, durata=lambda f: 60.0, riconosci=lambda: PC_FINTO, notifica=lambda a, b: None)
+        p._collega(Finestra())
+        p.imposta("chi_parla", True)
+        return p
+
+    def test_senza_il_modello_chiede_di_scaricarlo(self):
+        p = self.ponte_persone()
+        p.aggiungi(self.file("riunione.mp3"))
+        finito = self.aspetta(p)
+        p.trascrivi()
+        self.assertTrue(finito.wait(10))
+        voce = p.stato_iniziale()["voci"][0]
+        self.assertEqual((voce["stato"], voce["codice"], voce["mancano"]), ("errore", "modello_mancante", ["sortformer"]))
+        riga = next(r for r in p.modelli()["righe"] if r["nome"] == "sortformer")
+        self.assertEqual((riga["tipo"], riga["consiglio"], riga["dove"]), ("persone", "serve", "manca"))
+
+    def test_nomi_e_unioni_riscrivono_i_file(self):
+        cartella = self.base / "modelli" / "models--nvidia--diar_streaming_sortformer_4spk-v2" / "snapshots" / "abc"
+        cartella.mkdir(parents=True)
+        (cartella / "diar_streaming_sortformer_4spk-v2.nemo").write_bytes(b"finto")
+        p = self.ponte_persone()
+        id_ = p.aggiungi(self.file("riunione.mp3"))[0]["id"]
+        finito = self.aspetta(p)
+        p.trascrivi()
+        self.assertTrue(finito.wait(10))
+        voce = p.stato_iniziale()["voci"][0]
+        self.assertEqual((voce["stato"], voce["persone"]), ("fatto", 2))
+        testo = Path(voce["uscite"][0]).read_text(encoding="utf-8")
+        self.assertTrue(testo.startswith("Persona 1: Frase 1"))
+        self.assertIn("\n\nPersona 2: Frase 2", testo)
+        elenco = p.persone(id_)
+        self.assertEqual([r["persona"] for r in elenco["righe"]], [0, 1])
+        self.assertEqual(elenco["parola"], "Persona")
+
+        esito = p.imposta_persone(id_, {"0": "Anna", "1": "Bruno"}, {})
+        self.assertEqual(esito, {"ok": True, "riscritti": 1, "mancano": 0})
+        testo = Path(voce["uscite"][0]).read_text(encoding="utf-8")
+        self.assertTrue(testo.startswith("Anna: Frase 1"))
+        self.assertIn("Bruno: Frase 2", testo)
+        self.assertEqual(p.persone(id_)["nomi"], {"0": "Anna", "1": "Bruno"})
+
+        p.imposta_persone(id_, {"0": "Anna"}, {"1": 0})  # sono la stessa persona: un nome solo, una volta sola
+        testo = Path(voce["uscite"][0]).read_text(encoding="utf-8")
+        self.assertEqual(testo.count("Anna:"), 1)
+        self.assertNotIn("Persona 2", testo)
+
+        archivio = Path(voce["archivio"])
+        self.assertTrue(archivio.exists())
+        p.svuota_fatti()
+        self.assertFalse(archivio.exists())
+        self.assertIsNone(p.persone(id_))
+        self.assertEqual(p.imposta_persone(id_, {}, {})["codice"], "nessuno")
+
+
 class TestImpostazioni(Base):
     def test_formati_cartella_e_opzioni(self):
         p = self.ponte()
@@ -580,7 +656,8 @@ class TestModelli(Base):
             if p._lavori.get("parakeet", {}).get("fatti") == 40:
                 break
             time.sleep(0.02)
-        self.assertEqual(p.modelli()["righe"][-1]["lavoro"]["totale"], 100)
+        riga = next(r for r in p.modelli()["righe"] if r["nome"] == "parakeet")
+        self.assertEqual(riga["lavoro"]["totale"], 100)
         self.assertTrue(p.annulla_lavoro("parakeet"))
         via.set()
         for _ in range(100):

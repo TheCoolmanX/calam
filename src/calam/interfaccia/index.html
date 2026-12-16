@@ -15,6 +15,7 @@
   <symbol id="i-scarica" viewBox="0 0 24 24"><path d="M12 4v12m0 0-4.5-4.5M12 16l4.5-4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
   <symbol id="i-allarga" viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></symbol>
   <symbol id="i-riduci" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7"/></symbol>
+  <symbol id="i-persone" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M15.5 5.2a3.2 3.2 0 0 1 0 5.6M17.5 14.2A5.5 5.5 0 0 1 20.5 19"/></symbol>
   <symbol id="i-copia" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
   <symbol id="i-cartella" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></symbol>
   <symbol id="i-luna" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/></symbol>
@@ -137,6 +138,7 @@
         <header>
           <div><h2 data-t="testo.titolo"></h2><span class="sotto" id="testo-di"></span></div>
           <div class="bottoni">
+            <button class="tondo" id="persone-testo" hidden data-t-title="persone.titolo" data-t-aria="persone.titolo" aria-pressed="false"><svg class="icona"><use href="#i-persone"/></svg></button>
             <button class="tondo" id="copia-testo" data-t-title="testo.copia" data-t-aria="testo.copia"><svg class="icona"><use href="#i-copia"/></svg></button>
             <button class="tondo" id="allarga"><svg class="icona"><use href="#i-allarga"/></svg></button>
           </div>

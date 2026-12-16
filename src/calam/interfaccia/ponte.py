@@ -22,7 +22,8 @@ from pathlib import Path
 
 import numpy as np
 
-from calam import __version__, audio, catalogo, cohere, gestore, impostazioni, misure, modelli, pc, prova, prova_pc, scelta, segmenti, uscite
+from calam import (__version__, audio, catalogo, cohere, gestore, impostazioni, misure, modelli, pc, persone, prova,
+                   prova_pc, scelta, segmenti, uscite)
 from calam.coda import Annullata, Coda, Opzioni, Stato, Voce
 from calam.interfaccia import servizi
 
@@ -48,6 +49,7 @@ SCELTE: dict[str, tuple] = {
     "anteprime": (bool, False),  # offre anche le versioni di prova (pre-release)
     "benvenuto_fatto": (bool, False),
     "prepara": (bool, True),   # carica il modello appena ci sono file in coda
+    "chi_parla": (bool, False),   # riconosce chi parla (Sortformer, fino a 4 persone)
 }
 LINGUE_MAX = 20  # quante lingue si possono segnare nel benvenuto («Che lingue trascrivi?»)
 RIPOSO = 600.0  # secondi senza lavorare dopo i quali il modello tenuto caricato si lascia (libera la scheda video)
@@ -273,7 +275,16 @@ class Ponte:
         v = self._valori()
         return Opzioni(pulita=v["pulita"], intestazione=v["intestazione"], lingua_breve=self._lingua_breve(),
                        cartella_uscita=Path(v["cartella_uscita"]) if v["cartella_uscita"] else None,
-                       formati=tuple(v["formati"]), glossario=v["glossario"])
+                       formati=tuple(v["formati"]), glossario=v["glossario"], chi_parla=v["chi_parla"],
+                       parola_persona=self._parola_persona(), archivio=self._cartella_persone())
+
+    def _parola_persona(self) -> str:
+        return "Persona" if self._lingua_app() == "it" else "Speaker"
+
+    @staticmethod
+    def _cartella_persone() -> Path:
+        """Dove Calam tiene parole e persone dei file trascritti con «Chi parla», per rinominarle dopo."""
+        return impostazioni.cartella_utente() / "persone"
 
     def stato_iniziale(self) -> dict:
         p = self._computer()
@@ -493,7 +504,8 @@ class Ponte:
                 "stima": None, "stato": "attesa", "lingua": None, "lingua_scelta": False,
                 "motore": None, "titolo_motore": None, "fatti": 0, "pezzi": 0, "uscite": [],
                 "messaggio": "", "codice": None, "secondi": 0.0, "onda": None, "partito": None, "modello_scelto": None,
-                "avviso": None, "incerte": None, "tratti": []}
+                "avviso": None, "incerte": None, "tratti": [],
+                "fase": None, "persone": 0, "archivio": None, "avviso_persone": None, "scelte_persone": None}
 
     def togli(self, id: str) -> bool:
         with self._blocco:
@@ -502,13 +514,14 @@ class Ponte:
                 return False
             del self._voci[id]
             self._salva_coda()
+        _togli_archivio(voce)
         return True
 
     def svuota_fatti(self) -> int:
         with self._blocco:
             via = [i for i, v in self._voci.items() if v["stato"] in ("fatto", "errore", "saltato", "annullato")]
             for i in via:
-                del self._voci[i]
+                _togli_archivio(self._voci.pop(i))
             self._salva_coda()
         return len(via)
 
@@ -535,7 +548,9 @@ class Ponte:
         """Quello che si azzera quando un file fatto torna in attesa."""
         if voce["stato"] != "fatto":
             return {}
-        return {"fatti": 0, "pezzi": 0, "uscite": [], "secondi": 0.0, "avviso": None, "incerte": None, "tratti": []}
+        _togli_archivio(voce)
+        return {"fatti": 0, "pezzi": 0, "uscite": [], "secondi": 0.0, "avviso": None, "incerte": None, "tratti": [],
+                "persone": 0, "archivio": None, "avviso_persone": None, "scelte_persone": None}
 
     def imposta_lingua(self, id: str, codice: str | None) -> dict | None:
         """Sceglie a mano la lingua di un file (None = automatica: la riconosce il modello). Vedi _si_cambia."""
@@ -618,6 +633,42 @@ class Ponte:
             except OSError:
                 continue
         return None if scritte else ""
+
+    def persone(self, id: str) -> dict | None:
+        """Chi parla in un file fatto: per ogni persona quanto parla e una frase per riconoscerla, con i nomi e le
+        unioni scelti finora. None se il file non ha le persone (o il loro archivio non c'è più)."""
+        with self._blocco:
+            voce = dict(self._voci.get(id) or {})
+        if not voce.get("archivio"):
+            return None
+        try:
+            segmenti_, _, _ = persone.leggi_archivio(Path(voce["archivio"]))
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+        scelte = persone.Persone.da_dict(voce.get("scelte_persone"))
+        return {"parola": self._parola_persona(), "nomi": {str(k): v for k, v in scelte.nomi.items()},
+                "uniti": {str(k): v for k, v in scelte.uniti.items()}, "righe": persone.riassunto(segmenti_)}
+
+    def imposta_persone(self, id: str, nomi: dict, uniti: dict) -> dict:
+        """Dà i nomi alle persone e unisce quelle che sono la stessa, poi riscrive i file del file trascritto."""
+        with self._blocco:
+            voce = self._voci.get(id)
+            if voce is None or not voce.get("archivio") or voce["stato"] != "fatto":
+                return {"ok": False, "codice": "nessuno"}
+            archivio, scritte = Path(voce["archivio"]), [Path(u) for u in voce.get("uscite", [])]
+        scelte = persone.Persone.da_dict({"nomi": nomi, "uniti": uniti})
+        esistenti = [u for u in scritte if u.exists()]
+        try:
+            persone.riscrivi(archivio, esistenti, scelte, self._parola_persona())
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            return {"ok": False, "codice": "errore", "messaggio": _prima_riga(e)}
+        with self._blocco:
+            voce = self._voci.get(id)
+            if voce is not None:
+                voce["scelte_persone"] = scelte.a_dict()
+                self._salva_coda()
+                self._manda({"tipo": "voce", "voce": voce})
+        return {"ok": True, "riscritti": len(esistenti), "mancano": len(scritte) - len(esistenti)}
 
     def apri(self, percorso: str) -> bool:
         if not Path(percorso).exists():
@@ -809,6 +860,8 @@ class Ponte:
         self._da_lasciare = False
         try:
             coda, dispositivo = self._coda()
+            if self._valori()["chi_parla"]:
+                modelli.trova(modelli.SORTFORMER)   # se manca: errore «modello mancante», con il pulsante per scaricarlo
             while not self._ferma.is_set():
                 with self._blocco:
                     giro = [v for v in self._voci.values() if v["stato"] == "attesa"]
@@ -930,6 +983,7 @@ class Ponte:
             return round(3600 / velocita) if velocita else None
 
         righe = []
+        chi_parla = self._valori()["chi_parla"]
         for s in gestore.stato():
             m = s.modello
             righe.append({
@@ -942,7 +996,9 @@ class Ponte:
                 "fonte": s.altrove[0].fonte if s.altrove else None,
                 "byte": s.in_calam.byte if s.in_calam else s.altrove[0].byte if s.altrove else 0,
                 "doppie": len(s.altrove) if s.in_calam else max(0, len(s.altrove) - 1),
-                "consiglio": "serve" if m in servono else "facoltativo" if m in facoltativi else None,
+                "consiglio": ("serve" if m in servono or (m.tipo == "persone" and chi_parla)
+                              else "facoltativo" if m in facoltativi else None),
+                "tipo": m.tipo,
                 "profili": [nome for nome in scelta.PROFILI_NOMI if m.nome in scelta.PROFILI[(dispositivo, nome)]],
                 "codici": _codici(m.nome),
                 "lavoro": self._lavori.get(m.nome),
@@ -1214,6 +1270,7 @@ class _Racconta:
         d = self._voce(v)
         self._mandati = []
         d.update(stato="corso", motore=v.motore, fatti=0, pezzi=0, codice=None, avviso=None, incerte=None, tratti=[],
+                 fase=None, persone=0, avviso_persone=None,
                  stima=scelta.stima_secondi(v.durata, v.motore, self.dispositivo) if v.motore else None)
         m = Ponte._modello(v.motore)
         d["titolo_motore"] = m.titolo if m else v.motore
@@ -1236,6 +1293,12 @@ class _Racconta:
         self.ponte._ultimo = adesso
         d.update(fatti=fatti, pezzi=pezzi)
         self.ponte._manda({"tipo": "avanzamento", "id": d["id"], "fatti": fatti, "pezzi": pezzi})
+
+    def fase(self, v: Voce, fase: str) -> None:
+        """Il file è passato a un'altra fase: «persone» quando, finito il testo, Calam riconosce chi parla."""
+        d = self._voce(v)
+        d.update(fase=fase, fatti=0, pezzi=0)
+        self.ponte._manda({"tipo": "voce", "voce": d})
 
     def testo(self, v: Voce, finora: list) -> None:
         adesso = time.monotonic()
@@ -1274,7 +1337,9 @@ class _Racconta:
         elif v.stato is Stato.FATTO:
             g = v.giudizio
             d.update(avviso=g.avviso if g else None, incerte=g.incerte if g else None,
-                     tratti=[[round(a), round(b)] for a, b in g.tratti] if g else [])
+                     tratti=[[round(a), round(b)] for a, b in g.tratti] if g else [],
+                     fase=None, persone=v.persone, archivio=str(v.archivio) if v.archivio else None,
+                     avviso_persone=v.avviso_persone or None, scelte_persone=None)
             if v.motore:
                 misure.registra(v.motore, self.dispositivo, v.durata, v.secondi)  # le prossime stime usano questo PC
             ponte._avvisa("notifica_file", parole["file"].format(nome=d["nome"]),
@@ -1286,6 +1351,12 @@ class _Racconta:
                      messaggio=v.messaggio if v.stato is Stato.ERRORE else None)
         self._manda(d)
         ponte._salva_coda()
+
+
+def _togli_archivio(voce: dict) -> None:
+    """L'archivio delle persone serve finché il file è in coda: quando la riga se ne va, se ne va anche lui."""
+    if voce.get("archivio"):
+        Path(voce["archivio"]).unlink(missing_ok=True)
 
 
 def onda(suono: np.ndarray, barre: int = BARRE_ONDA) -> list[int]:

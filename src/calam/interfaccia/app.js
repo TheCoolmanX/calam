@@ -129,7 +129,7 @@ function imposta(chiave, valore) {
   stato.info[chiave] = valore;
   api.imposta(chiave, valore).then(() => {
     if (chiave === "profilo" || chiave === "modello") api.stato_iniziale().then((i) => { stato.voci = i.voci; disegnaCoda(); });
-    if (chiave === "profilo") aggiornaModelli();
+    if (chiave === "profilo" || chiave === "chi_parla") aggiornaModelli();
   });
   disegna();
 }
@@ -456,9 +456,12 @@ function cellaStato(v) {
     case "attesa": return [el("span", { class: "tenue" }, v.stima ? `${t("stato.attesa")} · ${circa(v.stima)}` : t("stato.attesa"))];
     case "corso": return stato.pausa
       ? [el("b", {}, t("stato.pausa")), el("span", { class: "tenue" }, ` · ${Math.round(frazione(v) * 100)}%`)]
-      : [el("b", {}, `${Math.round(frazione(v) * 100)}%`), el("span", { class: "tenue" }, ` · ${circa(restante(v))}`)];
+      : v.fase === "persone"
+        ? [el("b", {}, t("stato.persone")), el("span", { class: "tenue" }, ` · ${Math.round(frazione(v) * 100)}%`)]
+        : [el("b", {}, `${Math.round(frazione(v) * 100)}%`), el("span", { class: "tenue" }, ` · ${circa(restante(v))}`)];
     case "fatto": return [el("span", { class: "pastiglia ok" }, t("stato.fatto", { tempo: durata(v.secondi) })),
-      v.avviso && el("span", { class: "motivo avviso-riga", tabindex: 0, "data-spiega": spiegaAvviso(v) }, icona("avviso"), t(`avviso.${v.avviso}`))].filter(Boolean);
+      v.avviso && el("span", { class: "motivo avviso-riga", tabindex: 0, "data-spiega": spiegaAvviso(v) }, icona("avviso"), t(`avviso.${v.avviso}`)),
+      v.avviso_persone && el("span", { class: "motivo avviso-riga", tabindex: 0, "data-spiega": t("persone.non_riuscito.spiega", { motivo: v.avviso_persone }) }, icona("avviso"), t("persone.non_riuscito"))].filter(Boolean);
     case "errore": return [el("span", { class: "pastiglia errore" }, t("stato.errore")), el("span", { class: "motivo" }, motivo(v))];
     case "saltato": return [el("span", { class: "pastiglia avviso" }, t("stato.saltato")), el("span", { class: "motivo" }, motivo(v))];
     case "annullato": return [el("span", { class: "pastiglia" }, t("stato.annullato"))];
@@ -541,7 +544,7 @@ function disegnaRighe() {
     c.stato.replaceChildren(...cellaStato(v));
     c.stato.title = ["errore", "saltato"].includes(v.stato) ? [motivo(v), esperto() && v.messaggio !== motivo(v) ? v.messaggio : ""].filter(Boolean).join(" · ") : "";
 
-    const chiaveAzioni = `${v.stato}:${v.codice}:${(v.uscite || []).length}:${v.avviso}`;
+    const chiaveAzioni = `${v.stato}:${v.codice}:${(v.uscite || []).length}:${v.avviso}:${v.persone || 0}`;
     if (x.chiaveAzioni !== chiaveAzioni) {  // le azioni si rifanno solo quando cambia lo stato: il fuoco resta
       x.chiaveAzioni = chiaveAzioni;
       const fermo = (f) => (e) => { e.stopPropagation(); f(e); };
@@ -550,6 +553,7 @@ function disegnaRighe() {
       let azioni = [];
       if (v.stato === "fatto" && uscita) azioni = [
         el("button", { class: "collegamento", onclick: fermo(() => api.apri(testoDaAprire(v))) }, t("riga.apri")),
+        v.persone > 0 && el("button", { class: "icona-azione", title: `${t("persone.titolo")} · ${t("persone.n", { n: v.persone })}`, "aria-label": `${t("persone.titolo")} · ${t("persone.n", { n: v.persone })}`, onclick: fermo(() => apriPersone(v.id)) }, icona("persone")),
         el("button", { class: "icona-azione", title: t("riga.cartella"), "aria-label": t("riga.cartella"), onclick: fermo(() => api.mostra_nella_cartella(uscita)) }, icona("cartella")),
         el("button", { class: "icona-azione", title: t("testo.copia"), "aria-label": t("testo.copia"), onclick: fermo((e) => copia(v.id, e.currentTarget)) }, icona("copia")),
         togli_];
@@ -661,16 +665,78 @@ let testoDi = null;          // chiave di quello che è mostrato
 function voceDelTesto() {
   return inVista() || [...stato.voci].reverse().find((x) => x.stato === "fatto");
 }
-function paragrafo(orario, testo) {
-  return el("p", {}, orario != null && el("span", { class: "orario" }, orario), el("span", { class: "frase" }, testo));
+function paragrafo(orario, testo, chi) {
+  return el("p", {}, orario != null && el("span", { class: "orario" }, orario), chi && el("span", { class: "chi" }, chi), el("span", { class: "frase" }, testo));
+}
+/* Chi parla: al posto del testo, l'elenco delle persone di un file fatto, per dare i nomi e unire chi è la stessa. */
+let personeDi = null;  // id del file di cui si guardano le persone
+function apriPersone(id) {
+  if (stato.scelta !== id) { stato.scelta = id; disegnaCoda(); }
+  personeDi = id; testoDi = null; disegnaTesto();
+}
+function chiudiPersone() { personeDi = null; testoDi = null; disegnaTesto(); }
+async function disegnaPersone(v, scritto) {
+  scritto.replaceChildren(el("div", { class: "vuoto" }, t("persone.leggo")));
+  const d = await api.persone(v.id);
+  if (personeDi !== v.id) return;
+  if (!d) return scritto.replaceChildren(el("div", { class: "vuoto" }, t("persone.perso")), el("p", {}, el("button", { class: "collegamento piccolo", onclick: chiudiPersone }, t("persone.chiudi"))));
+  const base = (k) => `${d.parola} ${k + 1}`;
+  const nomeDi = (k) => (campi.get(k)?.value || "").trim() || base(k);
+  const campi = new Map(), tendine = new Map();
+  const righe = d.righe.map((r) => {
+    const k = r.persona;
+    const campo = el("input", { type: "text", maxlength: 60, value: d.nomi[String(k)] || "", placeholder: base(k), "aria-label": `${t("persone.nome")} · ${base(k)}`, oninput: () => aggiornaTendine() });
+    const tendina = el("select", { "aria-label": `${t("persone.stessa")} · ${base(k)}`, onchange: () => aggiornaTendine() });
+    campi.set(k, campo); tendine.set(k, tendina);
+    return el("article", { class: "persona", "data-persona": k },
+      el("div", { class: "persona-testa" }, el("span", { class: "persona-numero" }, String(k + 1)), campo,
+        el("span", { class: "tenue" }, t("persone.parla", { tempo: durata(r.secondi) }))),
+      r.esempio ? el("p", { class: "persona-esempio" }, r.inizio != null && el("span", { class: "orario" }, orarioTesto(r.inizio)), linguaApp() === "en" ? `“${r.esempio}”` : `«${r.esempio}»`) : null,
+      el("label", { class: "persona-stessa" }, t("persone.stessa"), " ", tendina));
+  });
+  let prima = true;  // la prima volta le tendine prendono le unioni salvate, poi quello che si sceglie
+  function aggiornaTendine() {
+    for (const [k, tendina] of tendine) {
+      const scelto = prima ? (d.uniti[String(k)] != null ? String(d.uniti[String(k)]) : "") : tendina.value;
+      tendina.replaceChildren(el("option", { value: "" }, t("persone.nessuna")),
+        ...d.righe.filter((r) => r.persona !== k).map((r) => el("option", { value: String(r.persona) }, nomeDi(r.persona))));
+      tendina.value = scelto;
+      const unita = tendina.value !== "";
+      campi.get(k).disabled = unita;
+      campi.get(k).closest(".persona").classList.toggle("unita", unita);
+    }
+    prima = false;
+  }
+  aggiornaTendine();
+  const esito = el("span", { class: "tenue", role: "status" });
+  const salva = el("button", { class: "btn primario", onclick: async () => {
+    const nomi = {}, uniti = {};
+    for (const [k, campo] of campi) if (campo.value.trim()) nomi[k] = campo.value.trim();
+    for (const [k, tendina] of tendine) if (tendina.value !== "") uniti[k] = Number(tendina.value);
+    salva.disabled = true; esito.textContent = t("persone.salvo");
+    const r = await api.imposta_persone(v.id, nomi, uniti);
+    salva.disabled = false;
+    if (!r.ok) { esito.textContent = t("persone.errore", { messaggio: r.messaggio || "" }); return; }
+    d.nomi = Object.fromEntries(Object.entries(nomi).map(([k, x]) => [String(k), x])); d.uniti = uniti;
+    testi.delete(v.id);
+    esito.textContent = t("persone.fatto") + (r.mancano ? ` ${t("persone.mancano", { n: r.mancano })}` : "");
+  } }, t("persone.salva"));
+  scritto.replaceChildren(el("div", { class: "persone" },
+    el("p", { class: "persone-sotto" }, t("persone.sotto")), ...righe,
+    el("div", { class: "persone-piede" }, salva, el("button", { class: "collegamento piccolo", onclick: chiudiPersone }, t("persone.chiudi")), esito)));
+  scritto.scrollTop = 0;
 }
 function disegnaTesto() {
   const v = voceDelTesto();
   const scritto = $("#scritto");
   const blocchi = v && v.stato === "corso" ? parziali.get(v.id) : null;
-  const chiave = v ? `${v.id}:${v.stato}:${testi.has(v.id)}:${!!blocchi}` : "";
+  const persone = !!(v && v.stato === "fatto" && v.persone > 0);
+  if (personeDi && (!persone || personeDi !== v.id)) personeDi = null;
+  const chiave = !v ? "" : personeDi === v.id ? `${v.id}:persone` : `${v.id}:${v.stato}:${testi.has(v.id)}:${!!blocchi}`;
   $("#testo-di").textContent = v ? `${senzaEstensione(v.nome)}${v.lingua ? " · " + lingua(v.lingua) : ""}` : "";
   $("#copia-testo").disabled = !(v && v.stato === "fatto");
+  $("#persone-testo").hidden = !persone;
+  $("#persone-testo").setAttribute("aria-pressed", String(persone && personeDi === v.id));
   scritto.classList.toggle("in-corso", !!blocchi && !stato.pausa);
   disegnaPiedeTesto(v);
 
@@ -703,6 +769,7 @@ function disegnaTesto() {
       : v.stato === "corso" ? t("testo.scrivo")
       : t("testo.dopo"));
   }
+  if (personeDi === v.id) return disegnaPersone(v, scritto);
   if (!testi.has(v.id)) {
     vuoto(t("testo.apro"));
     api.testo(v.id).then((x) => { testi.set(v.id, x); testoDi = null; disegnaTesto(); });
@@ -713,7 +780,9 @@ function disegnaTesto() {
   if (!testo.trim()) return vuoto(t("testo.vuoto"));
   const paragrafi = testo.split(/\n+/).filter((r) => r.trim()).map((r) => {
     const m = r.match(/^\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s+(.*)$/);
-    return m ? paragrafo(m[1].replace(/^00:/, ""), m[2]) : paragrafo(null, r);
+    const [orario, resto] = m ? [m[1].replace(/^00:/, ""), m[2]] : [null, r];
+    const n = v.persone > 0 ? resto.match(/^([^:\n]{1,60}):\s(.*)$/) : null;  // «Persona 1: …»
+    return n ? paragrafo(orario, n[2], n[1]) : paragrafo(orario, resto);
   });
   scritto.replaceChildren(...paragrafi);
   entrano(paragrafi.slice(0, 14));  // quelli sotto non si vedono: arrivano già scritti
@@ -967,7 +1036,7 @@ function disegnaModelli() {
   const righe_ = [...m.righe].sort((a, b) => (ordine[a.consiglio] ?? 2) - (ordine[b.consiglio] ?? 2));
   const pesoMax = Math.max(...righe_.map((x) => x.mega));
   const tabella = $("#confronto-modelli");
-  if (tabella) tabella.replaceChildren(...confronto(righe_));
+  if (tabella) tabella.replaceChildren(...confronto(righe_.filter((x) => x.tipo !== "persone")));
   $("#elenco-modelli").replaceChildren(...righe_.map((x) => {
     const lavoro = x.lavoro || (stato.inCoda.some((c) => c.nome === x.nome) ? { cosa: "coda" } : null);
     const esito = stato.esiti.get(x.nome);
@@ -1005,8 +1074,9 @@ function disegnaModelli() {
       el("div", { class: "chi" },
         el("div", { class: "nome-modello" }, el("h2", {}, x.titolo), ...etichette),
         el("p", { class: "uso" }, t(`m.${chiave}.uso`)),
-        pagella(x, pesoMax),
+        x.tipo === "persone" ? null : pagella(x, pesoMax),
         el("div", { class: "fatti" },
+          x.tipo === "persone" && fatto("mod.persone", t("mod.persone.n")),
           fatto("mod.lingue", t(`lingue.${x.lingue}`), x.codici ? maiuscola(`${ordinaLingue(x.codici).map(lingua).join(", ")}.`) : t(`m.${chiave}.lingue`)),
           x.profili.length ? el("span", { class: "solo-esperto" }, `${t("mod.profili")} `, el("b", {}, x.profili.map((p) => t(`profilo.${p}`)).join(", "))) : null,
           el("span", { class: "solo-esperto" }, `${t("mod.licenza")} `, el("b", {}, x.licenza)),
@@ -1165,6 +1235,16 @@ function disegnaImpostazioni() {
         attesaGlossario = setTimeout(() => { stato.info.glossario = e.target.value; api.imposta("glossario", e.target.value); }, 500);
       } });
     aggiornatori.push(() => { if (document.activeElement !== glossario) glossario.value = i().glossario || ""; });
+    // chi parla: se il modello manca, si scarica da qui (in Facile la lista dei modelli non si vede)
+    const statoPersone = el("span", { class: "tenue", role: "status" });
+    const scaricaPersone = el("button", { class: "btn primario", onclick: () => accoda("sortformer", "scarica") }, icona("scarica"), t("imp.chi_parla.scarica"));
+    const chiParla = el("div", { class: "chi-parla-controllo" }, statoPersone, scaricaPersone, levetta("chi_parla"));
+    aggiornatori.push(() => {
+      const r = stato.modelli?.righe.find((x) => x.nome === "sortformer");
+      const lavoro = r?.lavoro || (stato.inCoda.some((c) => c.nome === "sortformer") ? { cosa: "coda" } : null);
+      scaricaPersone.hidden = !(i().chi_parla && r && r.dove === "manca" && !lavoro);
+      statoPersone.textContent = lavoro ? scrittaLavoro(lavoro).scritta : "";
+    });
     const rigaGlossario = el("div", { class: "impostazione solo-esperto" },
       el("div", { class: "cosa" }, el("h3", {}, t("imp.glossario"), soloEsperto(), el("span", { class: "pastiglia" }, t("solo_whisper"))),
         el("p", { id: "imp-glossario-testo" }, t("imp.glossario.testo"))), glossario);
@@ -1218,6 +1298,7 @@ function disegnaImpostazioni() {
         riga(cuda ? "profilo_scheda" : "profilo_riga", profilo),
         riga("pulita", scelte("pulita", [true, false], (v) => t(v ? "imp.pulita.si" : "imp.pulita.no"), (v) => t(v ? "imp.pulita.si.spiega" : "imp.pulita.no.spiega"))),
         riga("modello", tendina, "solo-esperto"),
+        riga("chi_parla", chiParla),
         rigaGlossario,
         riga("prepara", levetta("prepara"), "solo-esperto")),
       gruppo("file",
@@ -1400,6 +1481,7 @@ function collega() {
   $("#svuota").addEventListener("click", () => api.svuota_fatti().then(() => { stato.voci = stato.voci.filter((v) => !FINITI.includes(v.stato)); stato.scelta = null; disegna(); }));
   $("#allarga").addEventListener("click", () => allarga(!stato.allargato));
   $("#torna").addEventListener("click", () => allarga(false));
+  $("#persone-testo").addEventListener("click", () => { const v = voceDelTesto(); if (!v) return; if (personeDi === v.id) chiudiPersone(); else apriPersone(v.id); });
   $("#copia-testo").addEventListener("click", (e) => { const v = voceDelTesto(); if (v && v.stato === "fatto") copia(v.id, e.currentTarget); });
   $("#ben-vai").addEventListener("click", benVai);
   $("#ben-salta").addEventListener("click", chiudiBenvenuto);
@@ -1483,6 +1565,11 @@ function provaApi(p) {
     voci[2] = { ...voci[2], stato: "fatto", secondi: 98, incerte: 0.16, avviso: "lingua", uscite: ["C:\\Registrazioni\\Riunione di progetto 4 dicembre.txt"] };
     voci[3] = { ...voci[3], stato: "annullato", codice: "annullato" };
   }
+  if (prova === "persone") {  // una riunione fatta con «Chi parla», e un'altra che sta riconoscendo le persone
+    voci[0] = { ...voci[0], nome: "Riunione di progetto 4 dicembre.mp4", durata: 2700, secondi: 74, persone: 3, archivio: "x",
+      uscite: ["C:\\Registrazioni\\Riunione di progetto 4 dicembre.txt"] };
+    voci[1] = { ...voci[1], fase: "persone", fatti: 41, pezzi: 100 };
+  }
   if (prova === "pronta") voci = voci.slice(2, 4).concat({ ...base, id: "v6", nome: "Colloquio tesi 2 dicembre.m4a", durata: 2640, stato: "attesa", stima: 35, lingua: "it", lingua_scelta: true });
   const pcSenza = p.get("pc") === "processore";
   const stabile = p.has("stabile");  // per le foto del README: niente sezione Prova
@@ -1490,7 +1577,7 @@ function provaApi(p) {
     dispositivo: pcSenza ? "cpu" : "cuda", profilo: pcSenza ? "veloce" : "preciso", profili: ["veloce", "preciso"],
     lingue: p.get("lingue") ? p.get("lingue").split(",") : [], lingue_cohere: ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"],
     tema: p.get("tema") || "chiaro", modalita: p.get("modalita") || "facile", lingua_app: p.get("lingua") || "it", lingua_sistema: "it",
-    modello: "auto", pulita: true, intestazione: false, notifica_file: false, notifica_coda: true, aggiornamenti: true, prepara: true,
+    modello: "auto", pulita: true, intestazione: false, chi_parla: prova === "persone", notifica_file: false, notifica_coda: true, aggiornamenti: true, prepara: true,
     benvenuto_fatto: !prova.startsWith("benvenuto"), formati: ["txt"], cartella_uscita: null,
     cartella_modelli: "C:\\Users\\tu\\.calam\\models", lavora: voci.some((v) => v.stato === "corso"), in_pausa: prova === "pausa", voci };
   const m = (nome, titolo, lingue, qualita, licenza, mega, gpu, cpu, dove, altro = {}) => ({ nome, titolo, uso: "", lingue, qualita, licenza, mega, repo: `autore/${nome}`,
@@ -1509,6 +1596,7 @@ function provaApi(p) {
     m("cohere-nano", "Cohere Transcribe 2.0 nano", "14 lingue", "molto buona", "Apache-2.0", 920, 18, 277, "manca"),
     m("whisper-small", "Whisper small", "circa 100 lingue", "discreta", "MIT", 490, null, 900, "manca"),
     m("parakeet", "Parakeet TDT 0.6B v3", "25 lingue europee", "molto buona", "CC-BY-4.0", 2510, 65, 240, p.get("scarico") ? "manca" : "calam"),
+    m("sortformer", "Sortformer 4spk v2", "tutte", "da misurare", "CC-BY-4.0", 471, 33, 150, prova === "persone" ? "calam" : "manca", { tipo: "persone" }),
   ];
   if (p.get("scarico")) righe.find((x) => x.nome === "parakeet").lavoro = { cosa: "scarico", fatti: 1050e6, totale: 2510e6 };
   const diCohere = ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"];
@@ -1540,6 +1628,11 @@ function provaApi(p) {
   if (p.get("provando")) setTimeout(() => calam.evento({ tipo: "prova_pc", avanzamento: Number(p.get("provando")) }), 30);
   const testo = "[00:00:00] Allora, partiamo dai tempi di consegna: la proposta è chiudere entro fine gennaio con una prima versione da far provare a tre persone.\n\n[00:00:42] Poi la parte sui costi, che rivediamo la settimana prossima con i numeri veri.\n";
   const fai = (x) => Promise.resolve(x);
+  const persone = { parola: info.lingua_app === "en" ? "Speaker" : "Persona", nomi: {}, uniti: {}, righe: [
+    { persona: 0, secondi: 1260, inizio: 0, esempio: "Allora, partiamo dai tempi di consegna: la proposta è chiudere entro fine gennaio con una prima versione." },
+    { persona: 1, secondi: 830, inizio: 42, esempio: "Poi la parte sui costi, che rivediamo la settimana prossima con i numeri veri." },
+    { persona: 2, secondi: 95, inizio: 611, esempio: "Scusate, mi sentite adesso? Avevo le cuffie che non andavano." }] };
+  const testoPersone = "Persona 1: Allora, partiamo dai tempi di consegna: la proposta è chiudere entro fine gennaio con una prima versione da far provare a tre persone.\n\nPersona 2: Poi la parte sui costi, che rivediamo la settimana prossima con i numeri veri.\n\nPersona 3: Scusate, mi sentite adesso? Avevo le cuffie che non andavano.\n\nPersona 1: Sì, adesso ti sentiamo bene.\n";
   if (info.lavora) setTimeout(() => {
     calam.evento({ tipo: "testo", id: "v2", da: 0, blocchi: frasi });
     calam.evento({ tipo: "onda", id: "v2", onda: ondaDi("vera", BARRE).map((h, k) => Math.max(8, Math.round(h * (0.55 + 0.45 * Math.sin(k / 7) ** 2)))) });
@@ -1547,7 +1640,8 @@ function provaApi(p) {
   return {
     stato_iniziale: () => fai(info), imposta: (chiave, valore) => { if (chiave === "lingue") modelli.servono = servono(); return fai(true); },
     scegli_file: () => fai([]), aggiungi: () => fai([]),
-    togli: () => fai(true), modelli: () => fai(modelli), testo: () => fai(testo), apri: () => fai(true), mostra_nella_cartella: () => fai(true),
+    togli: () => fai(true), modelli: () => fai(modelli), testo: () => fai(prova === "persone" ? testoPersone : testo),
+    persone: () => fai(persone), imposta_persone: (id, nomi, uniti) => { Object.assign(persone, { nomi, uniti }); return fai({ ok: true, riscritti: 1, mancano: 0 }); }, apri: () => fai(true), mostra_nella_cartella: () => fai(true),
     trascrivi: () => fai(false), ferma: () => fai(true), ferma_subito: () => fai(true), pausa: () => fai(true), riprendi: () => fai(true),
     annulla: () => fai(true), sposta: () => fai(true), svuota_fatti: () => fai(0), riprova: () => fai(null), fuoco: () => fai(null),
     imposta_modello: (id, nome) => fai({ ...voci.find((v) => v.id === id), modello_scelto: nome }),

@@ -6,6 +6,20 @@
 const PAROLE = { it: {}, en: {} };
 
 PAROLE.it = {
+  // chi parla
+  "imp.chi_parla": "Chi parla", "imp.chi_parla.testo": "Riconosce le persone che parlano, fino a quattro, e scrive il nome davanti a quello che dicono: «Persona 1: …». Poi puoi dare i nomi veri. Serve un modello da 471 MB.",
+  "imp.chi_parla.scarica": "Scarica (471 MB)",
+  "stato.persone": "Chi parla", "persone.n": (p) => p.n === 1 ? "1 persona" : `${p.n} persone`,
+  "persone.titolo": "Chi parla", "persone.sotto": "Dai un nome a ogni persona. Se due righe sono la stessa persona (per esempio chi ha cambiato microfono a metà), uniscile. Calam riscrive i file di questa trascrizione.",
+  "persone.nome": "Nome", "persone.parla": (p) => `parla ${p.tempo}`, "persone.stessa": "È la stessa di", "persone.nessuna": "nessun'altra",
+  "persone.unita": (p) => `unita a ${p.nome}`, "persone.salva": "Salva e riscrivi i file", "persone.chiudi": "Torna al testo",
+  "persone.salvo": "Riscrivo i file…", "persone.fatto": "File riscritti.", "persone.errore": (p) => `Non sono riuscito a riscrivere i file: ${p.messaggio}`,
+  "persone.mancano": (p) => p.n === 1 ? "Un file non c'è più: l'ho saltato." : `${p.n} file non ci sono più: li ho saltati.`,
+  "persone.leggo": "Leggo chi parla…", "persone.perso": "Le persone di questo file non ci sono più: trascrivilo di nuovo con «Chi parla» acceso.",
+  "persone.non_riuscito": "Chi parla: non riuscito", "persone.non_riuscito.spiega": (p) => `Il testo c'è, ma senza i nomi di chi parla. Motivo: ${p.motivo}`,
+  "m.sortformer.uso": "Riconosce chi parla, fino a quattro persone: lo usa «Chi parla» (Impostazioni › Trascrizione). Non trascrive: lavora accanto al modello che scrive il testo.",
+  "m.sortformer.lingue": "Riconosce le voci, non le parole: va con tutte le lingue. È stato addestrato soprattutto su registrazioni in inglese.",
+  "m.sortformer.breve": "Riconosce chi parla.", "lingue.tutte": "tutte", "mod.persone": "Fino a", "mod.persone.n": "4 persone",
   // barra in alto
   "nav.schermate": "Schermate", "nav.coda": "Coda", "nav.modelli": "Modelli", "nav.impostazioni": "Impostazioni",
   "facile": "Facile", "esperto": "Esperto", "tema.cambia": "Tema chiaro o scuro",
@@ -264,6 +278,20 @@ PAROLE.it = {
 };
 
 PAROLE.en = {
+  // who speaks
+  "imp.chi_parla": "Who speaks", "imp.chi_parla.testo": "Recognises the people speaking, up to four, and writes the name before what they say: \u201cSpeaker 1: \u2026\u201d. Then you can give the real names. Needs a 471 MB model.",
+  "imp.chi_parla.scarica": "Download (471 MB)",
+  "stato.persone": "Who speaks", "persone.n": (p) => p.n === 1 ? "1 speaker" : `${p.n} speakers`,
+  "persone.titolo": "Who speaks", "persone.sotto": "Give each person a name. If two rows are the same person (for example someone who switched microphone halfway), merge them. Calam rewrites the files of this transcription.",
+  "persone.nome": "Name", "persone.parla": (p) => `speaks ${p.tempo}`, "persone.stessa": "Same person as", "persone.nessuna": "nobody else",
+  "persone.unita": (p) => `merged into ${p.nome}`, "persone.salva": "Save and rewrite the files", "persone.chiudi": "Back to the text",
+  "persone.salvo": "Rewriting the files\u2026", "persone.fatto": "Files rewritten.", "persone.errore": (p) => `Could not rewrite the files: ${p.messaggio}`,
+  "persone.mancano": (p) => p.n === 1 ? "One file is gone: skipped." : `${p.n} files are gone: skipped.`,
+  "persone.leggo": "Reading who speaks\u2026", "persone.perso": "The speakers of this file are gone: transcribe it again with \u201cWho speaks\u201d on.",
+  "persone.non_riuscito": "Who speaks: failed", "persone.non_riuscito.spiega": (p) => `The text is there, but without the speakers' names. Reason: ${p.motivo}`,
+  "m.sortformer.uso": "Recognises who speaks, up to four people: used by \u201cWho speaks\u201d (Settings \u203a Transcription). It does not transcribe: it works next to the model that writes the text.",
+  "m.sortformer.lingue": "It recognises voices, not words: it works with every language. It was trained mostly on English recordings.",
+  "m.sortformer.breve": "Recognises who speaks.", "lingue.tutte": "all", "mod.persone": "Up to", "mod.persone.n": "4 people",
   "nav.schermate": "Screens", "nav.coda": "Queue", "nav.modelli": "Models", "nav.impostazioni": "Settings",
   "facile": "Simple", "esperto": "Expert", "tema.cambia": "Light or dark theme",
   "pc.processore": "Processor", "pc.profilo": "profile",

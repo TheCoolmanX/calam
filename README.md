@@ -43,6 +43,10 @@
 - Salva accanto all'audio, con lo stesso nome, il testo semplice (`lezione.txt`), il testo con un orario per ogni
   blocco di parlato (`lezione - orari.txt`) e i sottotitoli (`lezione.srt`). Se un file esiste già, scrive
   `lezione (2).txt`.
+- **Riconosce chi parla** (dalla 0.4, se lo attivi nelle Impostazioni): fino a quattro persone, con il nome davanti a
+  quello che dicono («Persona 1: …») nel testo, negli orari e nei sottotitoli. Poi dai i nomi veri e unisci due
+  persone che sono la stessa (per esempio chi ha cambiato microfono a metà): Calam riscrive i file. Usa Sortformer di
+  NVIDIA (471 MB): per un'ora di riunione circa 10 secondi con la scheda video, un minuto e mezzo con il processore.
 - Si adatta alla memoria libera della scheda video. Se un file è rovinato, lo segnala e passa al successivo.
 - Gestisce i modelli: dice quali servono al tuo PC, li scarica (un download interrotto riparte da dove era), li
   verifica, li cancella. Quelli già scaricati da Buzz o nella cache di Hugging Face li sposta dentro Calam senza
@@ -113,7 +117,7 @@ Trascrivi.
   per un'ora di audio. In
   Esperto anche i singoli modelli: quanto pesano, a cosa servono; scarica, verifica, cancella, porta in Calam quelli
   già scaricati da altri programmi.
-- **Impostazioni**: profilo, testo pulito o parola per parola, cosa salvare (testo, testo con orari, sottotitoli) e
+- **Impostazioni**: profilo, testo pulito o parola per parola, chi parla, cosa salvare (testo, testo con orari, sottotitoli) e
   dove, avvisi, tema chiaro o scuro, italiano o inglese, controllo degli aggiornamenti.
 - **Punteggi** (in Esperto): per ogni modello precisione, velocità e peso, calcolati per il tuo PC; la velocità
   diventa quella vera dopo la prima trascrizione.
@@ -167,6 +171,7 @@ calam trascrivi lezione.mp4 --profilo veloce       # senza scheda video: veloce 
 calam trascrivi lezione.mp4 --modello whisper      # Whisper anche per le lingue di Cohere
 calam trascrivi lezione.mp4 --cpu                  # solo processore, come su un PC senza scheda video
 calam trascrivi lezione.mp4 --parola-per-parola    # tiene esitazioni e ripetizioni
+calam trascrivi riunione.mp4 --chi-parla           # chi parla, fino a 4 persone: «Persona 1: …»
 calam trascrivi lezione.mp4 --intestazione         # modello, lingua, data e ora in cima al testo
 calam lingua "C:\Registrazioni"                    # dice solo la lingua di ogni file
 
@@ -222,6 +227,9 @@ solo per:
 - [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0): Apache-2.0.
 - [Whisper](https://github.com/openai/whisper) (via [faster-whisper](https://github.com/SYSTRAN/faster-whisper)): MIT.
 - [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) di NVIDIA: CC-BY-4.0.
+- [Sortformer 4spk v2](https://huggingface.co/nvidia/diar_streaming_sortformer_4spk-v2) di NVIDIA: CC-BY-4.0. Il
+  codice che lo fa girare ([src/calam/sortformer.py](src/calam/sortformer.py)) è riscritto da
+  [NVIDIA NeMo](https://github.com/NVIDIA/NeMo) (Apache-2.0), così Calam non ha bisogno di NeMo.
 - [FFmpeg](https://ffmpeg.org) legge audio e video. L'installer ne include una build LGPL di
   [BtbN](https://github.com/BtbN/FFmpeg-Builds); FFmpeg è un marchio di Fabrice Bellard.
 - [uv](https://github.com/astral-sh/uv) di Astral (MIT o Apache-2.0) prepara Python al primo avvio.

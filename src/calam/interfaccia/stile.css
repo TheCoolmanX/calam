@@ -527,3 +527,24 @@ tbody tr.in-vista td:last-child { border-radius: 0 10px 10px 0; }
 /* l'avviso su un file fatto: una riga sotto «Fatto», con la spiegazione al passaggio del mouse */
 .motivo.avviso-riga { display: flex; width: fit-content; align-items: center; gap: 5px; color: var(--avviso); font-weight: 700; cursor: help; border-radius: 4px; }
 .motivo.avviso-riga .icona { width: 13px; height: 13px; stroke-width: 2.2; flex: none; }
+
+/* --- chi parla: i nomi nel testo e l'elenco delle persone ---------------------------------------------------------- */
+.scritto .chi { font-weight: 600; color: var(--testo); margin-right: .35em; }
+.scritto .chi::after { content: ":"; }
+.persone { display: flex; flex-direction: column; gap: 12px; max-width: 70ch; }
+.persone-sotto { color: var(--tenue); font-size: 14px; line-height: 1.55; margin: 0 0 4px; }
+.persona { border: 1px solid var(--filo); border-radius: var(--raggio-piccolo); background: var(--foglio); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; transition: opacity .2s; }
+.persona.unita { opacity: .62; }
+.persona-testa { display: flex; align-items: center; gap: 10px; }
+.persona-numero { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--inchiostro); color: var(--sul-inchiostro); font-size: 13px; font-weight: 600; }
+.persona-testa input { flex: 1; min-width: 0; min-height: 36px; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--filo-forte); background: var(--fondo); color: var(--testo); font: inherit; font-size: 15px; }
+.persona-testa input::placeholder { color: var(--tenue); }
+.persona-testa input:disabled { background: transparent; border-style: dashed; }
+.persona-testa .tenue { flex: none; font-size: 13px; }
+.persona-esempio { margin: 0; font-size: 14px; line-height: 1.55; color: var(--testo-2); }
+.persona-esempio .orario { margin-right: 8px; }
+.persona-stessa { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--tenue); }
+.persona-stessa select { min-height: 32px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--filo); background: var(--fondo); }
+.persone-piede { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 4px; }
+.chi-parla-controllo { display: flex; align-items: center; gap: 12px; flex: none; }
+.chi-parla-controllo .tenue { font-size: 13px; white-space: nowrap; }

@@ -19,6 +19,9 @@ WHISPER_TURBO = ("dropbox-dash/faster-whisper-large-v3-turbo", "mobiuslabsgmbh/f
 WHISPER_TRASCRIZIONE = ("Systran/faster-whisper-large-v3",)
 WHISPER_SMALL = ("Systran/faster-whisper-small",)
 PARAKEET = "nvidia/parakeet-tdt-0.6b-v3"
+# Chi parla: Sortformer di NVIDIA, fino a 4 persone. Calam lo usa senza NeMo (vedi `calam.sortformer`).
+SORTFORMER = "nvidia/diar_streaming_sortformer_4spk-v2"
+FILE_SORTFORMER = "diar_streaming_sortformer_4spk-v2.nemo"
 # Modelli che Calam usava e non usa più: se sono ancora nella sua cartella, li toglie (la 0.2.0 usava Parakeet
 # compresso, che sulle lezioni difficili perdeva metà delle parole).
 VECCHI = ("istupakov/parakeet-tdt-0.6b-v3-onnx",)
@@ -74,7 +77,8 @@ def trova_primo(repos: tuple[str, ...], cartelle: list[Path] | None = None) -> t
 
 
 def _snapshot(cartella: Path, completo: bool = True) -> Path | None:
-    """La versione del modello da usare (`refs/main`, se no la più recente); con `completo`, solo se ha config e pesi."""
+    """La versione del modello da usare (`refs/main`, se no la più recente); con `completo`, solo se ha config e pesi
+    (o il file .nemo)."""
     if not cartella.is_dir():
         return None
     candidati = []
@@ -85,9 +89,15 @@ def _snapshot(cartella: Path, completo: bool = True) -> Path | None:
     if snapshots.is_dir():
         candidati += sorted(snapshots.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True)
     for c in candidati:
-        if c.is_dir() and (not completo or (c / "config.json").is_file() and _ha_pesi(c)):
+        if c.is_dir() and (not completo or (c / "config.json").is_file() and _ha_pesi(c) or _nemo(c)):
             return c
     return None
+
+
+def _nemo(cartella: Path) -> bool:
+    """Un modello NeMo (come Sortformer) è un file .nemo solo, senza config.json: Hugging Face lo mette nella cartella
+    solo quando è arrivato per intero."""
+    return any(f.is_file() for f in cartella.glob("*.nemo"))
 
 
 def _ha_pesi(cartella: Path) -> bool:

@@ -1,7 +1,8 @@
 """Scrive le trascrizioni accanto all'audio, con lo stesso nome, senza mai sovrascrivere.
 
 Tre formati: testo semplice (`nome.txt`), testo con un orario per blocco di parlato (`nome - orari.txt`)
-e sottotitoli (`nome.srt`).
+e sottotitoli (`nome.srt`). Se Calam ha riconosciuto chi parla, ogni paragrafo comincia con il suo nome
+(«Persona 1: …»); nei sottotitoli il nome compare quando cambia chi parla.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from calam.segmenti import Segmento, blocchi, sottotitoli
+from calam.segmenti import Blocco, Segmento, blocchi, sottotitoli
 
 
 @dataclass(frozen=True)
@@ -47,24 +48,42 @@ def orario_srt(secondi: float) -> str:
     return f"{ms // 3_600_000:02d}:{ms % 3_600_000 // 60_000:02d}:{ms % 60_000 // 1000:02d},{ms % 1000:03d}"
 
 
-def testo_semplice(segmenti: list[Segmento], lingua: str = "", intestazione: Intestazione | None = None) -> str:
+Etichette = Callable[[int | None], str | None]   # persona → nome da scrivere (None: nessun nome)
+
+
+def _con_nomi(lista: list[Blocco], etichette: Etichette | None) -> list[str]:
+    """Il testo di ogni blocco, con davanti il nome di chi parla quando cambia rispetto al blocco prima."""
+    testi, prima = [], None
+    for b in lista:
+        nome = etichette(b.persona) if etichette else None
+        testi.append(f"{nome}: {b.testo}" if nome and nome != prima else b.testo)
+        prima = nome
+    return testi
+
+
+def testo_semplice(segmenti: list[Segmento], lingua: str = "", intestazione: Intestazione | None = None,
+                   etichette: Etichette | None = None) -> str:
     """Un paragrafo per blocco di parlato."""
-    corpo = "\n\n".join(b.testo for b in blocchi(segmenti, lingua))
+    corpo = "\n\n".join(_con_nomi(blocchi(segmenti, lingua), etichette))
     return (intestazione.testo() if intestazione else "") + corpo + "\n"
 
 
-def testo_orari(segmenti: list[Segmento], lingua: str = "", intestazione: Intestazione | None = None) -> str:
+def testo_orari(segmenti: list[Segmento], lingua: str = "", intestazione: Intestazione | None = None,
+                etichette: Etichette | None = None) -> str:
     """Un paragrafo per blocco di parlato, con l'orario d'inizio: `[00:12:31] …`."""
-    corpo = "\n\n".join(f"[{orario(b.inizio)}] {b.testo}" for b in blocchi(segmenti, lingua))
+    lista = blocchi(segmenti, lingua)
+    corpo = "\n\n".join(f"[{orario(b.inizio)}] {t}" for b, t in zip(lista, _con_nomi(lista, etichette)))
     return (intestazione.testo() if intestazione else "") + corpo + "\n"
 
 
-def testo_srt(segmenti: list[Segmento], lingua: str = "", intestazione: Intestazione | None = None) -> str:
+def testo_srt(segmenti: list[Segmento], lingua: str = "", intestazione: Intestazione | None = None,
+              etichette: Etichette | None = None) -> str:
     """Sottotitoli SRT. L'intestazione non c'è: i lettori la mostrerebbero come sottotitolo."""
     voci = []
-    for i, b in enumerate(sottotitoli(segmenti, lingua), 1):
+    lista = sottotitoli(segmenti, lingua)
+    for i, (b, testo) in enumerate(zip(lista, _con_nomi(lista, etichette)), 1):
         fine = max(b.fine, b.inizio + 0.5)
-        voci.append(f"{i}\n{orario_srt(b.inizio)} --> {orario_srt(fine)}\n{b.testo}\n")
+        voci.append(f"{i}\n{orario_srt(b.inizio)} --> {orario_srt(fine)}\n{testo}\n")
     return "\n".join(voci)
 
 
@@ -73,7 +92,7 @@ class Formato:
     nome: str
     estensione: str
     suffisso: str
-    scrivi_testo: Callable[[list[Segmento], str, Intestazione | None], str]
+    scrivi_testo: Callable[..., str]   # (segmenti, lingua, intestazione, etichette) → testo
     servono_orari: bool
 
 

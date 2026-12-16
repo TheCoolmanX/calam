@@ -29,6 +29,7 @@ class Parola:
     inizio: float
     fine: float
     testo: str
+    persona: int | None = None  # chi la dice (0, 1, …), se Calam ha riconosciuto chi parla (vedi `persone`)
 
 
 @dataclass(frozen=True)
@@ -45,6 +46,7 @@ class Blocco:
     inizio: float
     fine: float
     testo: str
+    persona: int | None = None
 
 
 def separatore(lingua: str) -> str:
@@ -104,10 +106,13 @@ def blocchi(segmenti: list[Segmento], lingua: str = "") -> list[Blocco]:
 
     def chiudi() -> None:
         if corrente:
-            risultato.append(Blocco(corrente[0].inizio, corrente[-1].fine, sep.join(p.testo for p in corrente)))
+            risultato.append(Blocco(corrente[0].inizio, corrente[-1].fine, sep.join(p.testo for p in corrente),
+                                    corrente[0].persona))
             corrente.clear()
 
     for u in _unita(segmenti):
+        if corrente and u.persona != corrente[-1].persona:
+            chiudi()  # parla un'altra persona: paragrafo nuovo
         if corrente:
             pausa = u.inizio - corrente[-1].fine
             durata = corrente[-1].fine - corrente[0].inizio
@@ -133,10 +138,12 @@ def sottotitoli(segmenti: list[Segmento], lingua: str = "") -> list[Blocco]:
             testo = _due_righe(sep.join(p.testo for p in corrente), sep)
             # una parola «allungata» su un silenzio non deve tenere il sottotitolo sullo schermo
             fine = min(corrente[-1].fine, corrente[0].inizio + DURATA_SOTTOTITOLO)
-            risultato.append(Blocco(corrente[0].inizio, fine, testo))
+            risultato.append(Blocco(corrente[0].inizio, fine, testo, corrente[0].persona))
             corrente.clear()
 
     for p in parole:
+        if corrente and p.persona != corrente[-1].persona:
+            chiudi()
         if corrente:
             testo = sep.join(x.testo for x in corrente + [p])
             if (len(testo) > massimo or p.fine - corrente[0].inizio > DURATA_SOTTOTITOLO
