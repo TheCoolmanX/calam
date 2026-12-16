@@ -14,7 +14,7 @@
 </p>
 
 > [!NOTE]
-> **Version 0.2.0, preview.** The window already has every screen planned for 1.0 (welcome, queue, models, settings,
+> **Version 0.3.0, preview.** The window already has every screen planned for 1.0 (welcome, queue, models, settings,
 > Italian and English) and the installer works. It has been tested thoroughly on a PC with an NVIDIA graphics card;
 > on a PC without a graphics card installing and downloading work and transcription is being tested. It has not yet
 > been tried with small graphics cards: if something goes wrong, please open an
@@ -126,7 +126,7 @@ administrator rights.
    on no internet is needed.
 
 It uninstalls from Windows Apps. The Release installer is built by GitHub Actions from this repository's source
-([the workflow](.github/workflows/installer.yml)). Test versions (pre-releases, e.g. 0.1.9b1) are offered by the
+([the workflow](.github/workflows/installer.yml)). Test versions (pre-releases, e.g. 0.3.0b1) are offered by the
 Update button only to those who turn on Settings › Calam › "Test versions" (Expert). How to build the installer (in Italian): [installer/LEGGIMI.md](installer/LEGGIMI.md).
 
 ### "Windows protected your PC"

@@ -14,7 +14,7 @@
 </p>
 
 > [!NOTE]
-> **Versione 0.2.0, anteprima.** La finestra ha già tutte le schermate previste per la 1.0 (benvenuto, coda, modelli,
+> **Versione 0.3.0, anteprima.** La finestra ha già tutte le schermate previste per la 1.0 (benvenuto, coda, modelli,
 > impostazioni, italiano e inglese) e l'installer funziona. È provata a fondo su un PC con scheda video NVIDIA; su
 > un PC senza scheda video installazione e download funzionano e le trascrizioni sono in prova. Con schede video
 > piccole non è ancora stata provata: se qualcosa non va, apri una
@@ -141,7 +141,7 @@ di amministratore.
    serve più.
 
 Si disinstalla dalle App di Windows. L'installer delle Release lo costruisce GitHub Actions dal codice di questo repository
-([il workflow](.github/workflows/installer.yml)). Le versioni di prova (pre-release, per esempio 0.1.9b1) le
+([il workflow](.github/workflows/installer.yml)). Le versioni di prova (pre-release, per esempio 0.3.0b1) le
 propone il pulsante Aggiorna solo a chi accende Impostazioni › Calam › «Versioni di prova» (Esperto). Come costruire l'installer: [installer/LEGGIMI.md](installer/LEGGIMI.md).
 
 ### «Windows ha protetto il PC»
