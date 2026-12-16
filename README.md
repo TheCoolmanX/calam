@@ -20,7 +20,7 @@
 > piccole non è ancora stata provata: se qualcosa non va, apri una
 > [segnalazione](https://github.com/TheCoolmanX/calam/issues). Nelle Impostazioni c'è un **rapporto di prova** (tempi,
 > velocità ed errori, mai audio, testi o nomi di file) da salvare e mandare a mano. La 1.0 è prevista per fine
-> febbraio 2027.
+> febbraio 2027. In prova la **0.4.0b1**, che riconosce chi parla.
 
 <p align="center">
   <img src="docs/immagini/coda.png" width="100%" alt="La schermata Coda mentre Calam trascrive. In alto l'ora in cui finisce e il riepilogo: 5 file, 5 ore e 24 minuti di audio. Sotto, la linea del tempo dei file e l'onda del file in corso, scritta in nero fino al pennino al 62 per cento. Poi la tabella dei file con lingua, durata e stato: uno fatto, uno in corso, due in attesa, uno che non si apre. A destra il testo che si scrive man mano, con l'orario di ogni paragrafo.">
@@ -145,7 +145,7 @@ di amministratore.
    serve più.
 
 Si disinstalla dalle App di Windows. L'installer delle Release lo costruisce GitHub Actions dal codice di questo repository
-([il workflow](.github/workflows/installer.yml)). Le versioni di prova (pre-release, per esempio 0.3.0b1) le
+([il workflow](.github/workflows/installer.yml)). Le versioni di prova (pre-release, per esempio 0.4.0b1) le
 propone il pulsante Aggiorna solo a chi accende Impostazioni › Calam › «Versioni di prova» (Esperto). Come costruire l'installer: [installer/LEGGIMI.md](installer/LEGGIMI.md).
 
 ### «Windows ha protetto il PC»

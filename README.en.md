@@ -20,7 +20,7 @@
 > been tried with small graphics cards: if something goes wrong, please open an
 > [issue](https://github.com/TheCoolmanX/calam/issues). Settings has a **test report** (times, speeds and errors,
 > never audio, transcripts or file names) to save and send by hand. Version 1.0 is planned for the end of February
-> 2027.
+> 2027. Now in testing: **0.4.0b1**, which tells who is speaking.
 
 <p align="center">
   <img src="docs/immagini/en-coda.png" width="100%" alt="The Queue screen while Calam transcribes. At the top the time it will be done and a summary: 5 files, 5 hours 24 minutes of audio. Below, the timeline of the files and the waveform of the current file, inked up to the pen nib at 62 percent. Then the table of files with language, length and status: one done, one in progress, two waiting, one that cannot be opened. On the right the text being written, with the time of each paragraph.">
@@ -131,7 +131,7 @@ administrator rights.
    on no internet is needed.
 
 It uninstalls from Windows Apps. The Release installer is built by GitHub Actions from this repository's source
-([the workflow](.github/workflows/installer.yml)). Test versions (pre-releases, e.g. 0.3.0b1) are offered by the
+([the workflow](.github/workflows/installer.yml)). Test versions (pre-releases, e.g. 0.4.0b1) are offered by the
 Update button only to those who turn on Settings › Calam › "Test versions" (Expert). How to build the installer (in Italian): [installer/LEGGIMI.md](installer/LEGGIMI.md).
 
 ### "Windows protected your PC"
