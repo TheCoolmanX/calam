@@ -54,6 +54,10 @@
   and deletes them. Models already downloaded by Buzz or in the Hugging Face cache are moved into Calam without
   downloading them again.
 
+<p align="center">
+  <img src="docs/immagini/en-persone.png" width="100%" alt="The Queue with Who speaks. Above the table of files the row What to write: Text, With times, Subtitles, Who speaks (on), Clean or Word for word. On the right the speakers panel of a meeting: the third speaker is called Sara and speaks 2 minutes, with her first sentence to recognise her and the choice Same person as; below, the button Save and rewrite the files. Then Who says what: each paragraph with its time and a drop-down with the name of who says it, Marta or Luca, to change if the recognition got it wrong.">
+</p>
+
 ## What sets it apart
 
 - **No endless repetitions.** Models that write one word at a time sometimes get stuck and repeat the same word

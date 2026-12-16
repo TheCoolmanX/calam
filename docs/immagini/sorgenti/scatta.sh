@@ -25,4 +25,6 @@ foto en-modelli 2112 1168 "finestra.html?prova=1&schermo=modelli&alto=730&pc=pro
 foto impostazioni 2112 1424 "finestra.html?prova=1&schermo=impostazioni&alto=890&stabile=1"
 foto scuro 2112 1616 "finestra.html?prova=avvisi&tema=scuro&modalita=esperto&alto=1010"
 foto en-scuro 2112 1616 "finestra.html?prova=avvisi&tema=scuro&modalita=esperto&alto=1010&lingua=en"
+foto persone 2112 1616 "finestra.html?prova=persone&pannello=persone&stabile=1&alto=1010"
+foto en-persone 2112 1616 "finestra.html?prova=persone&pannello=persone&stabile=1&alto=1010&lingua=en"
 rm -rf "$PROFILO"

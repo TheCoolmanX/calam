@@ -53,6 +53,10 @@
   verifica, li cancella. Quelli già scaricati da Buzz o nella cache di Hugging Face li sposta dentro Calam senza
   riscaricarli.
 
+<p align="center">
+  <img src="docs/immagini/persone.png" width="100%" alt="La Coda con «Chi parla». Sopra la tabella dei file la riga Cosa scrivere: Testo, Con orari, Sottotitoli, Chi parla (acceso), Pulito o Parola per parola. A destra il pannello delle persone di una riunione: la terza persona si chiama Sara e parla 2 minuti, con la sua prima frase per riconoscerla e la scelta È la stessa di; sotto, il pulsante Salva e riscrivi i file. Poi Chi dice cosa: ogni paragrafo con l'orario e una tendina con il nome di chi lo dice, Marta o Luca, da cambiare se il riconoscimento ha sbagliato.">
+</p>
+
 ## Cosa lo rende diverso
 
 - **Niente ripetizioni infinite.** I modelli che scrivono una parola alla volta a volte si incastrano e ripetono la

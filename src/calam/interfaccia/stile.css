@@ -571,3 +571,4 @@ tbody tr.in-vista td:last-child { border-radius: 0 10px 10px 0; }
 .chi-scelta { justify-self: start; font: inherit; font-weight: 700; font-size: 13.5px; color: var(--testo); background: var(--foglio); border: 1px solid var(--filo-forte); border-radius: var(--raggio-piccolo); padding: 3px 26px 3px 8px; cursor: pointer; }
 .chi-dice-riga.segue .chi-scelta { color: var(--tenue); font-weight: 600; border-color: var(--filo); }
 .chi-dice-riga.segue .chi-scelta:hover, .chi-dice-riga.segue .chi-scelta:focus-visible { color: var(--testo); border-color: var(--filo-forte); }
+.chi-dice-esito:has(> button[hidden]):has(> span:empty) { display: none; }

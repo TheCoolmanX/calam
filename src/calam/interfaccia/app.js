@@ -1632,6 +1632,10 @@ if (location.protocol === "file:" || parametri.has("prova")) {
   avvia(provaApi(parametri)).then(() => {
     if (parametri.get("schermo")) vai(parametri.get("schermo"));
     if (parametri.get("allargato")) allarga(true);
+    if (parametri.get("pannello") === "persone") {  // foto del README: Chi parla aperto, fino a «Chi dice cosa»
+      apriPersone(stato.voci[0].id);
+      setTimeout(() => { const s = $("#scritto"), c = $(".chi-dice"); if (c) s.scrollTop = c.offsetTop - s.offsetTop - 330; }, 200);
+    }
   });
 } else {
   window.addEventListener("pywebviewready", () => avvia(window.pywebview.api));
@@ -1667,7 +1671,8 @@ function provaApi(p) {
   if (prova === "persone") {  // una riunione fatta con «Chi parla», e un'altra che sta riconoscendo le persone
     voci[0] = { ...voci[0], nome: "Riunione di progetto 4 dicembre.mp4", durata: 2700, secondi: 74, persone: 3, archivio: "x",
       uscite: ["C:\\Registrazioni\\Riunione di progetto 4 dicembre.txt"] };
-    voci[1] = { ...voci[1], fase: "persone", fatti: 41, pezzi: 100 };
+    // per la foto del README la coda è ferma (le scelte sopra la tabella si vedono accese)
+    voci[1] = p.get("pannello") === "persone" ? { ...voci[1], stato: "attesa", fatti: 0, pezzi: 0 } : { ...voci[1], fase: "persone", fatti: 41, pezzi: 100 };
   }
   if (prova === "pronta") voci = voci.slice(2, 4).concat({ ...base, id: "v6", nome: "Colloquio tesi 2 dicembre.m4a", durata: 2640, stato: "attesa", stima: 35, lingua: "it", lingua_scelta: true });
   const pcSenza = p.get("pc") === "processore";
@@ -1732,6 +1737,7 @@ function provaApi(p) {
     { persona: 1, secondi: 830, inizio: 42, esempio: "Poi la parte sui costi, che rivediamo la settimana prossima con i numeri veri." },
     { persona: 2, secondi: 95, inizio: 611, esempio: "Scusate, mi sentite adesso? Avevo le cuffie che non andavano." }] };
   persone.cambi = 0;
+  if (p.get("pannello") === "persone") persone.nomi = { 0: "Marta", 1: "Luca", 2: "Sara" };
   persone.paragrafi = [[0, 0, "Allora, partiamo dai tempi di consegna: la proposta è chiudere entro fine gennaio con una prima versione da far provare a tre persone."],
     [42, 1, "Poi la parte sui costi, che rivediamo la settimana prossima con i numeri veri."], [611, 2, "Scusate, mi sentite adesso? Avevo le cuffie che non andavano."],
     [618, 0, "Sì, adesso ti sentiamo bene."], [624, 2, "Perfetto. Allora vi spiego il progetto dall'inizio, così ci capiamo sui costi."],
