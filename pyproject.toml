@@ -9,6 +9,8 @@ requires-python = ">=3.12"
 dependencies = [
     "numpy>=2",
     "torch>=2.11",
+    # gli orari delle parole di Cohere (allineamento forzato): servono a testo con orari, sottotitoli e chi parla
+    "torchaudio>=2.11",
     "transformers>=5.27",
     "accelerate>=1.16",
     "sentencepiece>=0.2",
@@ -34,6 +36,7 @@ packages = ["src/calam"]
 # PyTorch per schede NVIDIA (CUDA 12.8). L'installer sceglierà la versione per processore sui PC senza scheda video.
 [tool.uv.sources]
 torch = { index = "pytorch-cu128" }
+torchaudio = { index = "pytorch-cu128" }
 
 [[tool.uv.index]]
 name = "pytorch-cu128"

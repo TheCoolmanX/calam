@@ -8,7 +8,7 @@ const PAROLE = { it: {}, en: {} };
 PAROLE.it = {
   // chi parla
   "imp.chi_parla": "Chi parla", "imp.chi_parla.testo": "Riconosce le persone che parlano, fino a quattro, e scrive il nome davanti a quello che dicono: «Persona 1: …». Poi puoi dare i nomi veri. Serve un modello da 471 MB.",
-  "imp.chi_parla.scarica": "Scarica (471 MB)",
+  "imp.chi_parla.scarica": "Scarica (471 MB)", "imp.chi_parla.cancella": (p) => `Cancella il modello (${p.peso})`,
   "stato.persone": "Chi parla", "persone.n": (p) => p.n === 1 ? "1 persona" : `${p.n} persone`,
   "persone.titolo": "Chi parla", "persone.sotto": "Dai un nome a ogni persona. Se due righe sono la stessa persona (per esempio chi ha cambiato microfono a metà), uniscile. Calam riscrive i file di questa trascrizione.",
   "persone.nome": "Nome", "persone.parla": (p) => `parla ${p.tempo}`, "persone.stessa": "È la stessa di", "persone.nessuna": "nessun'altra",
@@ -280,7 +280,7 @@ PAROLE.it = {
 PAROLE.en = {
   // who speaks
   "imp.chi_parla": "Who speaks", "imp.chi_parla.testo": "Recognises the people speaking, up to four, and writes the name before what they say: \u201cSpeaker 1: \u2026\u201d. Then you can give the real names. Needs a 471 MB model.",
-  "imp.chi_parla.scarica": "Download (471 MB)",
+  "imp.chi_parla.scarica": "Download (471 MB)", "imp.chi_parla.cancella": (p) => `Delete the model (${p.peso})`,
   "stato.persone": "Who speaks", "persone.n": (p) => p.n === 1 ? "1 speaker" : `${p.n} speakers`,
   "persone.titolo": "Who speaks", "persone.sotto": "Give each person a name. If two rows are the same person (for example someone who switched microphone halfway), merge them. Calam rewrites the files of this transcription.",
   "persone.nome": "Name", "persone.parla": (p) => `speaks ${p.tempo}`, "persone.stessa": "Same person as", "persone.nessuna": "nobody else",

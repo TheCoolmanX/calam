@@ -1238,11 +1238,26 @@ function disegnaImpostazioni() {
     // chi parla: se il modello manca, si scarica da qui (in Facile la lista dei modelli non si vede)
     const statoPersone = el("span", { class: "tenue", role: "status" });
     const scaricaPersone = el("button", { class: "btn primario", onclick: () => accoda("sortformer", "scarica") }, icona("scarica"), t("imp.chi_parla.scarica"));
-    const chiParla = el("div", { class: "chi-parla-controllo" }, statoPersone, scaricaPersone, levetta("chi_parla"));
+    // spento «Chi parla», il modello si può cancellare da qui (con una conferma, come nella schermata Modelli)
+    const cancellaPersone = el("button", { class: "collegamento piccolo", onclick: () => { daConfermare.add("sortformer"); disegna(); } });
+    const domanda = el("span", {});
+    const confermaPersone = el("span", { class: "conferma" }, domanda,
+      el("button", { class: "collegamento piccolo", onclick: () => cancellaModello("sortformer") }, t("si")),
+      el("button", { class: "collegamento piccolo", onclick: () => { daConfermare.delete("sortformer"); disegna(); } }, t("no")));
+    const chiParla = el("div", { class: "chi-parla-controllo" }, statoPersone, scaricaPersone, cancellaPersone, confermaPersone, levetta("chi_parla"));
     aggiornatori.push(() => {
       const r = stato.modelli?.righe.find((x) => x.nome === "sortformer");
       const lavoro = r?.lavoro || (stato.inCoda.some((c) => c.nome === "sortformer") ? { cosa: "coda" } : null);
+      const cancellabile = !i().chi_parla && r?.dove === "calam" && !lavoro;
+      if (!cancellabile) daConfermare.delete("sortformer");
       scaricaPersone.hidden = !(i().chi_parla && r && r.dove === "manca" && !lavoro);
+      cancellaPersone.hidden = !cancellabile || daConfermare.has("sortformer");
+      confermaPersone.hidden = !cancellabile || !daConfermare.has("sortformer");
+      if (r) {
+        const peso = `${Math.round(r.byte / 1e6)} MB`;
+        cancellaPersone.textContent = t("imp.chi_parla.cancella", { peso });
+        domanda.textContent = t("mod.cancella_davvero", { peso });
+      }
       statoPersone.textContent = lavoro ? scrittaLavoro(lavoro).scritta : "";
     });
     const rigaGlossario = el("div", { class: "impostazione solo-esperto" },

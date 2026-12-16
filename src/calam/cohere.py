@@ -10,6 +10,7 @@ Cose imparate nelle prove:
 
 from __future__ import annotations
 
+import importlib.util
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -180,6 +181,8 @@ class MotoreCohere:
         hf_logging.set_verbosity_error()
         hf_logging.disable_progress_bar()
         self._torch = torch
+        # gli orari delle parole li dà l'allineamento forzato di torchaudio; senza, le uscite li stimano sul pezzo
+        self.allinea = importlib.util.find_spec("torchaudio") is not None
         self.dispositivo = dispositivo
         # sul processore un pezzo alla volta: 16 insieme finivano la memoria (Cohere si chiudeva di colpo, 14/12),
         # e uno alla volta non è più lento
@@ -218,6 +221,7 @@ class MotoreCohere:
         tensori = {k: v for k, v in ingressi.items() if k != "audio_chunk_index"}
         speciali = set(p.tokenizer.all_special_ids)
         finora: list[Segmento] = []
+        orari = orari and self.allinea
 
         def genera(da: int, a: int, **divieti) -> tuple[list[str], list[tuple[Parola, ...]], list[float | None]]:
             gruppo = {
@@ -233,9 +237,13 @@ class MotoreCohere:
             testi = p.decode(sequenze, skip_special_tokens=True)
             incerte = registro.quote(sequenze, speciali)
             parole: list[tuple[Parola, ...]] = [()] * len(testi)
-            if orari:
-                allineati = p.align_word_timestamps(testi, uscita.alignment_logits, maschera[da:a], language=lingua)
-                parole = [_parole(x, inizi[da + k]) for k, x in enumerate(allineati)]
+            if orari and self.allinea:
+                try:
+                    allineati = p.align_word_timestamps(testi, uscita.alignment_logits, maschera[da:a], language=lingua)
+                    parole = [_parole(x, inizi[da + k]) for k, x in enumerate(allineati)]
+                except (ImportError, OSError, RuntimeError, AttributeError):
+                    # torchaudio manca o non si carica: il file si scrive lo stesso, con gli orari stimati
+                    self.allinea = False
             return testi, parole, incerte
 
         def esegui(da: int, a: int) -> list[Segmento]:
