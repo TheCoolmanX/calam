@@ -14,7 +14,7 @@
 </p>
 
 > [!NOTE]
-> **Versione 0.3.0, anteprima.** La finestra ha già tutte le schermate previste per la 1.0 (benvenuto, coda, modelli,
+> **Versione 0.4.0, anteprima.** La finestra ha già tutte le schermate previste per la 1.0 (benvenuto, coda, modelli,
 > impostazioni, italiano e inglese) e l'installer funziona. È provata a fondo su un PC con scheda video NVIDIA; su
 > un PC senza scheda video installazione e download funzionano e le trascrizioni sono in prova. Con schede video
 > piccole non è ancora stata provata: se qualcosa non va, apri una
@@ -43,9 +43,10 @@
 - Salva accanto all'audio, con lo stesso nome, il testo semplice (`lezione.txt`), il testo con un orario per ogni
   blocco di parlato (`lezione - orari.txt`) e i sottotitoli (`lezione.srt`). Se un file esiste già, scrive
   `lezione (2).txt`.
-- **Riconosce chi parla** (dalla 0.4, se lo attivi nelle Impostazioni): fino a quattro persone, con il nome davanti a
-  quello che dicono («Persona 1: …») nel testo, negli orari e nei sottotitoli. Poi dai i nomi veri e unisci due
-  persone che sono la stessa (per esempio chi ha cambiato microfono a metà): Calam riscrive i file. Usa Sortformer di
+- **Riconosce chi parla** (dalla 0.4, se lo attivi): fino a quattro persone, con il nome davanti a
+  quello che dicono («Persona 1: …») nel testo, negli orari e nei sottotitoli. Poi dai i nomi veri, unisci due
+  persone che sono la stessa (per esempio chi ha cambiato microfono a metà) e correggi a mano chi dice un paragrafo
+  quando il riconoscimento sbaglia (succede con due voci al telefono): Calam riscrive i file. Usa Sortformer di
   NVIDIA (471 MB): per un'ora di riunione circa 10 secondi con la scheda video, un minuto e mezzo con il processore.
 - Si adatta alla memoria libera della scheda video. Se un file è rovinato, lo segnala e passa al successivo.
 - Gestisce i modelli: dice quali servono al tuo PC, li scarica (un download interrotto riparte da dove era), li
@@ -111,7 +112,8 @@ Trascrivi.
 
 - **Coda**: l'ora in cui finisce, una linea del tempo, la forma d'onda del file in corso e, a destra, il testo che
   si scrive mentre Calam trascrive. Puoi mettere in pausa, annullare un file, cambiare l'ordine trascinando le
-  righe, scegliere la lingua di un file. Se un testo va ricontrollato, la riga lo dice. Se chiudi Calam la coda resta e la ritrovi alla riapertura. A fine coda
+  righe, scegliere la lingua di un file. Sopra i file, «Cosa scrivere»: testo, orari, sottotitoli, chi parla, testo
+  pulito o parola per parola. Se un testo va ricontrollato, la riga lo dice. Se chiudi Calam la coda resta e la ritrovi alla riapertura. A fine coda
   arriva una notifica di Windows.
 - **Modelli**: come trascrive Calam su questo PC (senza scheda video, il più veloce o il più preciso), con il tempo
   per un'ora di audio. In

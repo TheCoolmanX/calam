@@ -14,7 +14,7 @@
 </p>
 
 > [!NOTE]
-> **Version 0.3.0, preview.** The window already has every screen planned for 1.0 (welcome, queue, models, settings,
+> **Version 0.4.0, preview.** The window already has every screen planned for 1.0 (welcome, queue, models, settings,
 > Italian and English) and the installer works. It has been tested thoroughly on a PC with an NVIDIA graphics card;
 > on a PC without a graphics card installing and downloading work and transcription is being tested. It has not yet
 > been tried with small graphics cards: if something goes wrong, please open an
@@ -43,9 +43,10 @@
 - Saves next to the audio, with the same name, the plain text (`lecture.txt`), the text with a timestamp for each
   block of speech (`lecture - orari.txt`) and subtitles (`lecture.srt`). If a file already exists it writes
   `lecture (2).txt`.
-- **Tells who is speaking** (from 0.4, if you turn it on in Settings): up to four people, with the name in front of
-  what they say ("Speaker 1: …") in the text, the timestamps and the subtitles. Then you give the real names and merge
-  two speakers who are the same person (for example someone who switched microphone halfway): Calam rewrites the
+- **Tells who is speaking** (from 0.4, if you turn it on): up to four people, with the name in front of
+  what they say ("Speaker 1: …") in the text, the timestamps and the subtitles. Then you give the real names, merge
+  two speakers who are the same person (for example someone who switched microphone halfway) and fix by hand who says
+  a paragraph when the recognition gets it wrong (it happens with two voices on the phone): Calam rewrites the
   files. It uses NVIDIA's Sortformer (471 MB): for an hour of meeting about 10 seconds with the graphics card, a minute
   and a half on the processor.
 - Adapts to the free memory on the graphics card. If a file is damaged, it says so and moves on to the next.
@@ -103,7 +104,8 @@ Calam only uses NVIDIA cards and works on the processor on the others.
 </p>
 
 - **Queue**: when it will be done, a timeline, the waveform of the current file and, on the right, the text as it is
-  written. Pause, cancel a file, drag rows to reorder, choose the language of a file. If a text needs checking, its row says so. If you close Calam the queue
+  written. Pause, cancel a file, drag rows to reorder, choose the language of a file. Above the files, "What to
+  write": text, timestamps, subtitles, who speaks, clean text or word for word. If a text needs checking, its row says so. If you close Calam the queue
   stays. A Windows notification arrives when the queue is done.
 - **Models**: how Calam transcribes on this PC (without a graphics card, the fastest or the most accurate), with the
   time for one hour of audio. In
