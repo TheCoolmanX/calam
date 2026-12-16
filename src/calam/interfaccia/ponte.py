@@ -642,21 +642,64 @@ class Ponte:
         if not voce.get("archivio"):
             return None
         try:
-            segmenti_, _, _ = persone.leggi_archivio(Path(voce["archivio"]))
+            segmenti_, lingua, _ = persone.leggi_archivio(Path(voce["archivio"]))
         except (OSError, ValueError, KeyError, TypeError):
             return None
         scelte = persone.Persone.da_dict(voce.get("scelte_persone"))
         return {"parola": self._parola_persona(), "nomi": {str(k): v for k, v in scelte.nomi.items()},
-                "uniti": {str(k): v for k, v in scelte.uniti.items()}, "righe": persone.riassunto(segmenti_)}
+                "uniti": {str(k): v for k, v in scelte.uniti.items()},
+                "righe": persone.riassunto(scelte.corretti(segmenti_), segmenti_),
+                "paragrafi": persone.paragrafi(segmenti_, lingua, scelte), "cambi": len(scelte.cambi)}
+
+    def cambia_persona(self, id: str, inizio: float, fine: float, persona: int) -> dict:
+        """Corregge a mano chi dice un paragrafo (da `inizio` a `fine`, in secondi), poi riscrive i file. Restituisce
+        anche le persone e i paragrafi aggiornati, come `persone`."""
+        with self._blocco:
+            voce = self._voci.get(id)
+            if voce is None or not voce.get("archivio") or voce["stato"] != "fatto":
+                return {"ok": False, "codice": "nessuno"}
+            scelte = persone.Persone.da_dict(voce.get("scelte_persone"))
+        try:
+            scelte.cambi.append((float(inizio), float(fine), int(persona)))
+        except (TypeError, ValueError):
+            return {"ok": False, "codice": "errore", "messaggio": "persona o orari non validi"}
+        r = self._riscrivi_persone(id, scelte)
+        if r["ok"]:
+            r["persone"] = self.persone(id)
+        return r
+
+    def annulla_cambio(self, id: str) -> dict:
+        """Toglie l'ultima correzione fatta a mano e riscrive i file."""
+        with self._blocco:
+            voce = self._voci.get(id)
+            if voce is None or not voce.get("archivio") or voce["stato"] != "fatto":
+                return {"ok": False, "codice": "nessuno"}
+            scelte = persone.Persone.da_dict(voce.get("scelte_persone"))
+        if scelte.cambi:
+            scelte.cambi.pop()
+        r = self._riscrivi_persone(id, scelte)
+        if r["ok"]:
+            r["persone"] = self.persone(id)
+        return r
 
     def imposta_persone(self, id: str, nomi: dict, uniti: dict) -> dict:
-        """Dà i nomi alle persone e unisce quelle che sono la stessa, poi riscrive i file del file trascritto."""
+        """Dà i nomi alle persone e unisce quelle che sono la stessa, poi riscrive i file del file trascritto. Le
+        correzioni fatte a mano restano."""
+        with self._blocco:
+            voce = self._voci.get(id)
+            if voce is None or not voce.get("archivio") or voce["stato"] != "fatto":
+                return {"ok": False, "codice": "nessuno"}
+            cambi = persone.Persone.da_dict(voce.get("scelte_persone")).cambi
+        scelte = persone.Persone.da_dict({"nomi": nomi, "uniti": uniti})
+        scelte.cambi = cambi
+        return self._riscrivi_persone(id, scelte)
+
+    def _riscrivi_persone(self, id: str, scelte: persone.Persone) -> dict:
         with self._blocco:
             voce = self._voci.get(id)
             if voce is None or not voce.get("archivio") or voce["stato"] != "fatto":
                 return {"ok": False, "codice": "nessuno"}
             archivio, scritte = Path(voce["archivio"]), [Path(u) for u in voce.get("uscite", [])]
-        scelte = persone.Persone.da_dict({"nomi": nomi, "uniti": uniti})
         esistenti = [u for u in scritte if u.exists()]
         try:
             persone.riscrivi(archivio, esistenti, scelte, self._parola_persona())

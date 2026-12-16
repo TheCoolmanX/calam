@@ -724,15 +724,16 @@ async function disegnaPersone(v, scritto) {
   if (!d) return scritto.replaceChildren(el("div", { class: "vuoto" }, t("persone.perso")), el("p", {}, el("button", { class: "collegamento piccolo", onclick: chiudiPersone }, t("persone.chiudi"))));
   const base = (k) => `${d.parola} ${k + 1}`;
   const nomeDi = (k) => (campi.get(k)?.value || "").trim() || base(k);
-  const campi = new Map(), tendine = new Map();
+  const campi = new Map(), tendine = new Map(), minuti = new Map();
   const righe = d.righe.map((r) => {
     const k = r.persona;
     const campo = el("input", { type: "text", maxlength: 60, value: d.nomi[String(k)] || "", placeholder: base(k), "aria-label": `${t("persone.nome")} · ${base(k)}`, oninput: () => aggiornaTendine() });
     const tendina = el("select", { "aria-label": `${t("persone.stessa")} · ${base(k)}`, onchange: () => aggiornaTendine() });
     campi.set(k, campo); tendine.set(k, tendina);
+    minuti.set(k, el("span", { class: "tenue" }, t("persone.parla", { tempo: durata(r.secondi) })));
     return el("article", { class: "persona", "data-persona": k },
       el("div", { class: "persona-testa" }, el("span", { class: "persona-numero" }, String(k + 1)), campo,
-        el("span", { class: "tenue" }, t("persone.parla", { tempo: durata(r.secondi) }))),
+        minuti.get(k)),
       r.esempio ? el("p", { class: "persona-esempio" }, r.inizio != null && el("span", { class: "orario" }, orarioTesto(r.inizio)), linguaApp() === "en" ? `“${r.esempio}”` : `«${r.esempio}»`) : null,
       el("label", { class: "persona-stessa" }, t("persone.stessa"), " ", tendina));
   });
@@ -762,10 +763,51 @@ async function disegnaPersone(v, scritto) {
     d.nomi = Object.fromEntries(Object.entries(nomi).map(([k, x]) => [String(k), x])); d.uniti = uniti;
     testi.delete(v.id);
     esito.textContent = t("persone.fatto") + (r.mancano ? ` ${t("persone.mancano", { n: r.mancano })}` : "");
+    const nuovo = await api.persone(v.id);
+    if (nuovo && personeDi === v.id) { d.paragrafi = nuovo.paragrafi; disegnaParagrafi(); }
   } }, t("persone.salva"));
+
+  /* Chi dice cosa: ogni paragrafo con il nome di chi lo dice, da cambiare se il riconoscimento ha sbagliato. */
+  const elenco = el("div", { class: "chi-dice-elenco" });
+  const esitoCambi = el("span", { class: "tenue", role: "status" });
+  const annulla = el("button", { class: "collegamento piccolo", onclick: () => correggi(() => api.annulla_cambio(v.id)) }, t("persone.annulla"));
+  async function correggi(chiamata) {
+    $$("select, button", elenco.parentNode).forEach((x) => (x.disabled = true));
+    esitoCambi.textContent = t("persone.salvo");
+    const r = await chiamata();
+    if (personeDi !== v.id) return;
+    if (!r.ok) { esitoCambi.textContent = t("persone.errore", { messaggio: r.messaggio || "" }); disegnaParagrafi(); return; }
+    testi.delete(v.id);
+    Object.assign(d, { righe: r.persone.righe, paragrafi: r.persone.paragrafi, cambi: r.persone.cambi });
+    for (const x of d.righe) minuti.get(x.persona)?.replaceChildren(t("persone.parla", { tempo: durata(x.secondi) }));
+    esitoCambi.textContent = t("persone.corretto");
+    disegnaParagrafi();
+  }
+  function disegnaParagrafi() {
+    const vere = d.righe.map((x) => x.persona).filter((k) => d.uniti[String(k)] == null);
+    const nome = (k) => (d.nomi[String(k)] || "").trim() || base(k);
+    let prima = null;
+    elenco.replaceChildren(...(d.paragrafi || []).map((par) => {
+      const scelta = el("select", { class: "chi-scelta", "aria-label": `${t("persone.chi_dice")} · ${orarioTesto(par.inizio)}`,
+        onchange: () => correggi(() => api.cambia_persona(v.id, par.inizio, par.fine, Number(scelta.value))) },
+        vere.map((k) => el("option", { value: String(k) }, nome(k))));
+      scelta.value = String(par.persona);
+      const segue = par.persona === prima;  // stessa persona del paragrafo prima: il nome resta in secondo piano
+      prima = par.persona;
+      return el("p", { class: `chi-dice-riga${segue ? " segue" : ""}` },
+        el("span", { class: "orario" }, orarioTesto(par.inizio)), scelta, el("span", { class: "frase" }, par.testo));
+    }));
+    annulla.hidden = !d.cambi; annulla.disabled = false;
+  }
+  disegnaParagrafi();
+
   scritto.replaceChildren(el("div", { class: "persone" },
     el("p", { class: "persone-sotto" }, t("persone.sotto")), ...righe,
-    el("div", { class: "persone-piede" }, salva, el("button", { class: "collegamento piccolo", onclick: chiudiPersone }, t("persone.chiudi")), esito)));
+    el("div", { class: "persone-piede" }, salva, el("button", { class: "collegamento piccolo", onclick: chiudiPersone }, t("persone.chiudi")), esito),
+    d.paragrafi?.length ? el("section", { class: "chi-dice" },
+      el("h3", {}, t("persone.chi_dice")),
+      el("p", { class: "persone-sotto" }, t("persone.chi_dice.sotto")),
+      el("div", { class: "chi-dice-esito" }, annulla, esitoCambi), elenco) : null));
   scritto.scrollTop = 0;
 }
 function disegnaTesto() {
@@ -1689,6 +1731,13 @@ function provaApi(p) {
     { persona: 0, secondi: 1260, inizio: 0, esempio: "Allora, partiamo dai tempi di consegna: la proposta è chiudere entro fine gennaio con una prima versione." },
     { persona: 1, secondi: 830, inizio: 42, esempio: "Poi la parte sui costi, che rivediamo la settimana prossima con i numeri veri." },
     { persona: 2, secondi: 95, inizio: 611, esempio: "Scusate, mi sentite adesso? Avevo le cuffie che non andavano." }] };
+  persone.cambi = 0;
+  persone.paragrafi = [[0, 0, "Allora, partiamo dai tempi di consegna: la proposta è chiudere entro fine gennaio con una prima versione da far provare a tre persone."],
+    [42, 1, "Poi la parte sui costi, che rivediamo la settimana prossima con i numeri veri."], [611, 2, "Scusate, mi sentite adesso? Avevo le cuffie che non andavano."],
+    [618, 0, "Sì, adesso ti sentiamo bene."], [624, 2, "Perfetto. Allora vi spiego il progetto dall'inizio, così ci capiamo sui costi."],
+    [655, 1, "Va bene, intanto io prendo appunti e poi li giro a tutti."]].map(([inizio, persona, testo]) => ({ inizio, fine: inizio + 5, persona, testo }));
+  const storiaCambi = [];
+  const cambiaFinto = (inizio, persona) => { const par = persone.paragrafi.find((x) => x.inizio === inizio); if (par) { storiaCambi.push([par, par.persona]); par.persona = persona; } persone.cambi = storiaCambi.length; return fai({ ok: true, riscritti: 1, mancano: 0, persone }); };
   const testoPersone = "Persona 1: Allora, partiamo dai tempi di consegna: la proposta è chiudere entro fine gennaio con una prima versione da far provare a tre persone.\n\nPersona 2: Poi la parte sui costi, che rivediamo la settimana prossima con i numeri veri.\n\nPersona 3: Scusate, mi sentite adesso? Avevo le cuffie che non andavano.\n\nPersona 1: Sì, adesso ti sentiamo bene.\n";
   if (info.lavora) setTimeout(() => {
     calam.evento({ tipo: "testo", id: "v2", da: 0, blocchi: frasi });
@@ -1698,7 +1747,9 @@ function provaApi(p) {
     stato_iniziale: () => fai(info), imposta: (chiave, valore) => { if (chiave === "lingue") modelli.servono = servono(); return fai(true); },
     scegli_file: () => fai([]), aggiungi: () => fai([]),
     togli: () => fai(true), modelli: () => fai(modelli), testo: () => fai(prova === "persone" ? testoPersone : testo),
-    persone: () => fai(persone), imposta_persone: (id, nomi, uniti) => { Object.assign(persone, { nomi, uniti }); return fai({ ok: true, riscritti: 1, mancano: 0 }); }, apri: () => fai(true), mostra_nella_cartella: () => fai(true),
+    persone: () => fai(persone), imposta_persone: (id, nomi, uniti) => { Object.assign(persone, { nomi, uniti }); return fai({ ok: true, riscritti: 1, mancano: 0 }); },
+    cambia_persona: (id, inizio, fine, persona) => cambiaFinto(inizio, persona),
+    annulla_cambio: () => { const x = storiaCambi.pop(); if (x) x[0].persona = x[1]; persone.cambi = storiaCambi.length; return fai({ ok: true, riscritti: 1, mancano: 0, persone }); }, apri: () => fai(true), mostra_nella_cartella: () => fai(true),
     trascrivi: () => fai(false), ferma: () => fai(true), ferma_subito: () => fai(true), pausa: () => fai(true), riprendi: () => fai(true),
     annulla: () => fai(true), sposta: () => fai(true), svuota_fatti: () => fai(0), riprova: () => fai(null), fuoco: () => fai(null),
     imposta_modello: (id, nome) => fai({ ...voci.find((v) => v.id === id), modello_scelto: nome }),

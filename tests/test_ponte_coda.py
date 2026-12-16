@@ -391,6 +391,24 @@ class TestChiParla(Base):
         self.assertIn("Bruno: Frase 2", testo)
         self.assertEqual(p.persone(id_)["nomi"], {"0": "Anna", "1": "Bruno"})
 
+        # correzione a mano: i paragrafi di Bruno in realtà li dice Anna
+        paragrafi = p.persone(id_)["paragrafi"]
+        self.assertEqual([x["persona"] for x in paragrafi], [0, 1, 1])
+        for di_bruno in paragrafi[1:]:
+            esito = p.cambia_persona(id_, di_bruno["inizio"], di_bruno["fine"], 0)
+            self.assertTrue(esito["ok"])
+        self.assertEqual({x["persona"] for x in esito["persone"]["paragrafi"]}, {0})
+        self.assertEqual([(r["persona"], r["secondi"] > 0) for r in esito["persone"]["righe"]], [(0, True), (1, False)])
+        testo = Path(voce["uscite"][0]).read_text(encoding="utf-8")
+        self.assertNotIn("Bruno", testo)
+        p.imposta_persone(id_, {"0": "Anna", "1": "Bruno"}, {})  # cambiare i nomi non toglie le correzioni
+        self.assertEqual(p.persone(id_)["cambi"], 2)
+        self.assertNotIn("Bruno", Path(voce["uscite"][0]).read_text(encoding="utf-8"))
+        p.annulla_cambio(id_)
+        esito = p.annulla_cambio(id_)
+        self.assertEqual(esito["persone"]["cambi"], 0)
+        self.assertIn("Bruno: Frase 2", Path(voce["uscite"][0]).read_text(encoding="utf-8"))
+
         p.imposta_persone(id_, {"0": "Anna"}, {"1": 0})  # sono la stessa persona: un nome solo, una volta sola
         testo = Path(voce["uscite"][0]).read_text(encoding="utf-8")
         self.assertEqual(testo.count("Anna:"), 1)

@@ -88,9 +88,13 @@ def assegna(segmenti: list[Segmento], tratti: list[Tratto], lingua: str = "") ->
 
 @dataclass
 class Persone:
-    """Nomi e unioni scelti da chi usa Calam. Le chiavi sono le persone come le ha numerate `assegna` (0, 1, …)."""
+    """Nomi, unioni e correzioni scelti da chi usa Calam. Le persone sono numerate come le ha numerate `assegna` (0, 1, …).
+
+    Una correzione dice «da questo secondo a quest'altro parla questa persona»: vale per le parole che stanno in mezzo
+    (a metà parola), e quelle fatte dopo vincono su quelle fatte prima."""
     nomi: dict[int, str] = field(default_factory=dict)
     uniti: dict[int, int] = field(default_factory=dict)   # persona → quella a cui è stata unita
+    cambi: list[tuple[float, float, int]] = field(default_factory=list)  # (inizio, fine, persona), in ordine
 
     def vera(self, persona: int | None) -> int | None:
         visti = set()
@@ -106,8 +110,24 @@ class Persone:
         vera = self.vera(persona)
         return (self.nomi.get(vera) or "").strip() or f"{parola} {vera + 1}"
 
+    def corretti(self, segmenti: list[Segmento]) -> list[Segmento]:
+        """I segmenti con le correzioni fatte a mano (ma senza le unioni)."""
+        if not self.cambi:
+            return segmenti
+
+        def chi(p: Parola) -> int | None:
+            if p.persona is None:
+                return None
+            mezzo, persona = (p.inizio + p.fine) / 2, p.persona
+            for inizio, fine, scelta in self.cambi:
+                if inizio - 1e-3 <= mezzo <= fine + 1e-3:
+                    persona = scelta
+            return persona
+        return [replace(s, parole=tuple(replace(p, persona=chi(p)) for p in s.parole)) for s in segmenti]
+
     def applica(self, segmenti: list[Segmento]) -> list[Segmento]:
-        """I segmenti con le persone unite al posto di quelle tolte."""
+        """I segmenti con le correzioni a mano e con le persone unite al posto di quelle tolte."""
+        segmenti = self.corretti(segmenti)
         if not self.uniti:
             return segmenti
         return [replace(s, parole=tuple(replace(p, persona=self.vera(p.persona)) for p in s.parole)) for s in segmenti]
@@ -118,14 +138,31 @@ class Persone:
         nomi = {int(k): str(v)[:60] for k, v in (d.get("nomi") or {}).items() if str(k).lstrip("-").isdigit()}
         uniti = {int(k): int(v) for k, v in (d.get("uniti") or {}).items()
                  if str(k).lstrip("-").isdigit() and str(v).lstrip("-").isdigit() and int(k) != int(v)}
-        return cls(nomi, uniti)
+        cambi = []
+        for c in d.get("cambi") or []:
+            try:
+                inizio, fine, persona = float(c[0]), float(c[1]), int(c[2])
+            except (TypeError, ValueError, IndexError):
+                continue
+            if fine >= inizio and persona >= 0:
+                cambi.append((inizio, fine, persona))
+        return cls(nomi, uniti, cambi)
 
     def a_dict(self) -> dict:
-        return {"nomi": {str(k): v for k, v in self.nomi.items()}, "uniti": {str(k): v for k, v in self.uniti.items()}}
+        return {"nomi": {str(k): v for k, v in self.nomi.items()}, "uniti": {str(k): v for k, v in self.uniti.items()},
+                "cambi": [list(c) for c in self.cambi]}
 
 
-def riassunto(segmenti: list[Segmento]) -> list[dict]:
-    """Per ogni persona: quanto parla e la prima frase un po' lunga che dice, per riconoscerla."""
+def paragrafi(segmenti: list[Segmento], lingua: str, scelte: Persone) -> list[dict]:
+    """I paragrafi come li scrive il testo, ognuno con chi lo dice (dopo correzioni e unioni): per correggerli a mano."""
+    from calam.segmenti import blocchi
+    return [{"inizio": round(b.inizio, 3), "fine": round(b.fine, 3), "persona": b.persona, "testo": b.testo}
+            for b in blocchi(scelte.applica(segmenti), lingua)]
+
+
+def riassunto(segmenti: list[Segmento], prima: list[Segmento] | None = None) -> list[dict]:
+    """Per ogni persona: quanto parla e la prima frase un po' lunga che dice, per riconoscerla. Con `prima` (i segmenti
+    prima delle correzioni a mano) ci sono anche le persone a cui le correzioni hanno tolto tutto, a zero secondi."""
     durate: dict[int, float] = {}
     esempi: dict[int, tuple[float, str]] = {}
     corrente: list[Parola] = []
@@ -146,6 +183,10 @@ def riassunto(segmenti: list[Segmento]) -> list[dict]:
                 chiudi()
             corrente.append(p)
     chiudi()
+    for s in prima or []:
+        for p in s.parole:
+            if p.persona is not None:
+                durate.setdefault(p.persona, 0.0)
     return [{"persona": k, "secondi": round(durate[k], 1),
              "inizio": esempi.get(k, (None, ""))[0], "esempio": esempi.get(k, (None, ""))[1]}
             for k in sorted(durate)]
