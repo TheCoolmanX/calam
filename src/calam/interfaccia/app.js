@@ -204,6 +204,70 @@ function disegna() {
   else disegnaImpostazioni();
 }
 
+/* --- la domanda sulla telemetria ------------------------------------------------------------------------------------ */
+/* Solo nelle versioni di prova e solo se il servizio c'è (vedi telemetria.py). Si chiede al benvenuto e, a chi non ha
+   detto sì (o non ha visto il benvenuto perché aggiorna), una seconda volta dopo il primo file trascritto: lì si è
+   appena visto che Calam funziona. Poi basta: si cambia idea dalle Impostazioni. Due pulsanti uguali, nessuna scelta
+   già fatta; «Vedi cosa manda» mostra le righe vere che partirebbero da questo PC. */
+const telemetria = { risposta: { benvenuto: null, coda: null }, grazieFino: 0 };
+const daChiedere = (dove) => {
+  const i = stato.info;
+  return !!i.telemetria_disponibile && !i.telemetria && (i.telemetria_chiesta || 0) < (dove === "benvenuto" ? 1 : 2);
+};
+function invitoTelemetria(dove, poi) {
+  const anteprima = el("pre", { class: "tel-anteprima", hidden: true, tabindex: 0, "aria-label": t("tel.vedi") });
+  const vedi = el("button", { class: "collegamento", "aria-expanded": "false", onclick: async () => {
+    const apri = anteprima.hidden;
+    if (apri && !anteprima.textContent) anteprima.textContent = await api.anteprima_telemetria();
+    anteprima.hidden = !apri;
+    vedi.setAttribute("aria-expanded", String(apri));
+  } }, t("tel.vedi"));
+  const rispondi = (si) => {
+    // con il sì non si chiede più (lo segna il ponte); con il no si segna fin dove si è chiesto
+    const chiesta = si ? 2 : Math.max(dove === "benvenuto" ? 1 : 2, stato.info.telemetria_chiesta || 0);
+    Object.assign(stato.info, { telemetria_chiesta: chiesta, ...(si ? { telemetria: true } : {}) });
+    telemetria.risposta[dove] = si ? "si" : "no";
+    if (si) api.imposta("telemetria", true); else api.imposta("telemetria_chiesta", chiesta);
+    annuncia(t(si ? "tel.grazie" : "tel.va_bene"));
+    poi();
+  };
+  return el("div", { class: "tel-invito", role: "group", "aria-labelledby": `tel-titolo-${dove}` },
+    el("h3", { id: `tel-titolo-${dove}` }, t(dove === "benvenuto" ? "tel.titolo" : "tel.titolo_coda")),
+    el("p", {}, t("tel.testo")),
+    el("p", { class: "tel-mai" }, icona("fatto"), t("tel.mai")),
+    el("div", { class: "tel-azioni" },
+      el("button", { class: "btn", onclick: () => rispondi(true) }, t("tel.si")),
+      el("button", { class: "btn", onclick: () => rispondi(false) }, t("tel.no")),
+      vedi),
+    anteprima);
+}
+function esitoTelemetria(dove) {
+  const si = telemetria.risposta[dove] === "si";
+  return el("p", { class: "tel-esito", role: "status" }, icona("fatto"), t(si ? "tel.grazie" : "tel.va_bene"));
+}
+function disegnaInvitoCoda() {
+  const posto = $("#invito-telemetria");
+  if (!posto) return;
+  const fatto = stato.voci.some((v) => v.stato === "fatto");
+  if (daChiedere("coda") && fatto && !telemetria.risposta.coda) {
+    if (posto.dataset.cosa !== "invito") {
+      posto.dataset.cosa = "invito";
+      posto.replaceChildren(invitoTelemetria("coda", () => {
+        telemetria.grazieFino = Date.now() + 8000;
+        setTimeout(disegnaInvitoCoda, 8100);
+        disegnaInvitoCoda();
+      }));
+    }
+    posto.hidden = false;
+  } else if (telemetria.risposta.coda && Date.now() < telemetria.grazieFino) {
+    if (posto.dataset.cosa !== "esito") { posto.dataset.cosa = "esito"; posto.replaceChildren(esitoTelemetria("coda")); }
+    posto.hidden = false;
+  } else {
+    posto.hidden = true;
+    posto.dataset.cosa = "";
+  }
+}
+
 /* --- benvenuto ------------------------------------------------------------------------------------------------------ */
 /* Al primo avvio si segnano le lingue che si trascrivono e, senza scheda video, si sceglie tra il più veloce e il più
    preciso; con la scheda video Calam usa sempre il modello migliore. Si scarica il modello di base (Cohere) più quello
@@ -255,6 +319,13 @@ function disegnaBenvenuto() {
   $("#ben-pc").replaceChildren(...fatti.map(([ic, testo, sotto]) =>
     el("li", {}, icona(ic), el("div", {}, el("b", {}, testo), sotto && el("span", { class: "tenue" }, sotto)))));
   $("#ben-prova").replaceChildren(...[provaPc("colonna")].filter(Boolean));
+  const aiuto = $("#ben-aiuto");
+  if (telemetria.risposta.benvenuto) {
+    if (aiuto.dataset.cosa !== "esito") { aiuto.dataset.cosa = "esito"; aiuto.replaceChildren(esitoTelemetria("benvenuto")); }
+  } else if (daChiedere("benvenuto")) {
+    if (aiuto.dataset.cosa !== "invito") { aiuto.dataset.cosa = "invito"; aiuto.replaceChildren(invitoTelemetria("benvenuto", disegnaBenvenuto)); }
+  } else { aiuto.dataset.cosa = ""; aiuto.replaceChildren(); }
+  aiuto.hidden = !aiuto.childElementCount;
 
   const righe_ = benRighe();
   const daScaricare = righe_.filter((x) => x.dove === "manca" && !x.lavoro);
@@ -343,6 +414,7 @@ function disegnaCoda() {
   $("#coda-cima").hidden = vuota;
   $("#coda-corpo").hidden = vuota;
   if (vuota) return;
+  disegnaInvitoCoda();
   disegnaOpzioni();
 
   const totale = voci.reduce((a, v) => a + (v.durata || 0), 0);
@@ -1680,7 +1752,7 @@ function provaApi(p) {
   if (prova === "pronta") voci = voci.slice(2, 4).concat({ ...base, id: "v6", nome: "Colloquio tesi 2 dicembre.m4a", durata: 2640, stato: "attesa", stima: 35, lingua: "it", lingua_scelta: true });
   const pcSenza = p.get("pc") === "processore";
   const stabile = p.has("stabile");  // per le foto del README: niente sezione Prova
-  const info = { versione: stabile ? "0.3.0" : "0.3.0b1", prova: !stabile, telemetria_disponibile: true, telemetria: false, scheda: pcSenza ? null : "RTX 4060 Laptop GPU", memoria_scheda_gb: pcSenza ? null : 8, ram_gb: Number(p.get("ram")) || 16,
+  const info = { versione: stabile ? "0.3.0" : "0.3.0b1", prova: !stabile, telemetria_disponibile: !stabile && !p.has("senzatelemetria"), telemetria: false, telemetria_chiesta: Number(p.get("chiesta")) || 0, scheda: pcSenza ? null : "RTX 4060 Laptop GPU", memoria_scheda_gb: pcSenza ? null : 8, ram_gb: Number(p.get("ram")) || 16,
     dispositivo: pcSenza ? "cpu" : "cuda", profilo: pcSenza ? "veloce" : "preciso", profili: ["veloce", "preciso"],
     lingue: p.get("lingue") ? p.get("lingue").split(",") : [], lingue_cohere: ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"],
     tema: p.get("tema") || "chiaro", modalita: p.get("modalita") || "facile", lingua_app: p.get("lingua") || "it", lingua_sistema: "it",
@@ -1763,7 +1835,8 @@ function provaApi(p) {
     annulla: () => fai(true), sposta: () => fai(true), svuota_fatti: () => fai(0), riprova: () => fai(null), fuoco: () => fai(null),
     imposta_modello: (id, nome) => fai({ ...voci.find((v) => v.id === id), modello_scelto: nome }),
     imposta_lingua: (id, codice) => fai({ ...voci.find((v) => v.id === id), lingua: codice, lingua_scelta: !!codice, stato: "attesa", codice: null }),
-    scegli_cartella: () => fai({ ok: true, cartella: "D:\\Trascrizioni" }), salva_rapporto: () => fai({ ok: true, nome: "Calam 0.2.0 - rapporto di prova 2026-12-14 1030.txt" }), controlla_aggiornamenti: () => fai(p.get("versione") ? { versione: p.get("versione"), url: "" } : p.has("senzarete") ? { errore: true } : null),
+    scegli_cartella: () => fai({ ok: true, cartella: "D:\\Trascrizioni" }), salva_rapporto: () => fai({ ok: true, nome: "Calam 0.2.0 - rapporto di prova 2026-12-14 1030.txt" }), anteprima_telemetria: () => fai(JSON.stringify({ installazione: "…", versione: info.versione, pc: { windows: "Windows 11 (build 26100)", processore: "Intel Core i7-13700H", processori: 20, memoria_gb: info.ram_gb, schede: info.scheda ? [{ nome: `NVIDIA GeForce ${info.scheda}`, memoria_mb: 8188, driver: "591.44" }] : [] },
+      eventi: [{ quando: "2026-12-18T10:02:11", tipo: "avvio" }, { quando: "2026-12-18T10:04:37", tipo: "file", stato: "fatto", modello: "cohere", dispositivo: info.dispositivo, lingua: null, durata: 2712, secondi: 41.3, incerte: 0.006, avviso: null, tipo_errore: null }] }, null, 1)), controlla_aggiornamenti: () => fai(p.get("versione") ? { versione: p.get("versione"), url: "" } : p.has("senzarete") ? { errore: true } : null),
     aggiorna_ora: () => { let f = 0; const passo = () => { f += 9e6; window.calam.evento(f < 54e6 ? { tipo: "aggiorno", fatti: f, totale: 54e6 } : { tipo: "aggiorno", installo: true }); if (f < 54e6) setTimeout(passo, 400); }; setTimeout(passo, 300); return fai({ ok: true, codice: "scarico" }); },
     prova_pc: () => {
       let q = 0;

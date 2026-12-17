@@ -51,6 +51,7 @@ SCELTE: dict[str, tuple] = {
     "prepara": (bool, True),   # carica il modello appena ci sono file in coda
     "chi_parla": (bool, False),   # riconosce chi parla (Sortformer, fino a 4 persone)
     "telemetria": (bool, False),  # manda da sola le annotazioni di prova (solo 0.x, vedi telemetria.py)
+    "telemetria_chiesta": ((0, 1, 2), 0),  # 1: chiesta al benvenuto; 2: anche dopo il primo file (poi basta)
 }
 LINGUE_MAX = 20  # quante lingue si possono segnare nel benvenuto («Che lingue trascrivi?»)
 RIPOSO = 600.0  # secondi senza lavorare dopo i quali il modello tenuto caricato si lascia (libera la scheda video)
@@ -259,6 +260,8 @@ class Ponte:
         ammessi = SCELTE[chiave][0]
         if ammessi is bool:
             return isinstance(valore, bool)
+        if isinstance(valore, bool):  # True == 1 per Python, ma non è una scelta tra numeri
+            return False
         return valore in ammessi or (chiave == "modello" and valore in self._trascrittori())
 
     def _profilo(self, dispositivo: str | None = None) -> str:
@@ -323,6 +326,7 @@ class Ponte:
         if chiave == "telemetria":
             if not isinstance(valore, bool) or not telemetria.disponibile():
                 return False
+            impostazioni.salva(telemetria_chiesta=2)   # chi sceglie da sé non va più richiesto
             if valore:   # prima si accende, poi si annota: così la scelta stessa parte con le altre righe
                 telemetria.accendi(True)
                 prova.annota("impostazione", chiave=chiave, valore=True)
@@ -365,6 +369,14 @@ class Ponte:
         if chiave in ("profilo", "modello", "prepara"):
             self._ristima()
         return True
+
+    def anteprima_telemetria(self) -> str:
+        """Quello che partirebbe con la telemetria, con le ultime righe vere di questo PC: per «Vedi cosa manda»."""
+        self._computer()   # il PC in breve entra nel pacco
+        righe = [f for f in prova.annotazioni() if f.get("tipo") in ("file", "avvio", "modello_caricato")][-4:]
+        pacco = telemetria.pacco(righe or [{"quando": time.strftime("%Y-%m-%dT%H:%M:%S"), "tipo": "avvio"}])
+        pacco["installazione"] = "…"  # il numero a caso nasce solo se si accetta
+        return json.dumps(pacco, ensure_ascii=False, indent=1)
 
     def salva_rapporto(self) -> dict:
         """Scrive il rapporto di prova sul Desktop e lo mostra in Esplora file (solo nelle versioni 0.x)."""

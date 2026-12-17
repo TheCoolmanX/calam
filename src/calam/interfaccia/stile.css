@@ -572,3 +572,19 @@ tbody tr.in-vista td:last-child { border-radius: 0 10px 10px 0; }
 .chi-dice-riga.segue .chi-scelta { color: var(--tenue); font-weight: 600; border-color: var(--filo); }
 .chi-dice-riga.segue .chi-scelta:hover, .chi-dice-riga.segue .chi-scelta:focus-visible { color: var(--testo); border-color: var(--filo-forte); }
 .chi-dice-esito:has(> button[hidden]):has(> span:empty) { display: none; }
+
+/* La domanda sulla telemetria: nel benvenuto in fondo alla scheda del PC, nella coda sopra la linea del tempo */
+.ben-aiuto { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--filo); }
+.foglio.invito { padding: 18px 22px; }
+.tel-invito h3 { font-family: var(--titoli); font-size: 21px; font-weight: 400; margin: 0 0 6px; }
+.tel-invito p { margin: 0 0 8px; color: var(--testo-2); font-size: 14px; line-height: 1.5; }
+.tel-invito .tel-mai { display: flex; gap: 6px; align-items: flex-start; color: var(--testo); font-weight: 600; }
+.tel-invito .tel-mai .icona { flex: none; margin-top: 2px; color: var(--ok); }
+.tel-azioni { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 12px; }
+.tel-azioni .collegamento { margin-left: 4px; }
+.tel-anteprima { margin: 12px 0 0; max-height: 260px; overflow: auto; padding: 12px 14px; border-radius: 10px;
+  background: var(--riga-attiva); border: 1px solid var(--filo); font-size: 12px; line-height: 1.45;
+  white-space: pre-wrap; word-break: break-word; }
+.tel-esito { display: flex; gap: 8px; align-items: center; margin: 0; font-size: 14px; color: var(--testo); }
+.ben-aiuto .tel-esito { color: var(--testo-2); }
+

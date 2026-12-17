@@ -1,5 +1,6 @@
 """Il ponte tra la finestra e il motore, con motori finti: niente modelli, niente pywebview."""
 
+import json
 import os
 import tempfile
 import threading
@@ -224,6 +225,41 @@ class TestPonte(unittest.TestCase):
         voce = ponte.stato_iniziale()["voci"][0]
         self.assertEqual(voce["stato"], "errore")
         self.assertIn("Cohere", voce["messaggio"])
+
+
+class TestTelemetriaPonte(unittest.TestCase):
+    def setUp(self):
+        from unittest import mock
+        from calam import prova, telemetria
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        for patch in (mock.patch.dict(os.environ, {"CALAM_HOME": str(Path(tmp.name) / "utente"),
+                                                   "CALAM_TELEMETRIA": "https://esempio.invalid/eventi"}),
+                      mock.patch.object(prova, "ATTIVA", True), mock.patch.object(telemetria, "__version__", "0.4.1"),
+                      mock.patch.object(telemetria, "manda_presto", lambda: None)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.ponte = Ponte(durata=lambda f: 60.0, riconosci=lambda: PC_FINTO)
+
+    def test_chiesta_e_scelta(self):
+        i = self.ponte.stato_iniziale()
+        self.assertTrue(i["telemetria_disponibile"])
+        self.assertEqual((i["telemetria"], i["telemetria_chiesta"]), (False, 0))
+        self.assertTrue(self.ponte.imposta("telemetria_chiesta", 1))   # no al benvenuto
+        self.assertFalse(self.ponte.imposta("telemetria_chiesta", True))
+        self.assertFalse(self.ponte.imposta("telemetria_chiesta", 5))
+        self.assertTrue(self.ponte.imposta("telemetria", True))         # sì dopo il primo file
+        i = self.ponte.stato_iniziale()
+        self.assertEqual((i["telemetria"], i["telemetria_chiesta"]), (True, 2))
+
+    def test_anteprima_senza_numero_e_senza_nomi(self):
+        from calam import prova
+        prova.annota("file", stato="errore", modello="cohere", messaggio=r"C:\Audio\cena con Lucia.mp3 rotto")
+        testo = self.ponte.anteprima_telemetria()
+        pacco = json.loads(testo)
+        self.assertEqual(pacco["installazione"], "…")
+        self.assertEqual(pacco["eventi"][-1]["tipo"], "file")
+        self.assertNotIn("Lucia", testo)
 
 
 if __name__ == "__main__":
