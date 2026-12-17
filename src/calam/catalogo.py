@@ -63,7 +63,7 @@ WHISPER_TURBO = Modello(
     1620, "MIT", lingue="circa 100 lingue", qualita=MOLTO_BUONA, gpu=30, cpu=4)
 WHISPER_SMALL = Modello(
     "whisper-small", "Whisper small", modelli.WHISPER_SMALL,
-    "leggero: senza scheda video, le lingue che Cohere non conosce nel profilo Veloce", 490, "MIT",
+    "leggero, per i PC con poca memoria: fuori dai profili, si sceglie a mano in Esperto", 490, "MIT",
     lingue="circa 100 lingue", qualita=DISCRETA, cpu=4)
 PARAKEET = Modello(
     "parakeet", "Parakeet TDT 0.6B v3", (modelli.PARAKEET,),
