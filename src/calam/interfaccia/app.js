@@ -482,7 +482,7 @@ function ondaDi(nome, n) {  // finché l'audio non è stato letto: una forma fis
 }
 
 function motivo(v) {
-  const noti = { illeggibile: "err.illeggibile", memoria: "err.memoria", modello_mancante: "err.modello", nessun_modello: "err.lingua_sconosciuta" };
+  const noti = { illeggibile: "err.illeggibile", senza_audio: "err.senza_audio", memoria: "err.memoria", modello_mancante: "err.modello", nessun_modello: "err.lingua_sconosciuta" };
   if (noti[v.codice]) return t(noti[v.codice], { lingua: lingua(v.lingua) });
   return v.messaggio || "";
 }
@@ -502,6 +502,7 @@ function cellaStato(v) {
         ? [el("b", {}, t("stato.persone")), el("span", { class: "tenue" }, ` · ${Math.round(frazione(v) * 100)}%`)]
         : [el("b", {}, `${Math.round(frazione(v) * 100)}%`), el("span", { class: "tenue" }, ` · ${circa(restante(v))}`)];
     case "fatto": return [el("span", { class: "pastiglia ok" }, t("stato.fatto", { tempo: durata(v.secondi) })),
+      v.mancano > 0 && el("span", { class: "motivo avviso-riga", tabindex: 0, "data-spiega": t("avviso.mancano.spiega", { manca: durata(v.mancano), tutto: durata(v.durata) }) }, icona("avviso"), t("avviso.mancano")),
       v.avviso && el("span", { class: "motivo avviso-riga", tabindex: 0, "data-spiega": spiegaAvviso(v) }, icona("avviso"), t(`avviso.${v.avviso}`)),
       v.avviso_persone && el("span", { class: "motivo avviso-riga", tabindex: 0, "data-spiega": t("persone.non_riuscito.spiega", { motivo: v.avviso_persone }) }, icona("avviso"), t("persone.non_riuscito"))].filter(Boolean);
     case "errore": return [el("span", { class: "pastiglia errore" }, t("stato.errore")), el("span", { class: "motivo" }, motivo(v))];
@@ -571,7 +572,7 @@ function disegnaRighe() {
     x.nome.textContent = v.nome; c.file.title = v.nome;
 
     // con l'avviso si può scegliere la lingua (o il modello) anche a file fatto: torna in attesa e si rifà
-    const modificabile = ["attesa", "saltato", "annullato"].includes(v.stato) || (v.stato === "errore" && v.codice !== "illeggibile" && !!v.durata)
+    const modificabile = ["attesa", "saltato", "annullato"].includes(v.stato) || (v.stato === "errore" && !["illeggibile", "senza_audio"].includes(v.codice) && !!v.durata)
       || (v.stato === "fatto" && !!v.avviso);
     const chiaveLingua = `${v.stato}:${v.avviso}:${v.lingua}:${v.lingua_scelta}:${v.titolo_motore}:${v.modello_scelto}:${linguaApp()}:`
       + (stato.modelli?.righe || []).map((x) => x.dove[0]).join("");
@@ -1666,7 +1667,8 @@ function provaApi(p) {
   if (prova === "avvisi") {  // due file fatti con l'avviso: audio difficile in due tratti, e lingua che Cohere non conosce
     voci[1] = { ...voci[1], stato: "fatto", secondi: 61, incerte: 0.021, avviso: "difficile", tratti: [[1260, 1500], [3120, 3300]], uscite: ["C:\\Registrazioni\\Seminario sulla sostenibilità 26 novembre.txt"] };
     voci[2] = { ...voci[2], stato: "fatto", secondi: 98, incerte: 0.16, avviso: "lingua", uscite: ["C:\\Registrazioni\\Riunione di progetto 4 dicembre.txt"] };
-    voci[3] = { ...voci[3], stato: "annullato", codice: "annullato" };
+    voci[3] = { ...voci[3], stato: "fatto", secondi: 66, incerte: 0.004, mancano: 1980, uscite: ["C:\\Registrazioni\\Lezione di storia 3 dicembre.txt"] };
+    voci[4] = { ...voci[4], nome: "Presentazione muta.mp4", durata: 610, codice: "senza_audio", messaggio: "Presentazione muta.mp4 è un video senza audio." };
   }
   if (prova === "persone") {  // una riunione fatta con «Chi parla», e un'altra che sta riconoscendo le persone
     voci[0] = { ...voci[0], nome: "Riunione di progetto 4 dicembre.mp4", durata: 2700, secondi: 74, persone: 3, archivio: "x",

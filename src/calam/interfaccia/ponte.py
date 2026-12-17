@@ -492,7 +492,7 @@ class Ponte:
                 voce["durata"] = durata
                 if errore is not None:
                     voce.update(stato="errore", messaggio=_prima_riga(errore),
-                                codice="illeggibile" if isinstance(errore, audio.AudioIllegibile) else None)
+                                codice=errore.codice if isinstance(errore, audio.AudioIllegibile) else None)
                 self._voci[voce["id"]] = voce
                 nuove.append(voce)
             self._ristima()
@@ -504,7 +504,7 @@ class Ponte:
                 "stima": None, "stato": "attesa", "lingua": None, "lingua_scelta": False,
                 "motore": None, "titolo_motore": None, "fatti": 0, "pezzi": 0, "uscite": [],
                 "messaggio": "", "codice": None, "secondi": 0.0, "onda": None, "partito": None, "modello_scelto": None,
-                "avviso": None, "incerte": None, "tratti": [],
+                "avviso": None, "incerte": None, "tratti": [], "mancano": 0,
                 "fase": None, "persone": 0, "archivio": None, "avviso_persone": None, "scelte_persone": None}
 
     def togli(self, id: str) -> bool:
@@ -550,7 +550,7 @@ class Ponte:
             return {}
         _togli_archivio(voce)
         return {"fatti": 0, "pezzi": 0, "uscite": [], "secondi": 0.0, "avviso": None, "incerte": None, "tratti": [],
-                "persone": 0, "archivio": None, "avviso_persone": None, "scelte_persone": None}
+                "mancano": 0, "persone": 0, "archivio": None, "avviso_persone": None, "scelte_persone": None}
 
     def imposta_lingua(self, id: str, codice: str | None) -> dict | None:
         """Sceglie a mano la lingua di un file (None = automatica: la riconosce il modello). Vedi _si_cambia."""
@@ -612,7 +612,7 @@ class Ponte:
                 try:
                     voce["durata"] = self._durata(Path(voce["percorso"]))
                 except audio.AudioIllegibile as e:
-                    voce.update(stato="errore", messaggio=str(e))
+                    voce.update(stato="errore", messaggio=str(e), codice=e.codice)
                     return dict(voce)
             voce.update(stato="attesa", messaggio="", codice=None, fatti=0, pezzi=0, uscite=[], secondi=0.0)
             self._ristima()
@@ -1313,7 +1313,7 @@ class _Racconta:
         d = self._voce(v)
         self._mandati = []
         d.update(stato="corso", motore=v.motore, fatti=0, pezzi=0, codice=None, avviso=None, incerte=None, tratti=[],
-                 fase=None, persone=0, avviso_persone=None,
+                 mancano=0, fase=None, persone=0, avviso_persone=None,
                  stima=scelta.stima_secondi(v.durata, v.motore, self.dispositivo) if v.motore else None)
         m = Ponte._modello(v.motore)
         d["titolo_motore"] = m.titolo if m else v.motore
@@ -1376,22 +1376,23 @@ class _Racconta:
             d["codice"] = "nessun_modello"
         elif v.stato is Stato.ERRORE:
             d["codice"] = v.tipo_errore
-            ponte._da_lasciare = v.tipo_errore != "illeggibile"  # un file rotto non c'entra con il modello
+            ponte._da_lasciare = v.tipo_errore not in ("illeggibile", "senza_audio")  # il file rotto non c'entra col modello
         elif v.stato is Stato.FATTO:
             g = v.giudizio
             d.update(avviso=g.avviso if g else None, incerte=g.incerte if g else None,
-                     tratti=[[round(a), round(b)] for a, b in g.tratti] if g else [],
+                     tratti=[[round(a), round(b)] for a, b in g.tratti] if g else [], mancano=round(v.mancano),
                      fase=None, persone=v.persone, archivio=str(v.archivio) if v.archivio else None,
                      avviso_persone=v.avviso_persone or None, scelte_persone=None)
             if v.motore:
-                misure.registra(v.motore, self.dispositivo, v.durata, v.secondi)  # le prossime stime usano questo PC
+                misure.registra(v.motore, self.dispositivo, v.durata - v.mancano, v.secondi)  # le prossime stime usano questo PC
             ponte._avvisa("notifica_file", parole["file"].format(nome=d["nome"]),
                           Path(d["uscite"][0]).name if d["uscite"] else "")
         prova.annota("file", stato=d["stato"], modello=v.motore, dispositivo=self.dispositivo,
                      lingua=v.lingua, durata=round(v.durata or 0),
                      incerte=v.giudizio.incerte if v.giudizio else None, avviso=v.giudizio.avviso if v.giudizio else None,
                      secondi=round(v.secondi or 0, 1), tipo_errore=getattr(v, "tipo_errore", None),
-                     messaggio=v.messaggio if v.stato is Stato.ERRORE else None)
+                     mancano=round(v.mancano) or None,
+                     messaggio=v.messaggio.replace(v.file.name, "<file>") if v.stato is Stato.ERRORE else None)
         self._manda(d)
         ponte._salva_coda()
 

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
-from calam.audio import AudioIllegibile
+from calam.audio import FREQUENZA, AudioIllegibile, SenzaAudio
 from calam.coda import Coda, Opzioni, Stato
 from calam.segmenti import Segmento
 
@@ -74,6 +74,22 @@ class CodaTest(unittest.TestCase):
         self.assertEqual((self.dir / "b.txt").read_text(encoding="utf-8"), "testo in en\n")
         self.assertFalse((self.dir / "e.txt").exists())
         self.assertTrue(self.trascrittore.chiuso)
+
+    def test_file_incompleto_e_video_senza_audio(self):
+        coda = self.coda()
+        letti = {"intero.mp3": 60.0, "troncato.mp3": 40.0}
+
+        def durata(f):
+            if f.name == "muto.mp4":
+                raise SenzaAudio("muto.mp4 è un video senza audio.")
+            return 60.0
+
+        coda.durata = durata
+        coda.carica = lambda f: np.full(int(letti[f.name] * FREQUENZA), 0.5, dtype=np.float32)
+        voci = coda.esegui(self.file("intero.mp3", "troncato.mp3", "muto.mp4"))
+        self.assertEqual([v.stato for v in voci], [Stato.FATTO, Stato.FATTO, Stato.ERRORE])
+        self.assertEqual([v.mancano for v in voci[:2]], [0.0, 20.0])  # il testo c'è, con l'avviso
+        self.assertEqual(voci[2].tipo_errore, "senza_audio")
 
     def test_il_glossario_va_solo_a_chi_lo_accetta(self):
         ricevuti = []

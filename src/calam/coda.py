@@ -73,7 +73,8 @@ class Voce:
     uscite: list[Path] = field(default_factory=list)
     messaggio: str = ""
     secondi: float = 0.0
-    tipo_errore: str | None = None  # "illeggibile" o "memoria", quando si sa: la finestra lo spiega con parole sue
+    tipo_errore: str | None = None  # "illeggibile", "senza_audio" o "memoria", quando si sa: la finestra lo spiega
+    mancano: float = 0.0  # secondi che il file dichiara ma non si leggono: è rovinato o troncato (vedi audio.mancano)
     giudizio: fiducia.Giudizio | None = None  # quanto il modello era sicuro (solo per i modelli che lo dicono)
     persone: int = 0  # quante persone parlano, se Calam le ha riconosciute
     archivio: Path | None = None  # parole e persone, per riscrivere i file con i nomi (vedi `persone.riscrivi`)
@@ -141,7 +142,7 @@ class Coda:
             try:
                 v.durata = self.durata(v.file)
             except _audio.AudioIllegibile as e:
-                v.tipo_errore = "illeggibile"
+                v.tipo_errore = e.codice
                 _chiudi_voce(v, Stato.ERRORE, str(e), a)
                 continue
             v.lingua = lingue.get(v.file) or opzioni.lingua
@@ -193,6 +194,8 @@ class Coda:
                     inizio = time.monotonic()
                     try:
                         audio = self.carica(v.file)
+                        if isinstance(audio, np.ndarray):
+                            v.mancano = _audio.mancano(v.durata, audio.size / _audio.FREQUENZA)
                         if hasattr(a, "audio_caricato"):
                             a.audio_caricato(v, audio)
                         if "parziale" in in_piu:
@@ -257,7 +260,7 @@ def _chiudi_voce(v: Voce, stato: Stato, messaggio: str, a: Ascoltatore) -> None:
 
 def _tipo(e: Exception) -> str | None:
     if isinstance(e, _audio.AudioIllegibile):
-        return "illeggibile"
+        return e.codice
     if isinstance(e, MemoryError) or "out of memory" in str(e).lower():
         return "memoria"
     return None

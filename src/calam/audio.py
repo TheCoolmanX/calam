@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import shutil
+import struct
 import subprocess
 from pathlib import Path
 
@@ -19,8 +21,21 @@ ESTENSIONI = frozenset(
 SENZA_FINESTRA = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # dalla finestra di Calam: niente console nera
 
 
+# Un file che dichiara più audio di quanto se ne legge è rovinato o troncato (registrazione interrotta, copia a metà):
+# si avvisa quando manca almeno questo, in secondi e in parte della durata. Sotto, sono gli arrotondamenti dei
+# formati (prove del 18/12: mp3 e m4a interi danno la durata giusta al centesimo, rovinati a metà ne perdono un quarto).
+MANCA_SECONDI = 5.0
+MANCA_PARTE = 0.02
+
+
 class AudioIllegibile(Exception):
     """Il file non si apre o non contiene audio."""
+    codice = "illeggibile"
+
+
+class SenzaAudio(AudioIllegibile):
+    """Un video che si apre ma non ha una traccia audio: non c'è niente da trascrivere."""
+    codice = "senza_audio"
 
 
 def _programma(nome: str) -> str:
@@ -31,19 +46,73 @@ def _programma(nome: str) -> str:
 
 
 def durata(file: Path) -> float:
-    """Durata in secondi, letta senza decodificare il file."""
+    """Durata in secondi della traccia audio, letta senza decodificare il file: quella che il file dichiara.
+    Se il file è un video senza audio solleva `SenzaAudio`."""
     esito = subprocess.run(
-        [_programma("ffprobe"), "-v", "error", "-select_streams", "a:0",
-         "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(file)],
+        [_programma("ffprobe"), "-v", "error", "-show_entries", "stream=codec_type,duration:format=duration",
+         "-of", "json", str(file)],
         capture_output=True, text=True, timeout=60, creationflags=SENZA_FINESTRA,
     )
     try:
-        secondi = float(esito.stdout.strip())
+        info = json.loads(esito.stdout or "{}")
     except ValueError:
-        raise AudioIllegibile(f"Non riesco a leggere {file.name}: {_motivo(esito.stderr)}") from None
+        info = {}
+    tracce = info.get("streams") or []
+    sonore = [t for t in tracce if t.get("codec_type") == "audio"]
+    if tracce and not sonore:
+        if any(t.get("codec_type") == "video" for t in tracce):
+            raise SenzaAudio(f"{file.name} è un video senza audio.")
+        raise AudioIllegibile(f"{file.name} non contiene audio.")
+    secondi = _numero(sonore[0].get("duration")) if sonore else None
+    if secondi is None:
+        secondi = _numero((info.get("format") or {}).get("duration"))
+    if secondi is None:
+        raise AudioIllegibile(f"Non riesco a leggere {file.name}: {_motivo(esito.stderr)}")
     if secondi <= 0:
         raise AudioIllegibile(f"{file.name} non contiene audio.")
-    return secondi
+    return max(secondi, _durata_wav(file) or 0.0)
+
+
+def mancano(dichiarati: float, letti: float) -> float:
+    """Quanti secondi di audio il file dichiara ma non si leggono (0 se i conti tornano)."""
+    differenza = dichiarati - letti
+    return round(differenza, 1) if differenza > max(MANCA_SECONDI, MANCA_PARTE * dichiarati) else 0.0
+
+
+def _numero(valore) -> float | None:
+    try:
+        return float(valore)
+    except (TypeError, ValueError):
+        return None
+
+
+def _durata_wav(file: Path) -> float | None:
+    """La durata scritta nell'intestazione di un WAV. ffprobe la accorcia alla misura del file, quindi da lui un WAV
+    troncato sembra intero: l'intestazione invece dice quanto doveva essere lungo."""
+    if file.suffix.lower() != ".wav":
+        return None
+    try:
+        with file.open("rb") as f:
+            if f.read(12)[8:12] != b"WAVE":
+                return None
+            byte_al_secondo = None
+            while True:
+                testa = f.read(8)
+                if len(testa) < 8:
+                    return None
+                nome, misura = testa[:4], struct.unpack("<I", testa[4:])[0]
+                if nome == b"fmt ":
+                    fmt = f.read(misura)
+                    byte_al_secondo = struct.unpack("<I", fmt[8:12])[0] if len(fmt) >= 12 else None
+                    f.seek(misura % 2, 1)
+                elif nome == b"data":
+                    if not byte_al_secondo or misura in (0, 0xFFFFFFFF):  # 0 o il massimo: registrazione in corso
+                        return None
+                    return misura / byte_al_secondo
+                else:
+                    f.seek(misura + misura % 2, 1)
+    except (OSError, struct.error):
+        return None
 
 
 def carica(file: Path, inizio: float = 0.0, lunghezza: float | None = None) -> np.ndarray:
@@ -56,6 +125,8 @@ def carica(file: Path, inizio: float = 0.0, lunghezza: float | None = None) -> n
         comando += ["-t", f"{lunghezza:.3f}"]
     comando += ["-vn", "-ac", "1", "-ar", str(FREQUENZA), "-f", "f32le", "-"]
     esito = subprocess.run(comando, capture_output=True, creationflags=SENZA_FINESTRA)
+    if b"does not contain any stream" in esito.stderr:
+        raise SenzaAudio(f"{file.name} è un video senza audio.")
     if esito.returncode != 0:
         raise AudioIllegibile(f"Non riesco a leggere {file.name}: {_motivo(esito.stderr.decode('utf-8', 'replace'))}")
     audio = np.frombuffer(esito.stdout, dtype=np.float32)

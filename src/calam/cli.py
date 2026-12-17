@@ -71,11 +71,14 @@ class Stampa:
 
     def fine(self, v: Voce) -> None:
         if v.stato is Stato.FATTO:
-            velocita = v.durata / v.secondi if v.secondi else 0
-            misure.registra(v.motore, self.dispositivo, v.durata, v.secondi)
+            velocita = (v.durata - v.mancano) / v.secondi if v.secondi else 0
+            misure.registra(v.motore, self.dispositivo, v.durata - v.mancano, v.secondi)
             print(f"      fatto con {v.motore} in {_durata_leggibile(v.secondi)} ({velocita:.0f} volte il tempo reale):")
             for u in v.uscite:
                 print(f"        {u}")
+            if v.mancano:
+                print(f"      ATTENZIONE: file incompleto, {_durata_leggibile(v.mancano)} su "
+                      f"{_durata_leggibile(v.durata)} non si leggono (rovinato o interrotto).")
             if v.giudizio and v.giudizio.avviso == "lingua":
                 print(f"      ATTENZIONE: {v.giudizio.incerte:.0%} di parole incerte. Forse la lingua non è tra quelle "
                       "del modello: rilancia con --lingua.")

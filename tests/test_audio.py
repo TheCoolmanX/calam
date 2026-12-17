@@ -41,6 +41,43 @@ class LeggiAudio(unittest.TestCase):
         with self.assertRaises(audio.AudioIllegibile):
             audio.carica(rotto)
 
+    def _crea(self, nome, *argomenti):
+        file = self.dir / nome
+        subprocess.run(["ffmpeg", "-v", "error", "-y", *argomenti, str(file)], check=True)
+        return file
+
+    def _tronca(self, file, nome):
+        corto = self.dir / nome
+        dati = file.read_bytes()
+        corto.write_bytes(dati[: len(dati) // 2])
+        return corto
+
+    def test_video_senza_audio(self):
+        video = self._crea("muto.mp4", "-f", "lavfi", "-i", "testsrc=d=2:s=64x48", "-c:v", "libx264")
+        with self.assertRaises(audio.SenzaAudio) as e:
+            audio.durata(video)
+        self.assertEqual(e.exception.codice, "senza_audio")
+        with self.assertRaises(audio.SenzaAudio):
+            audio.carica(video)
+
+    def test_file_troncati(self):
+        """mp3, m4a e wav tagliati a metà: la durata dichiarata resta quella intera, l'audio letto è la metà."""
+        sine = ["-f", "lavfi", "-i", "sine=f=440:d=30", "-ar", "16000"]
+        interi = [self._crea("lungo.wav", *sine), self._crea("lungo.mp3", *sine, "-b:a", "64k"),
+                  self._crea("lungo.m4a", *sine, "-c:a", "aac", "-movflags", "+faststart")]
+        for intero in interi:
+            with self.subTest(intero.suffix):
+                letti = audio.carica(intero).size / audio.FREQUENZA
+                self.assertEqual(audio.mancano(audio.durata(intero), letti), 0.0)
+                corto = self._tronca(intero, "corto" + intero.suffix)
+                letti = audio.carica(corto).size / audio.FREQUENZA
+                self.assertAlmostEqual(audio.mancano(audio.durata(corto), letti), 15, delta=1.5)
+
+    def test_mancano_soglia(self):
+        self.assertEqual(audio.mancano(3600, 3600 - 60), 0.0)   # meno del 2%: arrotondamenti
+        self.assertEqual(audio.mancano(60, 56), 0.0)             # meno di 5 secondi
+        self.assertEqual(audio.mancano(3600, 2400), 1200.0)
+
     def test_raccogli_cartelle_e_file(self):
         with tempfile.TemporaryDirectory() as d:
             cartella = Path(d)
