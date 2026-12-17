@@ -54,6 +54,28 @@ Serve un account Cloudflare (va bene quello gratuito) e Node.js.
 
 ## Leggere i dati
 
+Contano solo le installazioni che hanno acceso la telemetria. Quante volte è stato scaricato l'installer lo dice GitHub, per ogni versione:
+
+```powershell
+gh api repos/TheCoolmanX/calam/releases --paginate --jq '.[] | "\(.tag_name) \([.assets[].download_count]|add // 0)"'
+```
+
+Le installazioni: quante in tutto, quante si sono fatte vive negli ultimi 30 giorni e negli ultimi 6 mesi:
+
+```powershell
+npx wrangler d1 execute calam-telemetria --remote --command "SELECT COUNT(*) tutte, SUM(ultimo > datetime('now','-30 days')) ultimi_30_giorni, SUM(ultimo > datetime('now','-6 months')) ultimi_6_mesi FROM pc"
+```
+
+Le installazioni nuove e le sessioni (ogni apertura di Calam), mese per mese:
+
+```powershell
+npx wrangler d1 execute calam-telemetria --remote --command "SELECT substr(ricevuto,1,7) mese, COUNT(*) sessioni, COUNT(DISTINCT installazione) installazioni_attive FROM eventi WHERE tipo='avvio' GROUP BY mese ORDER BY mese"
+```
+
+```powershell
+npx wrangler d1 execute calam-telemetria --remote --command "SELECT substr(primo,1,7) mese, COUNT(*) nuove FROM pc GROUP BY mese ORDER BY mese"
+```
+
 Le installazioni attive negli ultimi 7 giorni, per versione:
 
 ```powershell
