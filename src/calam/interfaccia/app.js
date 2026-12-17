@@ -205,67 +205,61 @@ function disegna() {
 }
 
 /* --- la domanda sulla telemetria ------------------------------------------------------------------------------------ */
-/* Solo nelle versioni di prova e solo se il servizio c'è (vedi telemetria.py). Si chiede al benvenuto e, a chi non ha
-   detto sì (o non ha visto il benvenuto perché aggiorna), una seconda volta dopo il primo file trascritto: lì si è
-   appena visto che Calam funziona. Poi basta: si cambia idea dalle Impostazioni. Due pulsanti uguali, nessuna scelta
-   già fatta; «Vedi cosa manda» mostra le righe vere che partirebbero da questo PC. */
-const telemetria = { risposta: { benvenuto: null, coda: null }, grazieFino: 0 };
+/* Solo nelle versioni di prova e solo se il servizio c'è (vedi telemetria.py). È una scelta da fare, in una finestrella
+   davanti a tutto: quando si esce dal benvenuto (Comincia, Scarica, Salta) e, a chi non ha detto sì (o non ha visto il
+   benvenuto perché aggiorna), quando finisce il primo file trascritto: lì si è appena visto che Calam funziona. Poi
+   basta: si cambia idea dalle Impostazioni. Due pulsanti uguali, nessuna scelta già fatta; «Vedi cosa manda» mostra le
+   righe vere che partirebbero da questo PC. */
+const telemetria = { risposta: { benvenuto: null, coda: null }, fattiAllAvvio: null, aperta: false };
 const daChiedere = (dove) => {
   const i = stato.info;
-  return !!i.telemetria_disponibile && !i.telemetria && (i.telemetria_chiesta || 0) < (dove === "benvenuto" ? 1 : 2);
+  return !!i.telemetria_disponibile && !i.telemetria && !telemetria.risposta[dove]
+    && (i.telemetria_chiesta || 0) < (dove === "benvenuto" ? 1 : 2);
 };
-function invitoTelemetria(dove, poi) {
-  const anteprima = el("pre", { class: "tel-anteprima", hidden: true, tabindex: 0, "aria-label": t("tel.vedi") });
-  const vedi = el("button", { class: "collegamento", "aria-expanded": "false", onclick: async () => {
-    const apri = anteprima.hidden;
-    if (apri && !anteprima.textContent) anteprima.textContent = await api.anteprima_telemetria();
-    anteprima.hidden = !apri;
-    vedi.setAttribute("aria-expanded", String(apri));
-  } }, t("tel.vedi"));
-  const rispondi = (si) => {
-    // con il sì non si chiede più (lo segna il ponte); con il no si segna fin dove si è chiesto
-    const chiesta = si ? 2 : Math.max(dove === "benvenuto" ? 1 : 2, stato.info.telemetria_chiesta || 0);
-    Object.assign(stato.info, { telemetria_chiesta: chiesta, ...(si ? { telemetria: true } : {}) });
-    telemetria.risposta[dove] = si ? "si" : "no";
-    if (si) api.imposta("telemetria", true); else api.imposta("telemetria_chiesta", chiesta);
-    annuncia(t(si ? "tel.grazie" : "tel.va_bene"));
-    poi();
-  };
-  return el("div", { class: "tel-invito", role: "group", "aria-labelledby": `tel-titolo-${dove}` },
-    el("h3", { id: `tel-titolo-${dove}` }, t(dove === "benvenuto" ? "tel.titolo" : "tel.titolo_coda")),
-    el("p", {}, t("tel.testo")),
-    el("p", { class: "tel-mai" }, icona("fatto"), t("tel.mai")),
-    el("div", { class: "tel-azioni" },
-      el("button", { class: "btn", onclick: () => rispondi(true) }, t("tel.si")),
-      el("button", { class: "btn", onclick: () => rispondi(false) }, t("tel.no")),
-      vedi),
-    anteprima);
+function chiediTelemetria(dove) {
+  return new Promise((fatto) => {
+    const d = $("#tel-dialogo");
+    const anteprima = el("pre", { class: "tel-anteprima", hidden: true, tabindex: 0, "aria-label": t("tel.vedi") });
+    const vedi = el("button", { class: "collegamento", "aria-expanded": "false", onclick: async () => {
+      const apri = anteprima.hidden;
+      if (apri && !anteprima.textContent) anteprima.textContent = await api.anteprima_telemetria();
+      anteprima.hidden = !apri;
+      vedi.setAttribute("aria-expanded", String(apri));
+    } }, t("tel.vedi"));
+    const rispondi = (si) => {
+      // con il sì non si chiede più (lo segna il ponte); con il no si segna fin dove si è chiesto
+      const chiesta = si ? 2 : Math.max(dove === "benvenuto" ? 1 : 2, stato.info.telemetria_chiesta || 0);
+      Object.assign(stato.info, { telemetria_chiesta: chiesta, ...(si ? { telemetria: true } : {}) });
+      telemetria.risposta[dove] = si ? "si" : "no";
+      if (si) api.imposta("telemetria", true); else api.imposta("telemetria_chiesta", chiesta);
+      const grazie = t(si ? "tel.grazie" : "tel.va_bene");
+      annuncia(grazie);
+      d.replaceChildren(el("div", { class: "tel-invito" }, el("p", { class: "tel-esito", role: "status" }, icona("fatto"), grazie)));
+      setTimeout(() => { d.close(); telemetria.aperta = false; fatto(si); }, si ? 1600 : 1100);
+    };
+    const si = el("button", { class: "btn primario", onclick: () => rispondi(true) }, t("tel.si"));
+    d.replaceChildren(el("div", { class: "tel-invito" },
+      el("h2", { id: "tel-titolo" }, t(dove === "benvenuto" ? "tel.titolo" : "tel.titolo_coda")),
+      el("p", {}, t("tel.testo")),
+      el("p", { class: "tel-mai" }, icona("fatto"), t("tel.mai")),
+      anteprima,
+      el("div", { class: "tel-piede" }, vedi,
+        el("div", { class: "tel-azioni" }, el("button", { class: "btn primario", onclick: () => rispondi(false) }, t("tel.no")), si))));
+    telemetria.aperta = true;
+    d.showModal();
+    si.focus();
+  });
 }
-function esitoTelemetria(dove) {
-  const si = telemetria.risposta[dove] === "si";
-  return el("p", { class: "tel-esito", role: "status" }, icona("fatto"), t(si ? "tel.grazie" : "tel.va_bene"));
-}
-function disegnaInvitoCoda() {
-  const posto = $("#invito-telemetria");
-  if (!posto) return;
-  const fatto = stato.voci.some((v) => v.stato === "fatto");
-  if (daChiedere("coda") && fatto && !telemetria.risposta.coda) {
-    if (posto.dataset.cosa !== "invito") {
-      posto.dataset.cosa = "invito";
-      posto.replaceChildren(invitoTelemetria("coda", () => {
-        telemetria.grazieFino = Date.now() + 8000;
-        setTimeout(disegnaInvitoCoda, 8100);
-        disegnaInvitoCoda();
-      }));
-    }
-    posto.hidden = false;
-  } else if (telemetria.risposta.coda && Date.now() < telemetria.grazieFino) {
-    if (posto.dataset.cosa !== "esito") { posto.dataset.cosa = "esito"; posto.replaceChildren(esitoTelemetria("coda")); }
-    posto.hidden = false;
-  } else {
-    posto.hidden = true;
-    posto.dataset.cosa = "";
-  }
+/* Prima di lasciare il benvenuto: la domanda, poi quello che si era cliccato. */
+const primaChiedi = (azione) => async () => {
+  if (daChiedere("benvenuto") && !telemetria.aperta) await chiediTelemetria("benvenuto");
+  azione();
+};
+/* Nella coda: quando un file finisce bene in questa sessione (quelli già fatti all'avvio non contano). */
+function forseChiediDopoIlFile() {
+  const fatti = stato.voci.filter((v) => v.stato === "fatto").length;
+  if (telemetria.fattiAllAvvio === null) telemetria.fattiAllAvvio = fatti;
+  if (fatti > telemetria.fattiAllAvvio && daChiedere("coda") && !telemetria.aperta && !stato.benvenuto) chiediTelemetria("coda");
 }
 
 /* --- benvenuto ------------------------------------------------------------------------------------------------------ */
@@ -319,13 +313,6 @@ function disegnaBenvenuto() {
   $("#ben-pc").replaceChildren(...fatti.map(([ic, testo, sotto]) =>
     el("li", {}, icona(ic), el("div", {}, el("b", {}, testo), sotto && el("span", { class: "tenue" }, sotto)))));
   $("#ben-prova").replaceChildren(...[provaPc("colonna")].filter(Boolean));
-  const aiuto = $("#ben-aiuto");
-  if (telemetria.risposta.benvenuto) {
-    if (aiuto.dataset.cosa !== "esito") { aiuto.dataset.cosa = "esito"; aiuto.replaceChildren(esitoTelemetria("benvenuto")); }
-  } else if (daChiedere("benvenuto")) {
-    if (aiuto.dataset.cosa !== "invito") { aiuto.dataset.cosa = "invito"; aiuto.replaceChildren(invitoTelemetria("benvenuto", disegnaBenvenuto)); }
-  } else { aiuto.dataset.cosa = ""; aiuto.replaceChildren(); }
-  aiuto.hidden = !aiuto.childElementCount;
 
   const righe_ = benRighe();
   const daScaricare = righe_.filter((x) => x.dove === "manca" && !x.lavoro);
@@ -414,7 +401,7 @@ function disegnaCoda() {
   $("#coda-cima").hidden = vuota;
   $("#coda-corpo").hidden = vuota;
   if (vuota) return;
-  disegnaInvitoCoda();
+  forseChiediDopoIlFile();
   disegnaOpzioni();
 
   const totale = voci.reduce((a, v) => a + (v.durata || 0), 0);
@@ -1656,9 +1643,10 @@ function collega() {
   $("#torna").addEventListener("click", () => allarga(false));
   $("#persone-testo").addEventListener("click", () => { const v = voceDelTesto(); if (!v) return; if (personeDi === v.id) chiudiPersone(); else apriPersone(v.id); });
   $("#copia-testo").addEventListener("click", (e) => { const v = voceDelTesto(); if (v && v.stato === "fatto") copia(v.id, e.currentTarget); });
-  $("#ben-vai").addEventListener("click", benVai);
-  $("#ben-salta").addEventListener("click", chiudiBenvenuto);
-  $("#ben-esperto").addEventListener("click", () => { imposta("modalita", "esperto"); chiudiBenvenuto(); vai("modelli"); });
+  $("#ben-vai").addEventListener("click", primaChiedi(benVai));
+  $("#ben-salta").addEventListener("click", primaChiedi(chiudiBenvenuto));
+  $("#ben-esperto").addEventListener("click", primaChiedi(() => { imposta("modalita", "esperto"); chiudiBenvenuto(); vai("modelli"); }));
+  $("#tel-dialogo").addEventListener("cancel", (e) => e.preventDefault());  // è una scelta: Esc non la salta
   $("#apri-modelli").addEventListener("click", () => stato.modelli && api.apri(stato.modelli.cartella));
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") { nascondiSpiega(); if (stato.allargato) allarga(false); } });
 
