@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 
 from calam import (__version__, audio, catalogo, cohere, gestore, impostazioni, misure, modelli, pc, persone, prova,
-                   prova_pc, scelta, segmenti, uscite)
+                   prova_pc, scelta, segmenti, telemetria, uscite)
 from calam.coda import Annullata, Coda, Opzioni, Stato, Voce
 from calam.interfaccia import servizi
 
@@ -50,6 +50,7 @@ SCELTE: dict[str, tuple] = {
     "benvenuto_fatto": (bool, False),
     "prepara": (bool, True),   # carica il modello appena ci sono file in coda
     "chi_parla": (bool, False),   # riconosce chi parla (Sortformer, fino a 4 persone)
+    "telemetria": (bool, False),  # manda da sola le annotazioni di prova (solo 0.x, vedi telemetria.py)
 }
 LINGUE_MAX = 20  # quante lingue si possono segnare nel benvenuto («Che lingue trascrivi?»)
 RIPOSO = 600.0  # secondi senza lavorare dopo i quali il modello tenuto caricato si lascia (libera la scheda video)
@@ -218,6 +219,9 @@ class Ponte:
     def _computer(self) -> pc.PC:
         if self._pc is None:
             self._pc = self._riconosci()
+            telemetria.pc(memoria_gb=round(self._pc.ram_mb / 1024),
+                          schede=[{"nome": s.nome, "memoria_mb": s.memoria_mb, "driver": s.driver}
+                                  for s in self._pc.schede])
         return self._pc
 
     def _dispositivo(self) -> str:
@@ -299,6 +303,7 @@ class Ponte:
         return {
             "versione": __version__,
             "prova": prova.ATTIVA,
+            "telemetria_disponibile": telemetria.disponibile(),
             "scheda": p.scheda.nome.replace("NVIDIA GeForce ", "") if p.scheda else None,
             "memoria_scheda_gb": round(p.scheda.memoria_mb / 1024) if p.scheda else None,
             "ram_gb": round(p.ram_mb / 1024),
@@ -315,6 +320,17 @@ class Ponte:
         }
 
     def imposta(self, chiave: str, valore) -> bool:
+        if chiave == "telemetria":
+            if not isinstance(valore, bool) or not telemetria.disponibile():
+                return False
+            if valore:   # prima si accende, poi si annota: così la scelta stessa parte con le altre righe
+                telemetria.accendi(True)
+                prova.annota("impostazione", chiave=chiave, valore=True)
+                telemetria.manda_presto()
+            else:
+                prova.annota("impostazione", chiave=chiave, valore=False)
+                telemetria.accendi(False)
+            return True
         if chiave == "formati":
             if not isinstance(valore, list):
                 return False

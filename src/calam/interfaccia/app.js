@@ -1393,7 +1393,8 @@ function disegnaImpostazioni() {
 
     $("#impostazioni").replaceChildren(
       ...(i().prova ? [gruppo("prova",
-        el("div", { class: "impostazione" }, el("div", { class: "cosa" }, el("h3", {}, t("imp.rapporto", { versione: i().versione })), el("p", {}, t("imp.rapporto.testo"))), rapporto))] : []),
+        el("div", { class: "impostazione" }, el("div", { class: "cosa" }, el("h3", {}, t("imp.rapporto", { versione: i().versione })), el("p", {}, t(i().telemetria_disponibile ? "imp.rapporto.testo.anche" : "imp.rapporto.testo"))), rapporto),
+        i().telemetria_disponibile && riga("telemetria", levetta("telemetria")))] : []),
       gruppo("trascrizione",
         riga(cuda ? "profilo_scheda" : "profilo_riga", profilo),
         riga("pulita", scelte("pulita", [true, false], (v) => t(v ? "imp.pulita.si" : "imp.pulita.no"), (v) => t(v ? "imp.pulita.si.spiega" : "imp.pulita.no.spiega"))),
@@ -1679,7 +1680,7 @@ function provaApi(p) {
   if (prova === "pronta") voci = voci.slice(2, 4).concat({ ...base, id: "v6", nome: "Colloquio tesi 2 dicembre.m4a", durata: 2640, stato: "attesa", stima: 35, lingua: "it", lingua_scelta: true });
   const pcSenza = p.get("pc") === "processore";
   const stabile = p.has("stabile");  // per le foto del README: niente sezione Prova
-  const info = { versione: stabile ? "0.3.0" : "0.3.0b1", prova: !stabile, scheda: pcSenza ? null : "RTX 4060 Laptop GPU", memoria_scheda_gb: pcSenza ? null : 8, ram_gb: Number(p.get("ram")) || 16,
+  const info = { versione: stabile ? "0.3.0" : "0.3.0b1", prova: !stabile, telemetria_disponibile: true, telemetria: false, scheda: pcSenza ? null : "RTX 4060 Laptop GPU", memoria_scheda_gb: pcSenza ? null : 8, ram_gb: Number(p.get("ram")) || 16,
     dispositivo: pcSenza ? "cpu" : "cuda", profilo: pcSenza ? "veloce" : "preciso", profili: ["veloce", "preciso"],
     lingue: p.get("lingue") ? p.get("lingue").split(",") : [], lingue_cohere: ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"],
     tema: p.get("tema") || "chiaro", modalita: p.get("modalita") || "facile", lingua_app: p.get("lingua") || "it", lingua_sistema: "it",

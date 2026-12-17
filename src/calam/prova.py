@@ -52,7 +52,12 @@ def annota(tipo: str, **dati) -> None:
             righe = file.read_text(encoding="utf-8").splitlines()[-MASSIMO_RIGHE:]
             file.write_text("\n".join(righe) + "\n", encoding="utf-8")
     except Exception:
-        pass
+        return
+    from calam import telemetria   # qui: telemetria a sua volta usa prova
+
+    telemetria.metti(riga)
+    if tipo in ("avvio", "file", "errore_giro"):
+        telemetria.manda_presto()
 
 
 def annotazioni() -> list[dict]:

@@ -1,0 +1,13 @@
+name = "calam-telemetria"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# Niente registri delle richieste: Cloudflare non tiene gli indirizzi IP di chi manda.
+[observability]
+enabled = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "calam-telemetria"
+database_id = "DA-RIEMPIRE"   # lo dà «npx wrangler d1 create calam-telemetria»
