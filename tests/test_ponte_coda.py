@@ -426,8 +426,14 @@ class TestImpostazioni(Base):
     def test_formati_cartella_e_opzioni(self):
         p = self.ponte()
         self.assertEqual(p.stato_iniziale()["formati"], ["txt"])
-        self.assertFalse(p.imposta("formati", []))
         self.assertFalse(p.imposta("formati", ["pdf"]))
+        # il testo si salva sempre: anche senza chiederlo
+        self.assertTrue(p.imposta("formati", []))
+        self.assertEqual(p.stato_iniziale()["formati"], ["txt"])
+        self.assertTrue(p.imposta("formati", ["srt"]))
+        self.assertEqual(p.stato_iniziale()["formati"], ["txt", "srt"])
+        impostazioni.salva(formati=["orari"])   # salvate da una versione vecchia, senza il testo
+        self.assertEqual(p.stato_iniziale()["formati"], ["txt", "orari"])
         self.assertTrue(p.imposta("formati", ["srt", "txt"]))
         self.assertTrue(p.imposta("pulita", False))
         self.assertFalse(p.imposta("pulita", "no"))

@@ -521,6 +521,8 @@ tbody tr.in-vista td:last-child { border-radius: 0 10px 10px 0; }
 .scelta-sola .scelta-bottone:hover .scelta-nome { text-decoration: none; }
 .ben-scelte .scelta-sola { border-top: 0; }
 .scelta button[disabled] { opacity: .45; cursor: default; }
+/* il testo (.txt) si salva sempre: acceso e fermo, ma non spento come una scelta che non si può fare */
+.scelta button[data-valore="txt"][disabled] { opacity: 1; }
 .scelta-bottone[disabled] { cursor: default; }
 .scelta-bottone[disabled] .scelta-nome, .scelta-bottone[disabled] .scelta-cosa { opacity: .6; }
 .ben-lingue .lingua-scelta { flex: none; width: auto; }
@@ -560,6 +562,13 @@ tbody tr.in-vista td:last-child { border-radius: 0 10px 10px 0; }
 .opz-stato { font-size: 13px; }
 .opz-stato:empty { display: none; }
 .opzioni-coda.ferme button { opacity: .55; cursor: default; }
+.opz-gruppo { display: flex; gap: 8px; }
+.opz-levetta { display: inline-flex; align-items: center; gap: 9px; border: 0; background: none; padding: 4px 2px; font-size: 13.5px; font-weight: 700; color: var(--testo-2); cursor: pointer; }
+.opz-levetta:hover { color: var(--testo); }
+.opz-levetta .levetta { width: 38px; height: 22px; }
+.opz-levetta .levetta i { width: 16px; height: 16px; }
+.opz-levetta[aria-checked="true"] .levetta { background: var(--inchiostro); border-color: var(--inchiostro); }
+.opz-levetta[aria-checked="true"] .levetta i { transform: translateX(16px); background: var(--sul-inchiostro); }
 
 /* --- chi parla: chi dice cosa, paragrafo per paragrafo --------------------------------------------------------------- */
 .chi-dice { margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--filo); }

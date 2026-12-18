@@ -142,31 +142,30 @@ function disegnaOpzioni() {
   const box = $("#opzioni-coda"), i = stato.info;
   if (opzioniFatte !== linguaApp()) {
     opzioniFatte = linguaApp();
-    const formato = (f) => el("button", { "data-valore": f, "data-spiega": t(`opz.${f}.spiega`), onclick: () => {
+    // il testo (.txt) si salva sempre: qui si aggiungono gli orari e i sottotitoli
+    const formato = (f, nomeIcona) => el("button", { class: "opz-chi", "data-valore": f, "data-spiega": t(`opz.${f}.spiega`), onclick: () => {
       const attivi = new Set(stato.info.formati);
       attivi.has(f) ? attivi.delete(f) : attivi.add(f);
-      if (!attivi.size) return annuncia(t("imp.formati.almeno"));
-      imposta("formati", ["txt", "orari", "srt"].filter((x) => attivi.has(x)));
-    } }, icona("fatto"), t(`opz.${f}`));
-    const pulita = (v) => el("button", { "data-valore": String(v), "data-spiega": t(`imp.pulita.${v ? "si" : "no"}.spiega`), onclick: () => imposta("pulita", v) },
-      t(`imp.pulita.${v ? "si" : "no"}`));
+      imposta("formati", ["txt", "orari", "srt"].filter((x) => x === "txt" || attivi.has(x)));
+    } }, icona(nomeIcona), t(`opz.${f}`));
     box.replaceChildren(
-      el("span", { class: "opz-titolo" }, t("opz.titolo")),
-      el("div", { class: "scelta piu", id: "opz-formati" }, ["txt", "orari", "srt"].map(formato)),
+      el("span", { class: "opz-titolo", "data-spiega": t("opz.titolo.spiega") }, t("opz.titolo")),
+      el("div", { class: "opz-gruppo", id: "opz-formati" }, formato("orari", "orari"), formato("srt", "sottotitoli")),
       el("span", { class: "opz-sep", "aria-hidden": "true" }),
       el("button", { class: "opz-chi", id: "opz-chi", "data-spiega": t("opz.chi_parla.spiega"), onclick: () => imposta("chi_parla", !stato.info.chi_parla) },
         icona("persone"), t("imp.chi_parla")),
       el("button", { class: "collegamento piccolo", id: "opz-scarica", onclick: () => accoda("sortformer", "scarica") }, t("opz.scarica")),
       el("span", { class: "tenue opz-stato", id: "opz-stato" }),
-      el("span", { class: "opz-sep", "aria-hidden": "true" }),
-      el("div", { class: "scelta", id: "opz-pulita" }, [true, false].map(pulita)));
+      // parola per parola: una levetta spenta di base, perché il testo pulito è quello che conviene quasi sempre
+      el("button", { class: "opz-levetta", id: "opz-parola", role: "switch", "data-spiega": t("imp.pulita.no.spiega"), onclick: () => imposta("pulita", !stato.info.pulita) },
+        el("span", { class: "levetta", "aria-hidden": "true" }, el("i")), t("imp.pulita.no")));
   }
   const ferme = !!stato.lavora;
   box.classList.toggle("ferme", ferme);
   box.title = ferme ? t("opz.ferme") : "";
   $$("button", box).forEach((b) => (b.disabled = ferme));
   $$("#opz-formati button").forEach((b) => b.setAttribute("aria-pressed", String(i.formati.includes(b.dataset.valore))));
-  $$("#opz-pulita button").forEach((b) => b.setAttribute("aria-pressed", String(String(i.pulita) === b.dataset.valore)));
+  $("#opz-parola").setAttribute("aria-checked", String(!i.pulita));
   $("#opz-chi").setAttribute("aria-pressed", String(!!i.chi_parla));
   // chi parla acceso senza il modello: lo si scarica da qui
   const r = stato.modelli?.righe.find((x) => x.nome === "sortformer");
@@ -1341,12 +1340,12 @@ function disegnaImpostazioni() {
     });
 
     // formati: più di uno, almeno uno
+    // il testo si salva sempre (il pulsante resta acceso e fermo); orari e sottotitoli si aggiungono
     const formati = el("div", { class: "scelta piu", role: "group", "aria-label": t("imp.formati") }, ["txt", "orari", "srt"].map((f) =>
-      el("button", { "data-valore": f, "data-spiega": t(`formato.${f}.spiega`), onclick: () => {
+      el("button", { "data-valore": f, "data-spiega": t(`formato.${f}.spiega`), disabled: f === "txt", onclick: () => {
         const attivi = new Set(i().formati);
         attivi.has(f) ? attivi.delete(f) : attivi.add(f);
-        if (!attivi.size) return annuncia(t("imp.formati.almeno"));
-        imposta("formati", ["txt", "orari", "srt"].filter((x) => attivi.has(x)));
+        imposta("formati", ["txt", "orari", "srt"].filter((x) => x === "txt" || attivi.has(x)));
       } }, icona("fatto"), t(`formato.${f}`))));
     aggiornatori.push(() => $$("button", formati).forEach((b) => b.setAttribute("aria-pressed", String(i().formati.includes(b.dataset.valore)))));
 

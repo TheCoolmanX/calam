@@ -261,6 +261,18 @@ class TestTelemetriaPonte(unittest.TestCase):
         self.assertEqual(pacco["eventi"][-1]["tipo"], "file")
         self.assertNotIn("Lucia", testo)
 
+    def test_con_il_si_partono_le_righe_di_questa_sessione(self):
+        from calam import prova, telemetria
+        prova.annota("file", stato="fatto", modello="whisper-turbo")      # una sessione di prima: resta sul PC
+        prova.annota("avvio")
+        prova.annota("file", stato="fatto", modello="cohere", durata=125)
+        anteprima = json.loads(self.ponte.anteprima_telemetria())
+        self.assertEqual([e.get("modello") for e in anteprima["eventi"]], [None, "cohere"])
+        self.assertTrue(self.ponte.imposta("telemetria", True))
+        partono = [json.loads(r) for r in (telemetria._file()).read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([r["tipo"] for r in partono], ["avvio", "file", "impostazione"])
+        self.assertEqual(partono[1]["modello"], "cohere")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -140,6 +140,16 @@ class _Caldi:
                 pass
 
 
+SESSIONE_MAX = 50   # righe di questa sessione che partono quando si accende la telemetria
+
+
+def _righe_della_sessione() -> list[dict]:
+    """Le annotazioni dall'ultimo avvio di Calam: quelle che «Vedi cosa manda» mostra e che partono con il sì."""
+    righe = prova.annotazioni()
+    inizio = max((n for n, r in enumerate(righe) if r.get("tipo") == "avvio"), default=0)
+    return righe[inizio:][-SESSIONE_MAX:]
+
+
 class Ponte:
     def __init__(self, crea_coda: Callable[[str, str], Coda] | None = None,
                  durata: Callable[[Path], float] = audio.durata,
@@ -242,8 +252,9 @@ class Ponte:
             v = salvati.get(chiave)
             valori[chiave] = v if self._ammesso(chiave, v) else base
         valori["profilo"] = valori["profilo"] or scelta.predefinito(self._dispositivo())
-        formati = [f for f in uscite.FORMATI if f in (salvati.get("formati") or ())]
-        valori["formati"] = formati or list(FORMATI_BASE)
+        # il testo (.txt) si salva sempre; orari e sottotitoli si aggiungono
+        formati = [f for f in uscite.FORMATI if f in (salvati.get("formati") or ()) or f in FORMATI_BASE]
+        valori["formati"] = formati
         uscita = salvati.get("cartella_uscita")
         valori["cartella_uscita"] = uscita if isinstance(uscita, str) and uscita else None
         glossario = salvati.get("glossario")
@@ -329,6 +340,8 @@ class Ponte:
             impostazioni.salva(telemetria_chiesta=2)   # chi sceglie da sé non va più richiesto
             if valore:   # prima si accende, poi si annota: così la scelta stessa parte con le altre righe
                 telemetria.accendi(True)
+                for riga in _righe_della_sessione():   # quelle che «Vedi cosa manda» ha appena mostrato
+                    telemetria.metti(riga)
                 prova.annota("impostazione", chiave=chiave, valore=True)
                 telemetria.manda_presto()
             else:
@@ -338,9 +351,9 @@ class Ponte:
         if chiave == "formati":
             if not isinstance(valore, list):
                 return False
-            formati = [f for f in uscite.FORMATI if f in valore]
-            if not formati:
+            if not all(f in uscite.FORMATI for f in valore):
                 return False
+            formati = [f for f in uscite.FORMATI if f in valore or f in FORMATI_BASE]
             impostazioni.salva(formati=formati)
             return True
         if chiave == "lingue":
@@ -373,7 +386,7 @@ class Ponte:
     def anteprima_telemetria(self) -> str:
         """Quello che partirebbe con la telemetria, con le ultime righe vere di questo PC: per «Vedi cosa manda»."""
         self._computer()   # il PC in breve entra nel pacco
-        righe = [f for f in prova.annotazioni() if f.get("tipo") in ("file", "avvio", "modello_caricato")][-4:]
+        righe = [f for f in _righe_della_sessione() if f.get("tipo") in ("file", "avvio", "modello_caricato")][-4:]
         pacco = telemetria.pacco(righe or [{"quando": time.strftime("%Y-%m-%dT%H:%M:%S"), "tipo": "avvio"}])
         pacco["installazione"] = "…"  # il numero a caso nasce solo se si accetta
         return json.dumps(pacco, ensure_ascii=False, indent=1)
