@@ -46,6 +46,10 @@ disegnare l'SVG, niente da scaricare).
 - Copia in `%LOCALAPPDATA%\Programs\Calam`: `Calam.exe`, `uv\uv.exe`, `ffmpeg\` (ffmpeg.exe, ffprobe.exe e le loro
   librerie), `pacchetti\calam-<versione>-py3-none-any.whl`, i due file `escludi-*.txt`, licenza e crediti.
 - Mette Calam nel menu Start e, se lo si sceglie, sul desktop. Italiano o inglese secondo la lingua di Windows.
+- Se la casella è spuntata (lo è di base), mette `comandi\` nel PATH dell'utente: `comandi\calam.cmd` avvia
+  `ambiente\Scripts\calam.exe` con ffmpeg nel PATH, così `calam` funziona in ogni terminale nuovo (e per Claude Code,
+  Codex e simili). Prima del primo avvio dice di aprire Calam una volta. La disinstallazione, o un aggiornamento con
+  la casella tolta, toglie la voce dal PATH.
 - Se Calam è aperto, chiede di chiuderlo (anche per gli aggiornamenti, che si installano sopra la versione vecchia).
 - Disinstallazione dalle App di Windows: toglie il programma, l'ambiente Python, Python e i file scaricati da uv;
   poi chiede se cancellare anche `%USERPROFILE%\.calam` (modelli, impostazioni, dati della finestra). La risposta

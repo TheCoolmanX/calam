@@ -19,7 +19,7 @@
 > un PC senza scheda video installazione e download funzionano e le trascrizioni sono in prova. Con schede video
 > piccole non è ancora stata provata: se qualcosa non va, apri una
 > [segnalazione](https://github.com/TheCoolmanX/calam/issues). Nelle Impostazioni c'è un **rapporto di prova** (tempi,
-> velocità ed errori, mai audio, testi o nomi di file) da salvare e mandare a mano. La 1.0 è prevista per fine
+> velocità ed errori, mai audio, testi o nomi di file) da salvare e mandare a mano, o da far partire da solo se lo accendi. La 1.0 è prevista per fine
 > febbraio 2027.
 
 <p align="center">
@@ -79,7 +79,7 @@
 ## Tre promesse
 
 <p align="center">
-  <img src="docs/immagini/promesse.png" width="100%" alt="Tre promesse, nessuna sacrificata alle altre. Uno, privata e affidabile: niente account e niente telemetria, l'audio non lascia il PC. Due, la più precisa: il modello migliore per ogni lingua. Tre, molto veloce: con una scheda video NVIDIA un'ora di audio in circa un minuto. Il grafico mostra il tempo per un'ora di audio: circa 1 minuto con la scheda video, sempre con il modello migliore; solo con il processore circa 5 minuti con Il più veloce e 12 con Il più preciso.">
+  <img src="docs/immagini/promesse.png" width="100%" alt="Tre promesse, nessuna sacrificata alle altre. Uno, privata e affidabile: niente account, l'audio e i testi non lasciano il PC, la telemetria parte solo se la accendi tu. Due, la più precisa: il modello migliore per ogni lingua. Tre, molto veloce: con una scheda video NVIDIA un'ora di audio in circa un minuto. Il grafico mostra il tempo per un'ora di audio: circa 1 minuto con la scheda video, sempre con il modello migliore; solo con il processore circa 5 minuti con Il più veloce e 12 con Il più preciso.">
 </p>
 
 Su una RTX 4060 (8 GB) con Cohere un'ora di audio si trascrive in meno di un minuto, orari compresi (una lezione
@@ -141,7 +141,8 @@ Un interruttore in alto cambia quanto si vede. La disposizione resta la stessa.
 
 L'installer per Windows (`Calam-<versione>-installa.exe`, circa 55 MB) è nelle
 [Release](https://github.com/TheCoolmanX/calam/releases/latest). Installa Calam per il solo utente, senza diritti
-di amministratore.
+di amministratore. Chiede anche se aggiungere il comando `calam` al terminale (casella già spuntata): serve per la
+[riga di comando](#dalla-riga-di-comando) e per gli [assistenti AI](#pronto-per-lai-claude-chatgpt-codex).
 
 1. **Primo avvio.** Calam scarica il suo motore di trascrizione, una volta sola: circa 2,8 GB con una scheda video
    NVIDIA (5 GB sul disco), circa 400 MB senza. Lo dice prima e aspetta la conferma. Sui PC di prova ci è voluto
@@ -160,6 +161,26 @@ L'installer non ha una firma digitale (costa diverse centinaia di euro l'anno e 
 volta Windows SmartScreen può mostrare l'avviso «Windows ha protetto il PC». Per installare premi **Ulteriori
 informazioni** e poi **Esegui comunque**. Per controllare il file, confronta la sua impronta SHA-256
 (`Get-FileHash Calam-<versione>-installa.exe` in PowerShell) con quella scritta nella Release.
+
+## Pronto per l'AI: Claude, ChatGPT, Codex
+
+Gli assistenti AI che lavorano sul tuo PC possono trascrivere con Calam: **Claude Code** (anche nell'app di Claude),
+**Codex** di OpenAI (app, terminale o editor), **Cursor**, **Gemini CLI** e gli altri che usano il terminale. Calam
+lavora in locale anche per loro: all'assistente arriva il testo, mai l'audio.
+
+Serve la 0.4.1 o più recente, con la casella «Il comando calam nel terminale» lasciata spuntata nell'installer, e
+Calam aperto almeno una volta. Poi copia questo nelle istruzioni dell'assistente (`CLAUDE.md` per Claude Code,
+`AGENTS.md` per Codex) o mandalo in chat:
+
+```text
+Sul mio PC c'è Calam, che trascrive audio e video in locale. D'ora in poi, quando c'è da trascrivere,
+usa Calam dal terminale: calam trascrivi "<file o cartella>"
+Il testo esce accanto al file, con lo stesso nome (.txt). Per orari e sottotitoli aggiungi
+--formati txt,orari,srt; per una riunione --chi-parla. Gli altri comandi: calam trascrivi --help
+```
+
+La chat di Claude o ChatGPT nel browser invece non può avviare programmi sul PC: serve un assistente che lavora sul
+computer, come quelli sopra.
 
 ## Dalla riga di comando
 
@@ -219,13 +240,17 @@ Le immagini di questa pagina sono pagine HTML in [docs/immagini/sorgenti](docs/i
 
 ## Riservatezza
 
-Calam non manda a nessuno l'audio, i testi o dati su chi lo usa: niente account e niente telemetria. Va su internet
-solo per:
+Calam non manda a nessuno l'audio, i testi o i nomi dei file, e non chiede un account. Va su internet solo per:
 
 - **controllare se c'è una versione nuova**, all'avvio, chiedendo a GitHub l'ultima Release (senza dati tuoi). Si
   spegne in Impostazioni › Calam › «Controlla da sola all'avvio» (Esperto);
 - **scaricare quello che chiedi tu**: i componenti al primo avvio (Python e PyTorch, da PyPI e da pytorch.org), i
-  modelli (da Hugging Face) e gli aggiornamenti (da GitHub), sempre dopo una tua conferma.
+  modelli (da Hugging Face) e gli aggiornamenti (da GitHub), sempre dopo una tua conferma;
+- **la telemetria, solo se la accendi tu** (fino alla 1.0; di base è spenta, e Calam te lo chiede all'inizio). Manda il
+  rapporto di prova (tempi, velocità, modelli ed errori) e il PC in breve (Windows, processore, memoria, scheda
+  video), con un numero a caso al posto del tuo nome. «Vedi cosa manda» mostra le righe vere prima di dire sì. Le
+  riceve un servizio di Calam ([il codice](servizio/telemetria)) che non tiene l'indirizzo IP. Si spegne in
+  Impostazioni › Prova › «Manda il rapporto da solo», e spegnendola il numero si cancella.
 
 ## Modelli, licenze e crediti
 

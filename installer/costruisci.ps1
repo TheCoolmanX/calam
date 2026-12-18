@@ -208,6 +208,8 @@ if ($LASTEXITCODE -ne 0) { Ferma 'La compilazione di Calam.exe non è riuscita.'
 Passo 'Preparo la cartella dell''installer'
 Copy-Item "$installer\escludi-scheda.txt", "$installer\escludi-processore.txt", "$installer\crediti.txt" $app
 Copy-Item "$radice\LICENSE" "$app\LICENSE.txt"
+# il comando "calam" da terminale: l'installer mette la cartella comandi nel PATH dell'utente
+Copy-Item -Recurse "$installer\comandi" $app
 # le licenze dei caratteri che Calam.exe contiene
 Copy-Item "$caratteri\OFL-*.txt" $app
 Remove-Item -Recurse -Force (Join-Path $costruzione 'uv-zip'), (Join-Path $costruzione 'ffmpeg-zip'), $versioneCs

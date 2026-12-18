@@ -51,6 +51,8 @@ ShowLanguageDialog=no
 LanguageDetectionMethod=uilanguage
 CloseApplications=yes
 RestartApplications=no
+; il comando "calam" cambia il PATH dell'utente: i programmi aperti dopo lo vedono subito
+ChangesEnvironment=yes
 
 [Languages]
 ; La prima è quella usata quando la lingua di Windows non è tra queste
@@ -63,10 +65,15 @@ en.CommentoCollegamento=Local transcription of audio and video
 it.CalamAperto=Calam è aperto. Chiudilo e premi Riprova.
 en.CalamAperto=Calam is open. Close it and press Retry.
 it.CancellaDati=Vuoi cancellare anche i modelli scaricati e le impostazioni di Calam?%n%n%1%n%nSe li tieni, reinstallando Calam li ritrovi senza scaricare di nuovo i modelli.
+it.ComandoTerminale=Il comando «calam» nel terminale, anche per Claude Code, Codex e simili
+en.ComandoTerminale=The «calam» command in the terminal, also for Claude Code, Codex and similar tools
+it.GruppoTerminale=Per chi usa il terminale:
+en.GruppoTerminale=For terminal users:
 en.CancellaDati=Do you also want to delete the downloaded models and the Calam settings?%n%n%1%n%nIf you keep them, reinstalling Calam finds them without downloading the models again.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "comando"; Description: "{cm:ComandoTerminale}"; GroupDescription: "{cm:GruppoTerminale}"
 
 [InstallDelete]
 ; Un aggiornamento porta un wheel nuovo: quello vecchio va tolto (Calam.exe ne vuole uno solo)
@@ -96,6 +103,66 @@ Type: dirifempty; Name: "{app}"
 [Code]
 var
   CancellaDatiUtente: Boolean;
+
+{ Il comando "calam" da terminale: la cartella comandi (calam.cmd) nel PATH dell'utente, tolta alla disinstallazione }
+function CartellaComandi(): String;
+begin
+  Result := ExpandConstant('{app}\comandi');
+end;
+
+{ Percorso senza le voci uguali a Cartella (maiuscole e \ finale non contano); le altre restano come sono }
+function TogliDalPercorso(Percorso, Cartella: String): String;
+var
+  Voce, Resto: String;
+  P: Integer;
+begin
+  Result := '';
+  Resto := Percorso;
+  while Resto <> '' do
+  begin
+    P := Pos(';', Resto);
+    if P = 0 then
+    begin
+      Voce := Resto;
+      Resto := '';
+    end
+    else
+    begin
+      Voce := Copy(Resto, 1, P - 1);
+      Resto := Copy(Resto, P + 1, Length(Resto));
+    end;
+    if CompareText(RemoveBackslashUnlessRoot(Trim(Voce)), RemoveBackslashUnlessRoot(Cartella)) <> 0 then
+    begin
+      if Result <> '' then
+        Result := Result + ';';
+      Result := Result + Voce;
+    end;
+  end;
+end;
+
+procedure SistemaPercorso(Aggiungi: Boolean);
+var
+  Percorso, Nuovo: String;
+begin
+  if not RegQueryStringValue(HKCU, 'Environment', 'Path', Percorso) then
+    Percorso := '';
+  Nuovo := TogliDalPercorso(Percorso, CartellaComandi());
+  if Aggiungi then
+  begin
+    if Nuovo <> '' then
+      Nuovo := Nuovo + ';';
+    Nuovo := Nuovo + CartellaComandi();
+  end;
+  if Nuovo <> Percorso then
+    RegWriteExpandStringValue(HKCU, 'Environment', 'Path', Nuovo);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  { Anche negli aggiornamenti: chi toglie la spunta toglie il comando }
+  if CurStep = ssPostInstall then
+    SistemaPercorso(WizardIsTaskSelected('comando'));
+end;
 
 { La cartella delle impostazioni e dei modelli: come impostazioni.cartella_utente() in Python }
 function CartellaUtente(): String;
@@ -174,6 +241,8 @@ begin
       CancellaDatiUtente := SuppressibleMsgBox(FmtMessage(CustomMessage('CancellaDati'), [CartellaUtente()]),
         mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
   end;
+  if CurUninstallStep = usPostUninstall then
+    SistemaPercorso(False);
   if (CurUninstallStep = usPostUninstall) and CancellaDatiUtente then
     DelTree(CartellaUtente(), True, True, True);
 end;

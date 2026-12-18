@@ -19,7 +19,7 @@
 > on a PC without a graphics card installing and downloading work and transcription is being tested. It has not yet
 > been tried with small graphics cards: if something goes wrong, please open an
 > [issue](https://github.com/TheCoolmanX/calam/issues). Settings has a **test report** (times, speeds and errors,
-> never audio, transcripts or file names) to save and send by hand. Version 1.0 is planned for the end of February
+> never audio, transcripts or file names) to save and send by hand, or to send by itself if you turn it on. Version 1.0 is planned for the end of February
 > 2027.
 
 <p align="center">
@@ -80,7 +80,7 @@
 ## Three promises
 
 <p align="center">
-  <img src="docs/immagini/en-promesse.png" width="100%" alt="Three promises, none traded away for the others. One, private and reliable: no account, no telemetry, the audio never leaves your PC. Two, the most accurate: the best model for each language. Three, very fast: with an NVIDIA graphics card one hour of audio in about a minute. The chart shows the time for one hour of audio: about 1 minute with a graphics card, always with the best model; with the processor only about 5 minutes with The fastest and 12 with The most accurate.">
+  <img src="docs/immagini/en-promesse.png" width="100%" alt="Three promises, none traded away for the others. One, private and reliable: no account, your audio and texts never leave your PC, telemetry runs only if you turn it on. Two, the most accurate: the best model for each language. Three, very fast: with an NVIDIA graphics card one hour of audio in about a minute. The chart shows the time for one hour of audio: about 1 minute with a graphics card, always with the best model; with the processor only about 5 minutes with The fastest and 12 with The most accurate.">
 </p>
 
 On an RTX 4060 (8 GB) with Cohere, one hour of audio is transcribed in under a minute, timestamps included (a
@@ -127,7 +127,8 @@ models and more settings. In Expert you can also add a Whisper model from Huggin
 
 The Windows installer (`Calam-<version>-installa.exe`, about 55 MB) is in the
 [Releases](https://github.com/TheCoolmanX/calam/releases/latest). It installs Calam for the current user, without
-administrator rights.
+administrator rights. It also asks whether to add the `calam` command to the terminal (ticked by default): it is
+needed for the [command line](#command-line) and for [AI assistants](#ai-ready-claude-chatgpt-codex).
 
 1. **First launch.** Calam downloads its transcription engine, once: about 2.8 GB with an NVIDIA graphics card
    (5 GB on disk), about 400 MB without. It tells you first and waits for your OK. On the test PCs it took under a
@@ -146,6 +147,26 @@ The installer has no digital signature (it costs several hundred euros a year an
 Windows SmartScreen may show "Windows protected your PC". To install, click **More info** and then **Run anyway**.
 To check the file, compare its SHA-256 hash (`Get-FileHash Calam-<version>-installa.exe` in PowerShell) with the
 one written in the Release.
+
+## AI ready: Claude, ChatGPT, Codex
+
+AI assistants that work on your PC can transcribe with Calam: **Claude Code** (also in the Claude app), OpenAI's
+**Codex** (app, terminal or editor), **Cursor**, **Gemini CLI** and the others that use the terminal. Calam works
+locally for them too: the assistant gets the text, never the audio.
+
+You need 0.4.1 or later, with the "calam command in the terminal" box left ticked in the installer, and Calam opened
+at least once. Then copy this into the assistant's instructions (`CLAUDE.md` for Claude Code, `AGENTS.md` for Codex)
+or send it in the chat:
+
+```text
+Calam is installed on my PC and transcribes audio and video locally. From now on, when something needs
+transcribing, use Calam from the terminal: calam trascrivi "<file or folder>"
+The text is saved next to the file, with the same name (.txt). For timestamps and subtitles add
+--formati txt,orari,srt; for a meeting add --chi-parla. Other options: calam trascrivi --help
+```
+
+The Claude or ChatGPT chat in the browser cannot start programs on your PC: you need an assistant that works on the
+computer, like the ones above.
 
 ## Command line
 
@@ -199,12 +220,17 @@ The tests use no personal recordings, only sounds generated on the spot. The ima
 
 ## Privacy
 
-Calam sends nobody your audio, your texts or data about you: no account and no telemetry. It goes online only to:
+Calam sends nobody your audio, your texts or your file names, and asks for no account. It goes online only to:
 
 - **check for a new version**, at start-up, asking GitHub for the latest Release (with no data of yours). It can be
   turned off in Settings › Calam › "Check by itself at startup" (Expert);
 - **download what you ask for**: the components at first start (Python and PyTorch, from PyPI and pytorch.org), the
-  models (from Hugging Face) and the updates (from GitHub), always after you confirm.
+  models (from Hugging Face) and the updates (from GitHub), always after you confirm;
+- **send telemetry, only if you turn it on** (until 1.0; it is off by default, and Calam asks you at the start). It sends the
+  test report (times, speeds, models and errors) and a short description of the PC (Windows, processor, memory,
+  graphics card), with a random number instead of your name. "See what it sends" shows the real lines before you
+  say yes. They go to a Calam service ([the code](servizio/telemetria)) that does not keep the IP address. Turn it
+  off in Settings › Testing › "Send the report by itself", and turning it off deletes the number.
 
 ## Models, licences and credits
 
