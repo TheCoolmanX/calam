@@ -25,3 +25,6 @@ dist/
 # Prove locali e impostazioni degli strumenti
 prove/
 .claude/settings.local.json
+
+# Cache di wrangler (Cloudflare)
+.wrangler/
