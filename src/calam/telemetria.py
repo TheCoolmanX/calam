@@ -21,7 +21,7 @@ from collections.abc import Callable
 
 from calam import __version__, impostazioni
 
-INDIRIZZO = ""  # l'indirizzo del servizio; vuoto finché non è in linea (e allora la scelta non compare)
+INDIRIZZO = "https://calam-telemetria.gazlabs-main.workers.dev"  # il servizio (servizio/telemetria); vuoto: la scelta non compare
 MASSIMO_ATTESA = 2000       # righe che aspettano di partire: oltre, si tengono le ultime
 PER_VOLTA = 200             # righe per invio
 PAUSA = 60.0                # secondi tra due invii fatti da soli

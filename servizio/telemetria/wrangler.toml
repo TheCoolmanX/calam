@@ -10,4 +10,4 @@ enabled = false
 [[d1_databases]]
 binding = "DB"
 database_name = "calam-telemetria"
-database_id = "DA-RIEMPIRE"   # lo dà «npx wrangler d1 create calam-telemetria»
+database_id = "9e2625fc-de38-444b-b230-b88ae6ffb1cd"
