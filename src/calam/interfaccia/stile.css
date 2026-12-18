@@ -647,7 +647,7 @@ tbody tr.in-vista td:last-child { border-radius: 0 10px 10px 0; }
 .scritto .orario.ascolta { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px 0 5px; margin: 0 6px 0 -5px; border: 0; border-radius: 6px; background: none; font: inherit; font-size: 12px; color: var(--tenue); vertical-align: 1px; font-variant-numeric: tabular-nums; }
 .scritto .orario.ascolta .icona { width: 11px; height: 11px; fill: currentColor; stroke-width: 1.5; }
 .scritto .orario.ascolta:hover, .scritto .orario.ascolta:focus-visible { background: var(--riga-attiva); color: var(--testo); }
-.scritto p.suona { color: var(--testo); background: var(--riga-attiva); border-radius: 8px; margin-left: -10px; margin-right: -10px; padding: 6px 10px; box-shadow: inset 3px 0 0 var(--inchiostro); }
+.scritto p.suona { color: var(--testo); background: var(--riga-attiva); border-radius: 8px; margin-left: -10px; margin-right: -10px; padding: 6px 10px; }
 .scritto p.suona .orario.ascolta { background: var(--inchiostro); color: var(--sul-inchiostro); }
 
 /* il lettore: sotto il paragrafo che si sente */
