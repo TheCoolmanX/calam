@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-from calam import __version__, audio, catalogo, cohere, gestore, misure, modelli, scelta, uscite
+from calam import __version__, audio, catalogo, cohere, gestore, misure, modelli, scelta, sveglio, uscite
 from calam.coda import Coda, Opzioni, Stato, Voce
 
 
@@ -182,7 +182,8 @@ def trascrivi(arg: argparse.Namespace) -> int:
                       chi_parla=arg.chi_parla)
     print(f"{len(file)} file da trascrivere, profilo {profilo}.")
     inizio = time.monotonic()
-    voci = coda.esegui(file, opzioni, Stampa(interattivo=sys.stdin.isatty(), dispositivo=dispositivo))
+    with sveglio.sveglio():   # una coda lunga non si ferma per la sospensione del PC
+        voci = coda.esegui(file, opzioni, Stampa(interattivo=sys.stdin.isatty(), dispositivo=dispositivo))
     fatti = sum(v.stato is Stato.FATTO for v in voci)
     errori = [v for v in voci if v.stato is Stato.ERRORE]
     saltati = [v for v in voci if v.stato is Stato.SALTATO]

@@ -53,6 +53,8 @@ CloseApplications=yes
 RestartApplications=no
 ; il comando "calam" cambia il PATH dell'utente: i programmi aperti dopo lo vedono subito
 ChangesEnvironment=yes
+; «Trascrivi con Calam» nel tasto destro di Esplora file
+ChangesAssociations=yes
 
 [Languages]
 ; La prima è quella usata quando la lingua di Windows non è tra queste
@@ -69,10 +71,17 @@ it.ComandoTerminale=Il comando «calam» nel terminale, anche per Claude Code, C
 en.ComandoTerminale=The «calam» command in the terminal, also for Claude Code, Codex and similar tools
 it.GruppoTerminale=Per chi usa il terminale:
 en.GruppoTerminale=For terminal users:
+it.MenuEsplora=«Trascrivi con Calam» nel tasto destro, per audio, video e cartelle
+it.GruppoMenu=In Esplora file:
+en.MenuEsplora="Transcribe with Calam" in the right-click menu, for audio, video and folders
+en.GruppoMenu=In File Explorer:
+it.TrascriviConCalam=Trascrivi con Calam
+en.TrascriviConCalam=Transcribe with Calam
 en.CancellaDati=Do you also want to delete the downloaded models and the Calam settings?%n%n%1%n%nIf you keep them, reinstalling Calam finds them without downloading the models again.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "menu"; Description: "{cm:MenuEsplora}"; GroupDescription: "{cm:GruppoMenu}"
 Name: "comando"; Description: "{cm:ComandoTerminale}"; GroupDescription: "{cm:GruppoTerminale}"
 
 [InstallDelete]
@@ -157,11 +166,50 @@ begin
     RegWriteExpandStringValue(HKCU, 'Environment', 'Path', Nuovo);
 end;
 
+{ «Trascrivi con Calam» nel tasto destro: per ogni estensione che Calam legge (come audio.ESTENSIONI) e per le cartelle.
+  Su Windows 11 compare sotto «Mostra altre opzioni». Calam.exe riceve il file; se Calam è già aperto, il file va
+  nella sua coda (interfaccia/unica.py). }
+const
+  EstensioniCalam = '.mp3 .m4a .wav .flac .ogg .opus .aac .wma .mp4 .mkv .mov .webm .avi .m4v';
+
+procedure SistemaVoceMenu(Chiave: String; Aggiungi: Boolean);
+begin
+  if Aggiungi then
+  begin
+    RegWriteStringValue(HKCU, Chiave, 'MUIVerb', CustomMessage('TrascriviConCalam'));
+    RegWriteStringValue(HKCU, Chiave, 'Icon', ExpandConstant('{app}\Calam.exe'));
+    RegWriteStringValue(HKCU, Chiave, 'MultiSelectModel', 'Player');
+    RegWriteStringValue(HKCU, Chiave + '\command', '', '"' + ExpandConstant('{app}\Calam.exe') + '" "%1"');
+  end
+  else
+    RegDeleteKeyIncludingSubkeys(HKCU, Chiave);
+end;
+
+procedure SistemaMenu(Aggiungi: Boolean);
+var
+  Resto, Estensione: String;
+  Spazio: Integer;
+begin
+  Resto := EstensioniCalam + ' ';
+  while Resto <> '' do
+  begin
+    Spazio := Pos(' ', Resto);
+    Estensione := Copy(Resto, 1, Spazio - 1);
+    Resto := Copy(Resto, Spazio + 1, Length(Resto));
+    if Estensione <> '' then
+      SistemaVoceMenu('Software\Classes\SystemFileAssociations\' + Estensione + '\shell\Calam', Aggiungi);
+  end;
+  SistemaVoceMenu('Software\Classes\Directory\shell\Calam', Aggiungi);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  { Anche negli aggiornamenti: chi toglie la spunta toglie il comando }
+  { Anche negli aggiornamenti: chi toglie la spunta toglie il comando o la voce del menu }
   if CurStep = ssPostInstall then
+  begin
     SistemaPercorso(WizardIsTaskSelected('comando'));
+    SistemaMenu(WizardIsTaskSelected('menu'));
+  end;
 end;
 
 { La cartella delle impostazioni e dei modelli: come impostazioni.cartella_utente() in Python }
@@ -242,7 +290,10 @@ begin
         mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
   end;
   if CurUninstallStep = usPostUninstall then
+  begin
     SistemaPercorso(False);
+    SistemaMenu(False);
+  end;
   if (CurUninstallStep = usPostUninstall) and CancellaDatiUtente then
     DelTree(CartellaUtente(), True, True, True);
 end;

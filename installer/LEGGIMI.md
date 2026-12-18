@@ -50,6 +50,11 @@ disegnare l'SVG, niente da scaricare).
   `ambiente\Scripts\calam.exe` con ffmpeg nel PATH, così `calam` funziona in ogni terminale nuovo (e per Claude Code,
   Codex e simili). Prima del primo avvio dice di aprire Calam una volta. La disinstallazione, o un aggiornamento con
   la casella tolta, toglie la voce dal PATH.
+- Se la casella è spuntata (lo è di base), aggiunge «Trascrivi con Calam» al tasto destro di Esplora file, in
+  `HKCU\Software\Classes`, per le estensioni di `audio.ESTENSIONI` e per le cartelle (su Windows 11 sotto «Mostra
+  altre opzioni»). `Calam.exe` passa i file a `calam-finestra`; se Calam è già aperto, i file vanno nella sua coda
+  (`interfaccia/unica.py`: una finestra sola). La disinstallazione, o un aggiornamento con la casella tolta, toglie
+  la voce.
 - Se Calam è aperto, chiede di chiuderlo (anche per gli aggiornamenti, che si installano sopra la versione vecchia).
 - Disinstallazione dalle App di Windows: toglie il programma, l'ambiente Python, Python e i file scaricati da uv;
   poi chiede se cancellare anche `%USERPROFILE%\.calam` (modelli, impostazioni, dati della finestra). La risposta

@@ -218,12 +218,14 @@ namespace Calam
         {
             var c = new Cartelle();
             bool daCapo = argomenti.Any(a => a == "--prepara-di-nuovo");
+            // i file e le cartelle da mettere in coda («Trascrivi con Calam» dal tasto destro di Esplora file)
+            string file = string.Join(" ", argomenti.Where(a => a != "--prepara-di-nuovo").Select(Virgolette).ToArray());
 
             string wheel = c.Wheel();
             string pronto = Cartelle.Leggi(c.FilePronto);
             bool aggiornato = wheel != null && pronto != null && pronto.Contains("pacchetto=" + Pacchetto.Firma(wheel));
             if (!daCapo && aggiornato && File.Exists(c.FinestraCalam))
-                return ApriCalam(c) ? 0 : 1;
+                return ApriCalam(c, file) ? 0 : 1;
 
             try { SetProcessDPIAware(); } catch (Exception) { }
             Application.EnableVisualStyles();
@@ -257,7 +259,25 @@ namespace Calam
                 Application.Run(finestra);
                 if (!finestra.Riuscita) return 1;
             }
-            return ApriCalam(c) ? 0 : 1;
+            return ApriCalam(c, file) ? 0 : 1;
+        }
+
+        // Un argomento per la riga di comando di Windows, con le virgolette quando servono.
+        static string Virgolette(string s)
+        {
+            if (s.Length > 0 && s.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return s;
+            var b = new StringBuilder("\"");
+            int barre = 0;
+            foreach (char ch in s)
+            {
+                if (ch == '\\') { barre++; continue; }
+                if (ch == '"') { b.Append('\\', barre * 2 + 1); b.Append('"'); }
+                else { b.Append('\\', barre); b.Append(ch); }
+                barre = 0;
+            }
+            b.Append('\\', barre * 2);
+            b.Append('"');
+            return b.ToString();
         }
 
         static void TryDelete(string file)
@@ -266,12 +286,13 @@ namespace Calam
         }
 
         // Apre la finestra di Calam (lo script calam-finestra dell'ambiente, senza console) con ffmpeg nel PATH.
+        // Se è già aperta, calam-finestra le passa i file e si chiude subito (vedi interfaccia/unica.py).
         // Non "pythonw -m calam": sotto pythonw sys.stdout è None e cli.main lo riconfigura.
-        public static bool ApriCalam(Cartelle c)
+        public static bool ApriCalam(Cartelle c, string file = "")
         {
             try
             {
-                var info = new ProcessStartInfo(c.FinestraCalam)
+                var info = new ProcessStartInfo(c.FinestraCalam, file ?? "")
                 {
                     UseShellExecute = false,
                     WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),

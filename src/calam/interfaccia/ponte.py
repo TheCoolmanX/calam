@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 
 from calam import (__version__, audio, catalogo, cohere, gestore, impostazioni, misure, modelli, pc, persone, prova,
-                   prova_pc, scelta, segmenti, telemetria, uscite)
+                   prova_pc, scelta, segmenti, sveglio, telemetria, uscite)
 from calam.coda import Annullata, Coda, Opzioni, Stato, Voce
 from calam.interfaccia import servizi
 
@@ -775,7 +775,8 @@ class Ponte:
 
     def trascrivi(self) -> bool:
         """Parte con i file in attesa, in un filo a parte; restituisce False se sta già lavorando.
-        I file aggiunti mentre lavora entrano nel giro successivo, senza ripremere Trascrivi."""
+        I file aggiunti mentre lavora entrano senza ripremere Trascrivi: in fondo aspettano il loro turno, spostati
+        più in alto passano davanti (vedi `_Racconta.prossimo`)."""
         with self._blocco:
             attesa = any(v["stato"] == "attesa" for v in self._voci.values())
         if not attesa or not self._lavora.acquire(blocking=False):
@@ -939,7 +940,7 @@ class Ponte:
 
     def _lavoro(self) -> None:
         self._prepara_ferma.set()   # la preparazione si ferma al primo punto utile; quello che ha caricato resta
-        with self._motori:
+        with self._motori, sveglio.sveglio():   # finché trascrive il PC non va in sospensione
             self._lavoro_vero()
         self._riposa()
 
@@ -1226,7 +1227,8 @@ class Ponte:
             esito = {"ok": True, "cosa": cosa}
             inizio = time.monotonic()
             try:
-                problema = fai(m, lavoro | {"_annulla": annulla})
+                with sveglio.sveglio():   # uno scaricamento lungo non si ferma per la sospensione
+                    problema = fai(m, lavoro | {"_annulla": annulla})
                 if annulla.is_set():
                     esito = {"ok": False, "cosa": cosa, "codice": "annullato"}
                 elif problema:
