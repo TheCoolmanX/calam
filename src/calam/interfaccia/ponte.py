@@ -1340,11 +1340,18 @@ class _Racconta:
         self.ponte._manda({"tipo": "voce", "voce": voce})
 
     def prossimo(self, restanti: list[Voce]) -> Voce | None:
-        """Il primo, nell'ordine della coda di adesso, tra i file ancora in attesa (qualcuno può essere stato tolto)."""
+        """Il primo, nell'ordine della coda di adesso, tra i file ancora in attesa (qualcuno può essere stato tolto).
+        Se più in alto c'è un file in attesa che questo giro non ha (aggiunto, o con lingua o modello cambiati, mentre
+        la coda lavorava), il giro finisce qui: quello dopo riparte dall'ordine nuovo, con dentro anche lui."""
         per_percorso = {str(v.file): v for v in restanti}
         with self.ponte._blocco:
             for d in self.ponte._voci.values():
-                if d["stato"] == "attesa" and d["percorso"] in per_percorso and self.voci.get(d["percorso"]) is d:
+                if d["stato"] != "attesa":
+                    continue
+                if self.voci.get(d["percorso"]) is not d:
+                    self.ponte._ancora = True
+                    return None
+                if d["percorso"] in per_percorso:   # gli altri sono di questo giro ma per un altro modello
                     return per_percorso[d["percorso"]]
         return None
 

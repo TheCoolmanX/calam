@@ -173,6 +173,8 @@ class Coda:
         for motore in dict.fromkeys(v.motore for v in da_fare):  # un motore alla volta, nell'ordine della coda
             if ferma():
                 return
+            if prossimo([v for v in da_fare if v.motore == motore]) is None:
+                continue   # per questo modello non c'è più niente da fare adesso (file tolti, coda cambiata): non lo carica
             trascrittore = self.motori[motore]()
             in_piu = {}
             parametri = inspect.signature(trascrittore.trascrivi).parameters

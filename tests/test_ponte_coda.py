@@ -206,6 +206,55 @@ class TestCoda(Base):
         self.assertEqual(fatti, ["a.mp3", "c.mp3"])
         self.assertEqual([v["nome"] for v in p.stato_iniziale()["voci"]], ["a.mp3", "c.mp3"])
 
+    def test_file_aggiunto_mentre_lavora_e_messo_in_alto_passa_davanti(self):
+        cancello, partito = threading.Event(), threading.Event()
+        fatti = []
+
+        class Lento(Motore):
+            pass
+
+        Lento.cancello, Lento.partito = cancello, partito
+        p = self.ponte(Lento)
+        p.aggiungi(self.file("a.mp3", "b.mp3", "c.mp3"))
+        originale = p._manda
+
+        def manda(evento):
+            if evento["tipo"] == "voce" and evento["voce"]["stato"] == "fatto":
+                fatti.append(evento["voce"]["nome"])
+            originale(evento)
+
+        p._manda = manda
+        finito = self.aspetta(p)
+        p.trascrivi()
+        self.assertTrue(partito.wait(5))                  # a è in corso
+        nuovo = p.aggiungi(self.file("d.mp3"))[0]["id"]   # d arriva in fondo, a coda avviata
+        self.assertTrue(p.sposta(nuovo, 1))               # e passa subito dopo a
+        cancello.set()
+        self.assertTrue(finito.wait(10))
+        self.assertEqual(fatti, ["a.mp3", "d.mp3", "b.mp3", "c.mp3"])
+        self.assertEqual(self.stati(p), ["fatto"] * 4)
+
+    def test_file_aggiunto_mentre_lavora_in_fondo_aspetta_il_suo_turno(self):
+        cancello, partito = threading.Event(), threading.Event()
+        caricati = []
+
+        class Lento(Motore):
+            def __init__(self):
+                caricati.append(1)
+
+        Lento.cancello, Lento.partito = cancello, partito
+        p = self.ponte(Lento)
+        p.aggiungi(self.file("a.mp3", "b.mp3"))
+        finito = self.aspetta(p)
+        p.trascrivi()
+        self.assertTrue(partito.wait(5))
+        p.aggiungi(self.file("c.mp3"))   # in fondo: il giro in corso fa b, poi ne parte uno con c
+        cancello.set()
+        self.assertTrue(finito.wait(10))
+        self.assertEqual([v["nome"] for v in p.stato_iniziale()["voci"]], ["a.mp3", "b.mp3", "c.mp3"])
+        self.assertEqual(self.stati(p), ["fatto"] * 3)
+        self.assertEqual(len(caricati), 1)   # il modello resta caricato da un giro all'altro
+
     def test_avviso_se_la_trascrizione_sembra_sbagliata(self):
         class Straniero(Motore):
             pass
