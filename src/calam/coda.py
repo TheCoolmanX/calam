@@ -92,7 +92,7 @@ class Opzioni:
     glossario: str = ""  # parole da scrivere giuste (nomi, termini tecnici): la usa solo chi la accetta (Whisper)
     chi_parla: bool = False  # riconosce chi parla e lo scrive nei testi («Persona 1: …»)
     parola_persona: str = "Persona"  # «Persona 1»; in inglese «Speaker 1»
-    archivio: Path | None = None  # cartella dove tenere parole e persone di ogni file (per rinominarle dopo)
+    archivio: Path | None = None  # cartella dove tenere le parole di ogni file (per correggerle o rinominare chi parla)
 
 
 class Ascoltatore(Protocol):
@@ -219,7 +219,7 @@ class Coda:
                             percorso = uscite.percorso_libero(v.file, f.estensione, opzioni.cartella_uscita, f.suffisso)
                             v.uscite.append(uscite.scrivi(percorso, f.scrivi_testo(segmenti, v.lingua or "",
                                                                                    intestazione, etichette)))
-                        if v.persone and opzioni.archivio is not None:
+                        if opzioni.archivio is not None:   # per tutti: serve anche a correggere e riascoltare
                             testa = None if intestazione is None else {
                                 "modello": intestazione.modello, "lingua": intestazione.lingua,
                                 "quando": intestazione.quando.isoformat(), "file": intestazione.file}

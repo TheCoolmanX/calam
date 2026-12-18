@@ -157,7 +157,15 @@ class CodaPersoneTest(unittest.TestCase):
         persone.riscrivi(v.archivio, v.uscite, Persone(nomi={0: "Anna"}, uniti={1: 0}))
         self.assertEqual(v.uscite[0].read_text(encoding="utf-8"), "Anna: Ciao. Ciao.\n")
         self.assertIn("Anna: Ciao.", v.uscite[1].read_text(encoding="utf-8"))
-        self.assertEqual(json.loads(v.archivio.read_text(encoding="utf-8"))["versione"], 1)
+        dati = json.loads(v.archivio.read_text(encoding="utf-8"))
+        self.assertEqual(dati["versione"], 2)
+        # un archivio della 0.4 (versione 1, senza le parole incerte) si legge ancora
+        dati["versione"] = 1
+        dati["segmenti"] = [x[:4] for x in dati["segmenti"]]
+        vecchio = self.dir / "vecchio.json"
+        vecchio.write_text(json.dumps(dati), encoding="utf-8")
+        segmenti_, _, _ = persone.leggi_archivio(vecchio)
+        self.assertEqual([s.incerte for s in segmenti_], [None] * len(segmenti_))
 
     def test_se_il_modello_non_riesce_il_testo_c_e_lo_stesso(self):
         v = self.coda(rompi=True).esegui([self.dir / "a.mp4"], Opzioni(chi_parla=True))[0]

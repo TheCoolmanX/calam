@@ -26,6 +26,10 @@
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="i-presa" viewBox="0 0 24 24"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="2.6"/></symbol>
   <symbol id="i-fatto" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-lente" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></symbol>
+  <symbol id="i-matita" viewBox="0 0 24 24"><path d="M15.5 4.5l4 4L9 19l-5 1 1-5L15.5 4.5Z"/><path d="M13 7l4 4"/></symbol>
+  <symbol id="i-su" viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></symbol>
+  <symbol id="i-giu" viewBox="0 0 24 24"><path d="m6 10 6 6 6-6"/></symbol>
   <symbol id="i-orari" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
   <symbol id="i-sottotitoli" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 13.5h4M13.5 13.5H17M7 16h7"/></symbol>
   <symbol id="i-avviso" viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4L12 4Z"/><path d="M12 10v4.5M12 17.2h.01"/></symbol>
@@ -146,6 +150,13 @@
             <button class="tondo" id="allarga"><svg class="icona"><use href="#i-allarga"/></svg></button>
           </div>
         </header>
+        <div class="strumenti-testo" id="strumenti-testo" hidden>
+          <button class="strumento" id="cerca-testo" aria-pressed="false" data-t-spiega="testo.cerca.spiega"><svg class="icona"><use href="#i-lente"/></svg><span data-t="testo.cerca_breve"></span></button>
+          <button class="strumento" id="correggi-testo" aria-pressed="false" data-t-spiega="testo.correggi.spiega"><svg class="icona"><use href="#i-matita"/></svg><span data-t="testo.correggi_breve"></span></button>
+          <div class="incerti" id="incerti-testo" hidden></div>
+        </div>
+        <div class="cerca" id="cerca" hidden></div>
+        <div class="correggo" id="correggo" hidden></div>
         <div class="scritto" id="scritto" tabindex="0"></div>
         <footer id="piede-testo"></footer>
       </aside>

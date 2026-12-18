@@ -10,6 +10,7 @@ mano, oppure None: la riconosce il modello (Cohere) mentre trascrive.
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import subprocess
@@ -23,7 +24,7 @@ from pathlib import Path
 import numpy as np
 
 from calam import (__version__, audio, catalogo, cohere, gestore, impostazioni, misure, modelli, pc, persone, prova,
-                   prova_pc, scelta, segmenti, sveglio, telemetria, uscite)
+                   prova_pc, revisione, scelta, segmenti, sveglio, telemetria, uscite)
 from calam.coda import Annullata, Coda, Opzioni, Stato, Voce
 from calam.interfaccia import servizi
 
@@ -33,6 +34,7 @@ LINGUE_APP = ("sistema", "it", "en")
 INTERVALLO_AVANZAMENTO = 0.4  # secondi tra due aggiornamenti della barra, per non intasare la pagina
 INTERVALLO_TESTO = 0.6        # e tra due pezzi di testo in diretta
 BARRE_ONDA = 110
+PEZZO_ASCOLTO = 300.0          # secondi d'audio per ogni pezzo da riascoltare nel pannello Testo
 
 # Le impostazioni che la pagina può cambiare: valori ammessi (o bool) e valore di partenza.
 SCELTE: dict[str, tuple] = {
@@ -739,6 +741,76 @@ class Ponte:
         scelte = persone.Persone.da_dict({"nomi": nomi, "uniti": uniti})
         scelte.cambi = cambi
         return self._riscrivi_persone(id, scelte)
+
+    def revisione(self, id: str) -> dict | None:
+        """Il testo di un file fatto, da rivedere nel pannello: i paragrafi con i tratti incerti e chi parla. None se
+        il file non ha l'archivio (trascritto con una versione vecchia, o l'archivio non c'è più): allora il pannello
+        mostra il file di testo, da cercare ma non da correggere né riascoltare."""
+        with self._blocco:
+            voce = dict(self._voci.get(id) or {})
+        if voce.get("stato") != "fatto" or not voce.get("archivio"):
+            return None
+        try:
+            segmenti_, lingua, _ = persone.leggi_archivio(Path(voce["archivio"]))
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+        scelte = persone.Persone.da_dict(voce.get("scelte_persone"))
+        parola = self._parola_persona()
+        etichetta = (lambda p: scelte.etichetta(p, parola)) if voce.get("persone") else (lambda p: None)
+        paragrafi = revisione.paragrafi(scelte.applica(segmenti_), lingua, etichetta)
+        return {"paragrafi": paragrafi, "incerti": revisione.tratti_incerti(paragrafi)}
+
+    def correggi(self, id: str, modifiche: list) -> dict:
+        """Corregge a mano uno o più paragrafi ([inizio, fine, testo nuovo]) e riscrive testo, orari e sottotitoli.
+        Restituisce anche il testo aggiornato, come `revisione`."""
+        with self._blocco:
+            voce = self._voci.get(id)
+            if voce is None or not voce.get("archivio") or voce["stato"] != "fatto":
+                return {"ok": False, "codice": "nessuno"}
+            archivio = Path(voce["archivio"])
+            scelte = persone.Persone.da_dict(voce.get("scelte_persone"))
+        try:
+            segmenti_, lingua, testa = persone.leggi_archivio(archivio)
+            segmenti_ = revisione.correggi_tutti(segmenti_, lingua, list(modifiche or []))
+            _prima(archivio).write_bytes(archivio.read_bytes())   # per «Annulla»: una correzione indietro
+            persone.salva_archivio(archivio, segmenti_, lingua, testa)
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            return {"ok": False, "codice": "errore", "messaggio": _prima_riga(e)}
+        prova.annota("correzione", paragrafi=len(modifiche or []))
+        r = self._riscrivi_persone(id, scelte)
+        if r["ok"]:
+            r["revisione"] = self.revisione(id)
+        return r
+
+    def annulla_correzione(self, id: str) -> dict:
+        """Rimette il testo com'era prima dell'ultima correzione (o sostituzione) e riscrive i file."""
+        with self._blocco:
+            voce = self._voci.get(id)
+            if voce is None or not voce.get("archivio") or voce["stato"] != "fatto":
+                return {"ok": False, "codice": "nessuno"}
+            archivio = Path(voce["archivio"])
+            scelte = persone.Persone.da_dict(voce.get("scelte_persone"))
+        try:
+            _prima(archivio).replace(archivio)
+        except OSError:
+            return {"ok": False, "codice": "nessuno"}
+        r = self._riscrivi_persone(id, scelte)
+        if r["ok"]:
+            r["revisione"] = self.revisione(id)
+        return r
+
+    def ascolta(self, id: str, da: float = 0.0) -> dict:
+        """Un pezzo dell'audio del file da `da` secondi, in MP3 (base64), per riascoltarlo dal pannello Testo."""
+        with self._blocco:
+            voce = dict(self._voci.get(id) or {})
+        if not voce:
+            return {"ok": False, "codice": "nessuno"}
+        try:
+            dati = audio.pezzo_mp3(Path(voce["percorso"]), float(da), PEZZO_ASCOLTO)
+        except (OSError, ValueError, audio.AudioIllegibile) as e:
+            return {"ok": False, "codice": "errore", "messaggio": _prima_riga(e)}
+        return {"ok": True, "da": float(da), "pezzo": PEZZO_ASCOLTO, "durata": voce.get("durata") or 0.0,
+                "audio": base64.b64encode(dati).decode("ascii")}
 
     def _riscrivi_persone(self, id: str, scelte: persone.Persone) -> dict:
         with self._blocco:
@@ -1452,10 +1524,16 @@ class _Racconta:
         ponte._salva_coda()
 
 
+def _prima(archivio: Path) -> Path:
+    """La copia dell'archivio prima dell'ultima correzione a mano."""
+    return archivio.with_name(archivio.stem + ".prima.json")
+
+
 def _togli_archivio(voce: dict) -> None:
-    """L'archivio delle persone serve finché il file è in coda: quando la riga se ne va, se ne va anche lui."""
+    """L'archivio delle parole serve finché il file è in coda: quando la riga se ne va, se ne va anche lui."""
     if voce.get("archivio"):
         Path(voce["archivio"]).unlink(missing_ok=True)
+        _prima(Path(voce["archivio"])).unlink(missing_ok=True)
 
 
 def onda(suono: np.ndarray, barre: int = BARRE_ONDA) -> list[int]:

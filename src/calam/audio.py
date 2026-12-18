@@ -135,6 +135,18 @@ def carica(file: Path, inizio: float = 0.0, lunghezza: float | None = None) -> n
     return audio
 
 
+def pezzo_mp3(file: Path, inizio: float, lunghezza: float) -> bytes:
+    """Un tratto del file in MP3 mono leggero, da riascoltare nel pannello Testo: la finestra legge l'MP3 di ogni
+    formato, anche dei video. Vuoto se dopo `inizio` non c'è più audio."""
+    comando = [_programma("ffmpeg"), "-v", "error", "-nostdin", "-ss", f"{max(inizio, 0.0):.3f}", "-i", str(file),
+               "-t", f"{lunghezza:.3f}", "-vn", "-ac", "1", "-ar", "24000", "-c:a", "libmp3lame", "-b:a", "48k",
+               "-f", "mp3", "-"]
+    esito = subprocess.run(comando, capture_output=True, creationflags=SENZA_FINESTRA)
+    if esito.returncode != 0:
+        raise AudioIllegibile(f"Non riesco a leggere {file.name}: {_motivo(esito.stderr.decode('utf-8', 'replace'))}")
+    return esito.stdout
+
+
 def raccogli(percorsi: list[Path]) -> list[Path]:
     """File audio e video da trascrivere: i file indicati più quelli dentro le cartelle indicate (senza sottocartelle).
     I file che non sono audio o video (per esempio le trascrizioni già fatte) restano fuori."""

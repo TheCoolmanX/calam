@@ -192,13 +192,14 @@ def riassunto(segmenti: list[Segmento], prima: list[Segmento] | None = None) -> 
             for k in sorted(durate)]
 
 
-# --- archivio: le parole con le persone, per riscrivere i file quando cambiano nomi e unioni ---------------------------
+# --- archivio: le parole con orari, persone e sicurezza, per riscrivere i file quando cambiano nomi, unioni o testo --
 
 def salva_archivio(percorso: Path, segmenti: list[Segmento], lingua: str, intestazione: dict | None) -> Path:
-    """Le parole con orario e persona, in JSON compatto, accanto alle impostazioni di Calam (non accanto all'audio)."""
-    dati = {"versione": 1, "lingua": lingua, "intestazione": intestazione,
-            "segmenti": [[s.inizio, s.fine, s.testo, [[p.inizio, p.fine, p.testo, p.persona] for p in s.parole]]
-                         for s in segmenti]}
+    """Le parole con orario e persona (e quanto il modello era sicuro, per segmento), in JSON compatto, accanto alle
+    impostazioni di Calam (non accanto all'audio)."""
+    dati = {"versione": 2, "lingua": lingua, "intestazione": intestazione,
+            "segmenti": [[s.inizio, s.fine, s.testo, [[p.inizio, p.fine, p.testo, p.persona] for p in s.parole],
+                          s.incerte] for s in segmenti]}
     percorso.parent.mkdir(parents=True, exist_ok=True)
     temporaneo = percorso.with_name(percorso.name + ".parziale")
     temporaneo.write_text(json.dumps(dati, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -208,8 +209,8 @@ def salva_archivio(percorso: Path, segmenti: list[Segmento], lingua: str, intest
 
 def leggi_archivio(percorso: Path) -> tuple[list[Segmento], str, dict | None]:
     dati = json.loads(percorso.read_text(encoding="utf-8"))
-    segmenti = [Segmento(a, b, t, tuple(Parola(x, y, z, p) for x, y, z, p in parole))
-                for a, b, t, parole in dati["segmenti"]]
+    segmenti = [Segmento(a, b, t, tuple(Parola(x, y, z, p) for x, y, z, p in parole), *resto[:1])
+                for a, b, t, parole, *resto in dati["segmenti"]]   # versione 1: senza le parole incerte
     return segmenti, dati.get("lingua") or "", dati.get("intestazione")
 
 

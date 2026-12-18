@@ -598,3 +598,85 @@ tbody tr.in-vista td:last-child { border-radius: 0 10px 10px 0; }
   background: var(--riga-attiva); border: 1px solid var(--filo); font-size: 12px; line-height: 1.45;
   white-space: pre-wrap; word-break: break-word; }
 .tel-esito { display: flex; gap: 10px; align-items: center; margin: 0; font-size: 16px; color: var(--testo); }
+
+/* --- rivedere il testo: tratti incerti, cerca e sostituisci, correzione, ascolto (app.js, «rivedere il testo») --- */
+.mini { width: 28px; height: 28px; flex: none; border-radius: 8px; border: 0; background: none; color: var(--testo-2); display: grid; place-items: center; }
+.mini .icona { width: 16px; height: 16px; }
+.mini:hover:not(:disabled) { background: var(--riga-attiva); color: var(--testo); }
+.mini:disabled { opacity: .35; cursor: default; }
+
+/* sotto il titolo, gli strumenti: Cerca, Correggi e, a destra, quanti tratti da riascoltare */
+.strumenti-testo { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 8px 10px 8px 12px; border-bottom: 1px solid var(--filo); }
+.strumento { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px 0 8px; border-radius: var(--raggio-piccolo); border: 1px solid transparent; background: none; font-size: 13px; font-weight: 700; color: var(--testo-2); }
+.strumento .icona { width: 16px; height: 16px; }
+.strumento:hover { background: var(--riga-attiva); color: var(--testo); }
+.strumento[aria-pressed="true"] { border-color: var(--inchiostro); background: var(--foglio); color: var(--testo); }
+.strumento[hidden] { display: none; }
+.incerti { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+.incerti-vai { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 8px; border: 0; border-radius: 99px; background: var(--avviso-fondo); color: var(--avviso); font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.incerti-vai .icona { width: 14px; height: 14px; }
+.incerti-vai:hover { background: color-mix(in srgb, var(--avviso-fondo) 80%, var(--avviso)); }
+.incerti .mini { width: 24px; height: 26px; color: var(--avviso); }
+
+/* la ricerca: sopra il testo, senza coprirlo */
+.cerca { padding: 10px 14px 10px 16px; border-bottom: 1px solid var(--filo); }
+.cerca-dentro { display: grid; gap: 6px; }
+.cerca-fila { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.cerca-casella { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border: 1px solid var(--filo-forte); border-radius: var(--raggio-piccolo); background: var(--foglio); }
+.cerca-casella:focus-within { border-color: var(--inchiostro); }
+.cerca-casella .icona { width: 16px; height: 16px; color: var(--tenue); flex: none; }
+.cerca-freccia { color: var(--tenue); font-size: 14px; flex: none; }
+.cerca-campo { flex: 1; min-width: 0; border: 0; background: none; outline: none; font: inherit; font-size: 14px; color: var(--testo); padding: 0; }
+.cerca-campo::-webkit-search-cancel-button { display: none; }
+.cerca-campo::placeholder { color: var(--tenue); }
+.cerca-conta { font-size: 12.5px; color: var(--tenue); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cerca-apri { justify-self: start; margin-left: 2px; }
+.cerca-sost { display: grid; gap: 8px; }
+.cerca-azioni { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
+.cerca-azioni .btn { height: 32px; padding: 0 13px; font-size: 13px; }
+.scritto mark.trovato { background: color-mix(in srgb, var(--quercia) 34%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+.scritto mark.trovato.ora { background: var(--inchiostro); color: var(--sul-inchiostro); }
+
+/* i tratti in cui Calam era poco sicuro: un tratto di evidenziatore; un clic li fa riascoltare */
+.scritto .incerto { background: linear-gradient(transparent 18%, var(--avviso-fondo) 18%, var(--avviso-fondo) 90%, transparent 90%); cursor: pointer; border-radius: 2px; }
+.scritto .incerto:hover { background: linear-gradient(transparent 18%, color-mix(in srgb, var(--avviso-fondo) 70%, var(--avviso)) 18%, color-mix(in srgb, var(--avviso-fondo) 70%, var(--avviso)) 90%, transparent 90%); }
+.scritto .incerto.lampo { animation: lampo 1.2s ease-out; }
+@keyframes lampo { 0%, 30% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--avviso) 45%, transparent); } 100% { box-shadow: 0 0 0 3px transparent; } }
+
+/* l'orario di ogni paragrafo è il pulsante per ascoltare da lì */
+.scritto .orario.ascolta { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px 0 5px; margin: 0 6px 0 -5px; border: 0; border-radius: 6px; background: none; font: inherit; font-size: 12px; color: var(--tenue); vertical-align: 1px; font-variant-numeric: tabular-nums; }
+.scritto .orario.ascolta .icona { width: 11px; height: 11px; fill: currentColor; stroke-width: 1.5; }
+.scritto .orario.ascolta:hover, .scritto .orario.ascolta:focus-visible { background: var(--riga-attiva); color: var(--testo); }
+.scritto p.suona { color: var(--testo); background: var(--riga-attiva); border-radius: 8px; margin-left: -10px; margin-right: -10px; padding: 6px 10px; box-shadow: inset 3px 0 0 var(--inchiostro); }
+.scritto p.suona .orario.ascolta { background: var(--inchiostro); color: var(--sul-inchiostro); }
+
+/* il lettore: sotto il paragrafo che si sente */
+.lettore { display: flex; align-items: center; gap: 8px; margin: -4px -10px 14px; padding: 5px 6px 5px 5px; max-width: calc(70ch + 20px); border: 1px solid var(--filo-forte); border-radius: 99px; background: var(--foglio); box-shadow: var(--ombra-piccola); }
+.lettore-gioca { width: 30px; height: 30px; flex: none; border-radius: 50%; border: 0; background: var(--inchiostro); color: var(--sul-inchiostro); display: grid; place-items: center; }
+.lettore-gioca .icona { width: 13px; height: 13px; }
+.lettore-tempo { font-size: 12.5px; font-weight: 700; color: var(--testo); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lettore-tempo.tenue { font-weight: 400; color: var(--tenue); }
+.lettore-pista { flex: 1; min-width: 40px; height: 18px; position: relative; cursor: pointer; border-radius: 4px; }
+.lettore-pista::before { content: ""; position: absolute; left: 0; right: 0; top: 7px; height: 4px; border-radius: 2px; background: var(--onda-vuota); }
+.lettore-pista i { position: absolute; left: 0; top: 7px; height: 4px; border-radius: 2px; background: var(--inchiostro); }
+.lettore-pista i::after { content: ""; position: absolute; right: -6px; top: -4px; width: 12px; height: 12px; border-radius: 50%; background: var(--inchiostro); box-shadow: 0 0 0 3px var(--foglio); }
+.lettore-pista:focus-visible { outline: 2px solid var(--quercia); outline-offset: 2px; }
+.lettore-nota { flex: 1; font-size: 12.5px; color: var(--tenue); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lettore-vel { flex: none; height: 26px; min-width: 38px; padding: 0 6px; border-radius: 7px; border: 1px solid var(--filo); background: none; font-size: 12.5px; font-weight: 700; color: var(--testo-2); font-variant-numeric: tabular-nums; }
+.lettore-vel:hover { border-color: var(--filo-forte); color: var(--testo); }
+
+/* correggere a mano */
+.correggo { display: flex; align-items: center; gap: 10px; padding: 9px 14px 9px 18px; border-bottom: 1px solid var(--filo); background: var(--avviso-fondo); color: var(--avviso); font-size: 13px; }
+.correggo .icona { width: 16px; height: 16px; flex: none; }
+.correggo span { flex: 1; color: var(--testo); }
+.correggo .btn { height: 30px; padding: 0 14px; font-size: 13px; }
+.scritto p.da-correggere { cursor: text; border-radius: 8px; margin-left: -10px; margin-right: -10px; padding: 6px 10px; box-shadow: inset 0 0 0 1px transparent; transition: box-shadow .15s; }
+.scritto p.da-correggere:hover { box-shadow: inset 0 0 0 1px var(--filo-forte); background: var(--foglio); }
+.scritto .modifica { margin: 0 -10px 14px; padding: 8px 10px 10px; border: 1.5px solid var(--inchiostro); border-radius: 10px; background: var(--foglio); max-width: calc(70ch + 20px); }
+.scritto .modifica p { margin: 0; color: var(--testo); }
+.scritto .modifica .frase { outline: none; white-space: pre-wrap; }
+.modifica-azioni { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; font-size: 12.5px; }
+.modifica-azioni .btn { height: 30px; padding: 0 14px; font-size: 13px; }
+.piede-esito { color: var(--ok); }
+:root[data-tema="scuro"] .piede-esito { color: var(--testo); }
+@media (prefers-reduced-motion: reduce) { .scritto .incerto.lampo { animation: none; } .scritto p.da-correggere { transition: none; } }

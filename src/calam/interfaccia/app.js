@@ -122,6 +122,7 @@ function applicaLingua() {
   $$("[data-t]").forEach((n) => (n.textContent = t(n.dataset.t)));
   $$("[data-t-title]").forEach((n) => (n.title = t(n.dataset.tTitle)));
   $$("[data-t-aria]").forEach((n) => n.setAttribute("aria-label", t(n.dataset.tAria)));
+  $$("[data-t-spiega]").forEach((n) => (n.dataset.spiega = t(n.dataset.tSpiega)));
   return true;
 }
 
@@ -820,7 +821,7 @@ async function disegnaPersone(v, scritto) {
     salva.disabled = false;
     if (!r.ok) { esito.textContent = t("persone.errore", { messaggio: r.messaggio || "" }); return; }
     d.nomi = Object.fromEntries(Object.entries(nomi).map(([k, x]) => [String(k), x])); d.uniti = uniti;
-    testi.delete(v.id);
+    dimentica(v.id);
     esito.textContent = t("persone.fatto") + (r.mancano ? ` ${t("persone.mancano", { n: r.mancano })}` : "");
     const nuovo = await api.persone(v.id);
     if (nuovo && personeDi === v.id) { d.paragrafi = nuovo.paragrafi; disegnaParagrafi(); }
@@ -836,7 +837,7 @@ async function disegnaPersone(v, scritto) {
     const r = await chiamata();
     if (personeDi !== v.id) return;
     if (!r.ok) { esitoCambi.textContent = t("persone.errore", { messaggio: r.messaggio || "" }); disegnaParagrafi(); return; }
-    testi.delete(v.id);
+    dimentica(v.id);
     Object.assign(d, { righe: r.persone.righe, paragrafi: r.persone.paragrafi, cambi: r.persone.cambi });
     for (const x of d.righe) minuti.get(x.persona)?.replaceChildren(t("persone.parla", { tempo: durata(x.secondi) }));
     esitoCambi.textContent = t("persone.corretto");
@@ -875,7 +876,7 @@ function disegnaTesto() {
   const blocchi = v && v.stato === "corso" ? parziali.get(v.id) : null;
   const persone = !!(v && v.stato === "fatto" && v.persone > 0);
   if (personeDi && (!persone || personeDi !== v.id)) personeDi = null;
-  const chiave = !v ? "" : personeDi === v.id ? `${v.id}:persone` : `${v.id}:${v.stato}:${testi.has(v.id)}:${!!blocchi}`;
+  const chiave = !v ? "" : personeDi === v.id ? `${v.id}:persone` : `${v.id}:${v.stato}:${revisioni.has(v.id)}:${!!blocchi}`;
   $("#testo-di").textContent = v ? `${senzaEstensione(v.nome)}${v.lingua ? " · " + lingua(v.lingua) : ""}` : "";
   $("#copia-testo").disabled = !(v && v.stato === "fatto");
   $("#persone-testo").hidden = !persone;
@@ -884,7 +885,7 @@ function disegnaTesto() {
   disegnaPiedeTesto(v);
 
   if (blocchi) {  // in diretta: tocca solo i paragrafi cambiati
-    if (testoDi !== chiave) { scritto.replaceChildren(); testoDi = chiave; }
+    if (testoDi !== chiave) { chiudiRevisione(null); scritto.replaceChildren(); testoDi = chiave; }
     const vicino = scritto.scrollHeight - scritto.scrollTop - scritto.clientHeight < 60;
     const nuovi = [];
     blocchi.forEach(([s, x], k) => {
@@ -903,6 +904,7 @@ function disegnaTesto() {
   }
   if (testoDi === chiave) return;
   testoDi = chiave;
+  chiudiRevisione(v && v.stato === "fatto" && personeDi !== v.id ? v.id : null);
   const vuoto = (msg) => scritto.replaceChildren(el("div", { class: "vuoto" }, msg));
   if (!v) return vuoto(t("testo.qui"));
   if (v.stato !== "fatto") {
@@ -913,23 +915,23 @@ function disegnaTesto() {
       : t("testo.dopo"));
   }
   if (personeDi === v.id) return disegnaPersone(v, scritto);
-  if (!testi.has(v.id)) {
+  if (!revisioni.has(v.id)) {
     vuoto(t("testo.apro"));
-    api.testo(v.id).then((x) => { testi.set(v.id, x); testoDi = null; disegnaTesto(); });
+    api.revisione(v.id).then(async (r) => {
+      if (!r && !testi.has(v.id)) testi.set(v.id, await api.testo(v.id));  // trascritto da una versione vecchia
+      revisioni.set(v.id, r); testoDi = null; disegnaTesto();
+    });
     return;
   }
-  const testo = testi.get(v.id);
-  if (testo === null) return vuoto(t("testo.manca"));
-  if (!testo.trim()) return vuoto(t("testo.vuoto"));
-  const paragrafi = testo.split(/\n+/).filter((r) => r.trim()).map((r) => {
-    const m = r.match(/^\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s+(.*)$/);
-    const [orario, resto] = m ? [m[1].replace(/^00:/, ""), m[2]] : [null, r];
-    const n = v.persone > 0 ? resto.match(/^([^:\n]{1,60}):\s(.*)$/) : null;  // «Persona 1: …»
-    return n ? paragrafo(orario, n[2], n[1]) : paragrafo(orario, resto);
-  });
-  scritto.replaceChildren(...paragrafi);
-  entrano(paragrafi.slice(0, 14));  // quelli sotto non si vedono: arrivano già scritti
-  scritto.scrollTop = 0;
+  const r = revisioni.get(v.id);
+  let paragrafi = r?.paragrafi;
+  if (!r) {
+    const testo = testi.get(v.id);
+    if (testo === null) return vuoto(t("testo.manca"));
+    paragrafi = paragrafiDalFile(testo || "", v);
+  }
+  if (!paragrafi.length) return vuoto(t("testo.vuoto"));
+  apriRevisione({ id: v.id, durata: v.durata, paragrafi, incerti: r?.incerti || 0, correggibile: !!r });
 }
 /* I paragrafi nuovi entrano uno dopo l'altro, dall'alto, come scritti a mano. */
 function entrano(paragrafi) {
@@ -946,6 +948,14 @@ function entrano(paragrafi) {
 }
 function disegnaPiedeTesto(v) {
   const piede = $("#piede-testo");
+  if (v && rev.esito && rev.vista?.id === v.id) {  // dopo una correzione: com'è andata, e «Annulla»
+    const chiave = `esito:${linguaApp()}:${rev.esito.testo}:${rev.esito.annullabile}`;
+    if (piede.dataset.chiave === chiave) return;
+    piede.dataset.chiave = chiave;
+    const annulla = rev.esito.annullabile && el("button", { class: "collegamento piccolo", onclick: annullaCorrezione }, t("testo.annulla_correzione"));
+    piede.replaceChildren(el("span", { class: "piede-esito", role: "status" }, rev.esito.testo), ...(annulla ? [" · ", annulla] : []));
+    return;
+  }
   const chiave = `${linguaApp()}:${v ? v.id + v.stato + (v.uscite || []).length : ""}:${stato.info.cartella_uscita}:${(stato.info.formati || []).join()}`;
   if (piede.dataset.chiave === chiave) return;
   piede.dataset.chiave = chiave;
@@ -958,6 +968,418 @@ function disegnaPiedeTesto(v) {
     const formati = (stato.info.formati || ["txt"]).map((f) => t(`formato.${f}.breve`)).join(", ");
     piede.textContent = stato.info.cartella_uscita ? t("testo.dove_cartella", { formati, cartella: stato.info.cartella_uscita }) : t("testo.dove_accanto", { formati });
   }
+}
+
+/* --- rivedere il testo: cerca e sostituisci, tratti incerti, correzioni, ascolto -------------------------------------- */
+/* Dei file trascritti da questa versione Calam tiene le parole con gli orari (revisione.py): il pannello le mostra a
+   paragrafi, segna i tratti in cui il modello era poco sicuro, fa cercare, sostituire e correggere (testo, orari e
+   sottotitoli si riscrivono, con «Annulla» per l'ultima correzione) e riascoltare da un paragrafo. Dei file più vecchi
+   resta il testo del file: si cerca e, se ha gli orari, si riascolta. Gli strumenti si vedono quando servono: la lente
+   apre la ricerca, la matita la correzione. */
+const revisioni = new Map();   // id → { paragrafi, incerti }, o null per i file senza archivio
+const rev = { vista: null, aperta: false, cerca: "", con: "", attuale: 0, trovati: [], sostituisci: false,
+  correggi: false, modifica: null, tratto: -1, esito: null };
+function dimentica(id) { testi.delete(id); revisioni.delete(id); }
+
+const testoDel = (par) => par.pezzi.map((x) => x[0]).join("");
+const secondiDi = (orario) => orario.split(":").reduce((s, x) => s * 60 + Number(x), 0);
+function paragrafiDalFile(testo, v) {
+  return testo.split(/\n+/).filter((r) => r.trim()).map((r) => {
+    const m = r.match(/^\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s+(.*)$/);
+    const [inizio, resto] = m ? [secondiDi(m[1]), m[2]] : [null, r];
+    const n = v.persone > 0 ? resto.match(/^([^:\n]{1,60}):\s(.*)$/) : null;  // «Persona 1: …»
+    return { inizio, fine: null, chi: n ? n[1] : null, pezzi: [[n ? n[2] : resto, false]] };
+  });
+}
+const perRegola = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function trovaIn(testo, q) {
+  if (!q) return [];
+  const re = new RegExp(perRegola(q), "giu"), fuori = [];
+  for (let m; (m = re.exec(testo));) fuori.push([m.index, m.index + m[0].length]);
+  return fuori;
+}
+/* la frase di un paragrafo: i pezzi incerti sottolineati, quello che si cerca evidenziato */
+function fraseCon(pezzi, segni) {
+  const nodi = [];
+  let pos = 0;
+  for (const [testo, incerto] of pezzi) {
+    const fine = pos + testo.length, dentro = [];
+    let i = pos;
+    for (const [a, b, ora] of segni) {
+      if (b <= pos || a >= fine) continue;
+      const da = Math.max(a, pos), a2 = Math.min(b, fine);
+      if (da > i) dentro.push(testo.slice(i - pos, da - pos));
+      dentro.push(el("mark", { class: ora ? "trovato ora" : "trovato" }, testo.slice(da - pos, a2 - pos)));
+      i = a2;
+    }
+    if (i < fine) dentro.push(testo.slice(i - pos));
+    nodi.push(incerto ? el("span", { class: "incerto", "data-spiega": t("testo.incerto.spiega") }, ...dentro) : dentro);
+    pos = fine;
+  }
+  return nodi.flat();
+}
+
+function apriRevisione(vista) {
+  const stesso = rev.vista?.id === vista.id;
+  if (!stesso) chiudiRevisione(null);
+  rev.vista = vista;
+  if (rev.modifica != null && rev.modifica >= vista.paragrafi.length) rev.modifica = null;
+  $("#strumenti-testo").hidden = false;
+  $("#correggi-testo").hidden = !vista.correggibile;
+  disegnaRevisione(!stesso);
+}
+function chiudiRevisione(tenere) {
+  if (rev.vista && rev.vista.id === tenere) return;
+  if (suono.id && suono.id !== tenere) smetti();
+  Object.assign(rev, { vista: null, aperta: false, cerca: "", attuale: 0, trovati: [], sostituisci: false, correggi: false,
+    modifica: null, tratto: -1, esito: null });
+  $("#strumenti-testo").hidden = true;
+  $("#cerca").hidden = $("#correggo").hidden = $("#incerti-testo").hidden = true;
+  $("#cerca-testo").setAttribute("aria-pressed", "false");
+  $("#correggi-testo").setAttribute("aria-pressed", "false");
+}
+
+function disegnaRevisione(daCapo = false) {
+  const vista = rev.vista, scritto = $("#scritto");
+  if (!vista) return;
+  const sopra = scritto.scrollTop;
+  const q = rev.aperta ? rev.cerca.trim() : "";
+  rev.trovati = [];
+  const segni = vista.paragrafi.map((par, k) => {
+    const s = trovaIn(testoDel(par), q);
+    s.forEach(([a, b], n) => rev.trovati.push({ k, n, a, b }));
+    return s;
+  });
+  if (rev.attuale >= rev.trovati.length) rev.attuale = 0;
+  const ora = rev.trovati[rev.attuale];
+  const nodi = [];
+  vista.paragrafi.forEach((par, k) => {
+    const chi = par.chi && el("span", { class: "chi" }, par.chi);
+    if (rev.modifica === k) return nodi.push(riquadroModifica(par, k, chi));
+    const suona = suono.id === vista.id && suono.k === k;
+    const orario = par.inizio == null ? null : el("button", { class: "orario ascolta", "aria-label": `${t("testo.ascolta")} · ${orarioTesto(par.inizio)}`,
+      "data-spiega": t("testo.ascolta"), onclick: (e) => { e.stopPropagation(); ascolta(k); } }, icona(suona && suono.suona ? "pausa" : "avvia"), orarioTesto(par.inizio));
+    const classi = [suona && "suona", rev.correggi && vista.correggibile && "da-correggere"].filter(Boolean).join(" ");
+    nodi.push(el("p", { class: classi || null, "data-k": k, onclick: (e) => cliccaParagrafo(e, k), ondblclick: () => vista.correggibile && iniziaModifica(k) },
+      orario, chi, el("span", { class: "frase" }, ...fraseCon(par.pezzi, segni[k].map(([a, b], n) => [a, b, !!ora && ora.k === k && ora.n === n])))));
+    if (suona) nodi.push(lettore());
+  });
+  scritto.replaceChildren(...nodi);
+  if (daCapo) { entrano(nodi.filter((n) => n.tagName === "P").slice(0, 14)); scritto.scrollTop = 0; } else scritto.scrollTop = sopra;
+  aggiornaCerca(); aggiornaIncerti(); aggiornaCorreggo(); disegnaPiedeTesto(voceDelTesto());
+}
+function cliccaParagrafo(e, k) {
+  if (rev.correggi && rev.vista.correggibile) return iniziaModifica(k);
+  if (e.target.closest(".incerto") && !getSelection().toString()) ascolta(k);  // un tratto incerto: si riascolta
+}
+
+/* --- cerca e sostituisci --- */
+let barraCerca = null;
+function costruisciCerca() {
+  const campo = el("input", { type: "search", class: "cerca-campo", placeholder: t("testo.cerca"), "aria-label": t("testo.cerca"),
+    oninput: () => { rev.cerca = campo.value; rev.attuale = 0; disegnaRevisione(); mostraTrovato(); },
+    onkeydown: (e) => {
+      if (e.key === "Enter") { e.preventDefault(); vaiTrovato(e.shiftKey ? -1 : 1); }
+      else if (e.key === "Escape") { e.preventDefault(); chiudiCerca(); }
+    } });
+  const con = el("input", { type: "text", class: "cerca-campo", placeholder: t("testo.sostituisci_con"), "aria-label": t("testo.sostituisci_con"),
+    oninput: () => { rev.con = con.value; },
+    onkeydown: (e) => { if (e.key === "Escape") { e.preventDefault(); chiudiCerca(); } else if (e.key === "Enter") { e.preventDefault(); sostituisci(false); } } });
+  const conta = el("span", { class: "cerca-conta", role: "status" });
+  const mini = (nome, chiave, fai) => el("button", { class: "mini", "aria-label": t(chiave), "data-spiega": t(chiave), onclick: fai }, icona(nome));
+  const su = mini("su", "testo.precedente", () => vaiTrovato(-1)), giu = mini("giu", "testo.successivo", () => vaiTrovato(1));
+  const apriSost = el("button", { class: "collegamento piccolo cerca-apri", "aria-expanded": "false", "data-spiega": t("testo.sostituisci.spiega"),
+    onclick: () => { rev.sostituisci = true; aggiornaCerca(); con.focus(); } }, t("testo.sostituisci_apri"));
+  const questo = el("button", { class: "btn", "data-spiega": t("testo.questo.spiega"), onclick: () => sostituisci(false) }, t("testo.questo"));
+  const tutti = el("button", { class: "btn primario", "data-spiega": t("testo.tutti.spiega"), onclick: () => sostituisci(true) });
+  const fila2 = el("div", { class: "cerca-sost" },
+    el("div", { class: "cerca-fila" }, el("label", { class: "cerca-casella" }, el("span", { class: "cerca-freccia", "aria-hidden": "true" }, "→"), con),
+      mini("x", "testo.chiudi_sostituisci", () => { rev.sostituisci = false; aggiornaCerca(); barraCerca.campo.focus(); })),
+    el("div", { class: "cerca-azioni" }, questo, tutti));
+  const nodo = el("div", { class: "cerca-dentro" },
+    el("div", { class: "cerca-fila" }, el("label", { class: "cerca-casella" }, icona("lente"), campo, conta), su, giu,
+      mini("x", "testo.chiudi_cerca", chiudiCerca)), apriSost, fila2);
+  barraCerca = { nodo, campo, con, conta, su, giu, apriSost, questo, tutti, fila2 };
+  $("#cerca").replaceChildren(nodo);
+}
+function apriCerca() {
+  if (!rev.vista) return;
+  if (!barraCerca) costruisciCerca();
+  rev.aperta = true;
+  $("#cerca").hidden = false;
+  $("#cerca-testo").setAttribute("aria-pressed", "true");
+  barraCerca.campo.focus(); barraCerca.campo.select();
+  disegnaRevisione();
+}
+function chiudiCerca() {
+  rev.aperta = false; rev.sostituisci = false;
+  $("#cerca").hidden = true;
+  $("#cerca-testo").setAttribute("aria-pressed", "false");
+  disegnaRevisione();
+  $("#cerca-testo").focus();
+}
+function aggiornaCerca() {
+  if (!barraCerca || !rev.vista) return;
+  const n = rev.trovati.length, q = rev.cerca.trim();
+  const b = barraCerca;
+  if (b.campo.value !== rev.cerca) b.campo.value = rev.cerca;
+  b.conta.textContent = !q ? "" : n ? t("testo.di", { a: rev.attuale + 1, n }) : t("testo.nessuno");
+  b.su.disabled = b.giu.disabled = n < 2;
+  b.apriSost.hidden = !rev.vista.correggibile || rev.sostituisci;
+  b.fila2.hidden = !(rev.sostituisci && rev.vista.correggibile);
+  b.questo.disabled = b.tutti.disabled = !n;
+  b.tutti.textContent = t("testo.tutti", { n });
+}
+function vaiTrovato(passo) {
+  const n = rev.trovati.length;
+  if (!n) return;
+  rev.attuale = (rev.attuale + passo + n) % n;
+  disegnaRevisione(); mostraTrovato();
+}
+function mostraTrovato() { $("#scritto mark.ora")?.scrollIntoView({ block: "center", behavior: calmo() ? "auto" : "smooth" }); }
+async function sostituisci(tutti) {
+  const q = rev.cerca.trim(), con = rev.con, vista = rev.vista;
+  if (!q || !rev.trovati.length || !vista?.correggibile) return;
+  let modifiche, quanti;
+  if (tutti) {
+    const re = new RegExp(perRegola(q), "giu");
+    const toccati = [...new Set(rev.trovati.map((x) => x.k))];
+    modifiche = toccati.map((k) => { const par = vista.paragrafi[k]; return [par.inizio, par.fine, testoDel(par).replace(re, () => con)]; });
+    quanti = rev.trovati.length;
+  } else {
+    const x = rev.trovati[rev.attuale], par = vista.paragrafi[x.k], testo = testoDel(par);
+    modifiche = [[par.inizio, par.fine, testo.slice(0, x.a) + con + testo.slice(x.b)]];
+    quanti = 1;
+  }
+  if (await correggiTesto(modifiche, t("testo.sostituiti", { n: quanti }))) mostraTrovato();
+}
+
+/* --- tratti incerti: sotto il titolo, quanti sono, con le frecce per andarci --- */
+function trattiIncerti() {
+  const inizi = [];
+  let prima = false;
+  rev.vista.paragrafi.forEach((par, k) => par.pezzi.forEach(([, incerto], j) => { if (incerto && !prima) inizi.push([k, j]); prima = incerto; }));
+  return inizi;
+}
+function aggiornaIncerti() {
+  const box = $("#incerti-testo"), vista = rev.vista;
+  const n = vista && !rev.correggi ? vista.incerti : 0;
+  box.hidden = !n;
+  if (!n) return;
+  const vai = (passo) => {
+    const inizi = trattiIncerti();
+    if (!inizi.length) return;
+    rev.tratto = (rev.tratto + passo + inizi.length) % inizi.length;
+    const [k, j] = inizi[rev.tratto];
+    const pezzo = $$(`#scritto p[data-k="${k}"] .incerto`)[0] || $(`#scritto p[data-k="${k}"]`);
+    pezzo?.scrollIntoView({ block: "center", behavior: calmo() ? "auto" : "smooth" });
+    pezzo?.classList.remove("lampo"); void pezzo?.offsetWidth; pezzo?.classList.add("lampo");
+    annuncia(t("testo.tratto", { a: rev.tratto + 1, n: inizi.length }));
+    return j;
+  };
+  box.replaceChildren(
+    el("button", { class: "incerti-vai", "data-spiega": t("testo.incerti.spiega"), onclick: () => vai(1) }, icona("avviso"), t("testo.incerti", { n })),
+    el("button", { class: "mini", "aria-label": t("testo.tratto_prima"), "data-spiega": t("testo.tratto_prima"), onclick: () => vai(-1) }, icona("su")),
+    el("button", { class: "mini", "aria-label": t("testo.tratto_dopo"), "data-spiega": t("testo.tratto_dopo"), onclick: () => vai(1) }, icona("giu")));
+}
+
+/* --- correggere a mano: la matita, poi un clic sul paragrafo (o un doppio clic, anche senza matita) --- */
+function correggiSiNo(si) {
+  if (!rev.vista?.correggibile) return;
+  rev.correggi = si;
+  if (!si) rev.modifica = null;
+  $("#correggi-testo").setAttribute("aria-pressed", String(si));
+  disegnaRevisione();
+}
+function aggiornaCorreggo() {
+  const box = $("#correggo");
+  box.hidden = !rev.correggi;
+  if (!rev.correggi) return;
+  box.replaceChildren(icona("matita"), el("span", {}, t(rev.modifica == null ? "testo.correggo" : "testo.correggo_uno")),
+    el("button", { class: "btn primario", onclick: () => correggiSiNo(false) }, t("testo.fine")));
+}
+function iniziaModifica(k) {
+  const aperto = $("#scritto .modifica .frase");
+  if (aperto && rev.modifica !== k && aperto.textContent.trim() !== testoDel(rev.vista.paragrafi[rev.modifica]).trim()) return aperto.focus();  // prima salva o annulla
+  if (rev.modifica === k) return;
+  rev.correggi = true; rev.modifica = k;
+  $("#correggi-testo").setAttribute("aria-pressed", "true");
+  disegnaRevisione();
+  const campo = $("#scritto .modifica .frase");
+  if (campo) {
+    campo.focus();
+    const r = document.createRange(); r.selectNodeContents(campo); r.collapse(false);
+    getSelection().removeAllRanges(); getSelection().addRange(r);
+  }
+}
+function riquadroModifica(par, k, chi) {
+  const salva = () => salvaModifica(k, campo.textContent);
+  const campo = el("span", { class: "frase", contenteditable: "plaintext-only", spellcheck: "true", role: "textbox", "aria-multiline": "true",
+    "aria-label": t("testo.modifica", { ora: par.inizio != null ? orarioTesto(par.inizio) : "" }),
+    onkeydown: (e) => {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); salva(); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); annullaModifica(); }
+    } }, testoDel(par));
+  return el("div", { class: "modifica", "data-k": k },
+    el("p", {}, par.inizio != null && el("span", { class: "orario" }, orarioTesto(par.inizio)), chi, campo),
+    el("div", { class: "modifica-azioni" },
+      el("button", { class: "btn primario", onclick: salva }, t("testo.salva")),
+      el("button", { class: "btn", onclick: annullaModifica }, t("testo.annulla")),
+      el("span", { class: "tenue" }, t("testo.tasti_modifica"))));
+}
+function annullaModifica() { rev.modifica = null; disegnaRevisione(); }
+function salvaModifica(k, nuovo) {
+  const par = rev.vista.paragrafi[k];
+  nuovo = nuovo.replace(/\s+/g, " ").trim();
+  if (nuovo === testoDel(par).replace(/\s+/g, " ").trim()) return annullaModifica();
+  return correggiTesto([[par.inizio, par.fine, nuovo]], t("testo.corretto"));
+}
+async function correggiTesto(modifiche, messaggio) {
+  const vista = rev.vista;
+  const r = await api.correggi(vista.id, modifiche);
+  return dopoCorrezione(vista, r, messaggio, true);
+}
+async function annullaCorrezione() {
+  const vista = rev.vista;
+  if (!vista) return;
+  dopoCorrezione(vista, await api.annulla_correzione(vista.id), t("testo.rimesso"), false);
+}
+function dopoCorrezione(vista, r, messaggio, annullabile) {
+  if (rev.vista !== vista) return false;
+  if (!r.ok) {
+    rev.esito = { testo: t("testo.errore_correzione", { messaggio: r.messaggio || "" }), annullabile: false };
+    disegnaPiedeTesto(voceDelTesto());
+    return false;
+  }
+  dimentica(vista.id); revisioni.set(vista.id, r.revisione);
+  Object.assign(vista, { paragrafi: r.revisione.paragrafi, incerti: r.revisione.incerti });
+  rev.modifica = null;
+  rev.esito = { testo: messaggio, annullabile };
+  annuncia(messaggio);
+  disegnaRevisione();
+  return true;
+}
+
+/* --- riascoltare: dal paragrafo in poi, a pezzi di qualche minuto in MP3 (ponte.ascolta) --- */
+const suono = { audio: null, url: null, id: null, k: null, da: 0, pezzo: 300, durata: 0, suona: false, carica: false, errore: "",
+  velocita: 1, nodo: null, parti: null };
+const VELOCITA = [1, 1.25, 1.5, 2, 0.75];
+function audio() {
+  if (!suono.audio) {
+    const a = new Audio();
+    a.addEventListener("timeupdate", tempoAudio);
+    a.addEventListener("ended", () => (suono.da + suono.pezzo < suono.durata - 0.5 ? caricaDa(suono.da + suono.pezzo) : fermaAlFondo()));
+    a.addEventListener("play", () => { suono.suona = true; aggiornaLettore(); });
+    a.addEventListener("pause", () => { suono.suona = false; aggiornaLettore(); });
+    suono.audio = a;
+  }
+  return suono.audio;
+}
+function ascolta(k) {
+  const vista = rev.vista, par = vista?.paragrafi[k];
+  if (!par || par.inizio == null) return;
+  if (suono.id === vista.id && suono.k === k && suono.url) return void (suono.suona ? suono.audio.pause() : suono.audio.play());
+  suono.id = vista.id; suono.k = k; suono.durata = vista.durata || suono.durata;
+  disegnaRevisione();
+  suono.nodo?.scrollIntoView({ block: "nearest", behavior: calmo() ? "auto" : "smooth" });
+  caricaDa(par.inizio);
+}
+async function caricaDa(sec) {
+  const id = suono.id;
+  suono.carica = true; suono.errore = ""; aggiornaLettore();
+  const r = await api.ascolta(id, sec);
+  if (suono.id !== id) return;
+  suono.carica = false;
+  if (!r.ok) { suono.errore = t("testo.audio_errore", { messaggio: r.messaggio || "" }); return aggiornaLettore(); }
+  const byte = Uint8Array.from(atob(r.audio), (c) => c.charCodeAt(0));
+  if (suono.url) URL.revokeObjectURL(suono.url);
+  suono.url = URL.createObjectURL(new Blob([byte], { type: r.tipo || "audio/mpeg" }));
+  Object.assign(suono, { da: r.da, pezzo: r.pezzo, durata: r.durata || suono.durata });
+  const a = audio();
+  a.src = suono.url; a.playbackRate = suono.velocita;
+  try { await a.play(); } catch { aggiornaLettore(); }
+}
+function tempoAudio() {
+  const ora = suono.da + suono.audio.currentTime, vista = rev.vista;
+  if (vista && vista.id === suono.id) {
+    let k = 0;
+    vista.paragrafi.forEach((par, i) => { if (par.inizio != null && par.inizio <= ora + 0.05) k = i; });
+    if (k !== suono.k && rev.modifica == null) segui(k);
+  }
+  aggiornaLettore();
+}
+/* il paragrafo che si sente: evidenziato, con il lettore sotto; il testo lo segue se lo si stava guardando */
+function segui(k) {
+  const prima = $(`#scritto p[data-k="${suono.k}"]`), dopo = $(`#scritto p[data-k="${k}"]`);
+  const visto = prima && inVistaNelTesto(prima);
+  suono.k = k;
+  if (!dopo) return disegnaRevisione();
+  prima?.classList.remove("suona");
+  prima?.querySelector(".ascolta use")?.setAttribute("href", "#i-avvia");
+  dopo.classList.add("suona");
+  dopo.after(lettore());
+  if (visto) dopo.scrollIntoView({ block: "nearest", behavior: calmo() ? "auto" : "smooth" });
+  aggiornaLettore();
+}
+function inVistaNelTesto(n) {
+  const a = n.getBoundingClientRect(), b = $("#scritto").getBoundingClientRect();
+  return a.bottom > b.top && a.top < b.bottom;
+}
+function salta(sec) {
+  sec = Math.max(0, Math.min(sec, Math.max(0, suono.durata - 1)));
+  if (suono.url && sec >= suono.da && sec < suono.da + suono.pezzo) suono.audio.currentTime = sec - suono.da;
+  else caricaDa(sec);
+}
+function fermaAlFondo() { suono.suona = false; aggiornaLettore(); }
+function smetti() {
+  if (suono.audio) { suono.audio.pause(); suono.audio.removeAttribute("src"); suono.audio.load(); }
+  if (suono.url) URL.revokeObjectURL(suono.url);
+  Object.assign(suono, { id: null, k: null, url: null, suona: false, carica: false, errore: "" });
+  suono.nodo?.remove();
+  $$("#scritto p.suona").forEach((p) => { p.classList.remove("suona"); p.querySelector(".ascolta use")?.setAttribute("href", "#i-avvia"); });
+}
+function lettore() {
+  if (!suono.nodo) {
+    const gioca = el("button", { class: "lettore-gioca", onclick: () => { if (!suono.url) return; suono.suona ? suono.audio.pause() : suono.audio.play(); } }, icona("pausa"));
+    const tempo = el("span", { class: "lettore-tempo" });
+    const pista = el("div", { class: "lettore-pista", role: "slider", tabindex: 0, "aria-label": t("testo.posizione"), "aria-valuemin": 0,
+      onclick: (e) => { const r = pista.getBoundingClientRect(); salta(((e.clientX - r.left) / r.width) * suono.durata); },
+      onkeydown: (e) => {
+        const passo = { ArrowLeft: -5, ArrowRight: 5, PageDown: -30, PageUp: 30 }[e.key];
+        if (passo) { e.preventDefault(); salta(suono.da + (suono.audio?.currentTime || 0) + passo); }
+      } }, el("i"));
+    const totale = el("span", { class: "lettore-tempo tenue" });
+    const vel = el("button", { class: "lettore-vel", "data-spiega": t("testo.velocita"), onclick: () => {
+      suono.velocita = VELOCITA[(VELOCITA.indexOf(suono.velocita) + 1) % VELOCITA.length];
+      if (suono.audio) suono.audio.playbackRate = suono.velocita;
+      aggiornaLettore();
+    } });
+    const chiudi = el("button", { class: "mini", "aria-label": t("testo.smetti"), "data-spiega": t("testo.smetti"), onclick: smetti }, icona("x"));
+    const nota = el("span", { class: "lettore-nota", role: "status" });
+    suono.nodo = el("div", { class: "lettore" }, gioca, tempo, pista, totale, nota, vel, chiudi);
+    suono.parti = { gioca, tempo, pista, totale, vel, nota };
+  }
+  aggiornaLettore();
+  return suono.nodo;
+}
+function aggiornaLettore() {
+  if (!suono.parti) return;
+  const x = suono.parti, ora = suono.da + (suono.audio?.currentTime || 0);
+  x.gioca.querySelector("use").setAttribute("href", suono.suona ? "#i-pausa" : "#i-avvia");
+  x.gioca.setAttribute("aria-label", t(suono.suona ? "testo.pausa" : "testo.riprendi"));
+  x.tempo.textContent = orarioTesto(ora);
+  x.totale.textContent = suono.durata ? orarioTesto(suono.durata) : "";
+  x.pista.firstChild.style.width = suono.durata ? `${Math.min(100, (ora / suono.durata) * 100)}%` : "0";
+  x.pista.setAttribute("aria-valuemax", String(Math.round(suono.durata || 0)));
+  x.pista.setAttribute("aria-valuenow", String(Math.round(ora)));
+  x.pista.setAttribute("aria-valuetext", orarioTesto(ora));
+  x.vel.textContent = `${decimale(suono.velocita, suono.velocita % 1 ? 2 : 0).replace(/([.,]\d)0$/, "$1")}×`;
+  x.vel.setAttribute("aria-label", `${t("testo.velocita")}: ${x.vel.textContent}`);
+  x.nota.textContent = suono.errore || (suono.carica ? t("testo.preparo_audio") : "");
+  const nota = !!x.nota.textContent;
+  x.nota.hidden = !nota; x.pista.hidden = x.totale.hidden = nota;
+  const p = suono.k != null ? $(`#scritto p[data-k="${suono.k}"] .ascolta use`) : null;
+  p?.setAttribute("href", suono.suona ? "#i-pausa" : "#i-avvia");
 }
 
 /* --- modelli -------------------------------------------------------------------------------------------------------- */
@@ -1594,7 +2016,7 @@ window.calam = {
         const prima = stato.voci[i].stato;
         stato.voci[i] = { ...stato.voci[i], ...e.voce };
         if (e.voce.stato !== "corso") parziali.delete(e.voce.id);
-        if (e.voce.stato === "fatto" && prima !== "fatto") { testi.delete(e.voce.id); annuncia(t("annuncio.trascritto", { nome: e.voce.nome })); }
+        if (e.voce.stato === "fatto" && prima !== "fatto") { dimentica(e.voce.id); annuncia(t("annuncio.trascritto", { nome: e.voce.nome })); }
         if (e.voce.stato === "errore" && prima !== "errore") annuncia(`${e.voce.nome}: ${motivo(e.voce)}`);
         if (e.voce.stato === "fatto" && e.voce.avviso) annuncia(`${e.voce.nome}: ${t(`avviso.${e.voce.avviso}`)}`);
       }
@@ -1642,12 +2064,17 @@ function collega() {
   $("#torna").addEventListener("click", () => allarga(false));
   $("#persone-testo").addEventListener("click", () => { const v = voceDelTesto(); if (!v) return; if (personeDi === v.id) chiudiPersone(); else apriPersone(v.id); });
   $("#copia-testo").addEventListener("click", (e) => { const v = voceDelTesto(); if (v && v.stato === "fatto") copia(v.id, e.currentTarget); });
+  $("#cerca-testo").addEventListener("click", () => (rev.aperta ? chiudiCerca() : apriCerca()));
+  $("#correggi-testo").addEventListener("click", () => correggiSiNo(!rev.correggi));
+  document.addEventListener("keydown", (e) => {  // Ctrl+F: cerca nel testo che si sta guardando
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "f" && rev.vista && !$("#schermo-coda").hidden) { e.preventDefault(); apriCerca(); }
+  });
   $("#ben-vai").addEventListener("click", primaChiedi(benVai));
   $("#ben-salta").addEventListener("click", primaChiedi(chiudiBenvenuto));
   $("#ben-esperto").addEventListener("click", primaChiedi(() => { imposta("modalita", "esperto"); chiudiBenvenuto(); vai("modelli"); }));
   $("#tel-dialogo").addEventListener("cancel", (e) => e.preventDefault());  // è una scelta: Esc non la salta
   $("#apri-modelli").addEventListener("click", () => stato.modelli && api.apri(stato.modelli.cartella));
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { nascondiSpiega(); if (stato.allargato) allarga(false); } });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.defaultPrevented) { nascondiSpiega(); if (stato.allargato) allarga(false); } });
 
   // spiegazioni: al passaggio del mouse o quando l'elemento prende il fuoco con la tastiera
   document.addEventListener("mouseover", (e) => {
@@ -1805,6 +2232,43 @@ function provaApi(p) {
     [618, 0, "Sì, adesso ti sentiamo bene."], [624, 2, "Perfetto. Allora vi spiego il progetto dall'inizio, così ci capiamo sui costi."],
     [655, 1, "Va bene, intanto io prendo appunti e poi li giro a tutti."]].map(([inizio, persona, testo]) => ({ inizio, fine: inizio + 5, persona, testo }));
   const storiaCambi = [];
+  // il testo da rivedere nel pannello (revisione.py): paragrafi con orari, due tratti incerti
+  const LEZIONE = info.lingua_app === "en" ? [
+    [0, "Good morning everyone. Today we pick up fire safety systems again and see how to choose the right detector for each room."],
+    [72, "First a practical note: last week's slides are on the course portal, with the exercises prepared by Professor Ferrari."],
+    [125, "The optical smoke detector works well in offices and corridors, where a fire almost always starts slowly and with a lot of smoke."],
+    [220, "In kitchens a heat detector is used instead, because steam would set the alarm off all the time, ", "with a threshold of sixty-eight degrees", " as a rule."],
+    [318, "We cover the standard on Thursday with Ferrari: today it is enough to know it sets the distance between one detector and the next."],
+    [412, "One last thing: the group project. Groups ", "of four people at most", ", and the names go to Ferrari by Friday."],
+  ] : [
+    [0, "Buongiorno a tutti. Oggi riprendiamo il discorso sui sistemi antincendio e vediamo come si sceglie il rivelatore giusto per ogni ambiente."],
+    [72, "Prima una cosa pratica: le slide della lezione scorsa sono sul portale, insieme agli esercizi che ha preparato il professor Ferrari."],
+    [125, "Il rivelatore di fumo ottico va bene negli uffici e nei corridoi, dove un incendio parte quasi sempre lento e con tanto fumo."],
+    [220, "Nelle cucine invece si usa quello termico, perché il vapore farebbe scattare l'allarme di continuo, ", "con una soglia di sessantotto gradi", " di solito."],
+    [318, "Della norma parliamo giovedì con Ferrari: oggi ci basta sapere che fissa le distanze tra un rivelatore e l'altro."],
+    [412, "Ultima cosa: il progetto di gruppo. Gruppi ", "di massimo quattro persone", ", e i nomi vanno mandati a Ferrari entro venerdì."],
+  ];
+  const nomiFinti = [null, null, null, null, null, null];
+  const riviste = new Map(), primaDi = new Map();
+  const conta = (par) => par.reduce((n, x, k) => n + (x.pezzi.some((y) => y[1]) && !(k && par[k - 1].pezzi.at(-1)[1] && x.pezzi[0][1]) ? 1 : 0), 0);
+  const rivista = (id) => {
+    if (!riviste.has(id)) riviste.set(id, LEZIONE.map(([inizio, ...pezzi], k) => ({ inizio, fine: inizio + 60, persona: null,
+      chi: prova === "persone" ? `${persone.parola} ${(k % 3) + 1}` : nomiFinti[k], pezzi: pezzi.map((x, j) => [x, j === 1]) })));
+    const paragrafi = riviste.get(id);
+    return { paragrafi, incerti: conta(paragrafi) };
+  };
+  let silenzio = null;  // un minuto muto, per provare il lettore senza audio vero
+  const muto = () => {
+    if (silenzio) return silenzio;
+    const n = 8000 * 60, b = new Uint8Array(44 + n), d = new DataView(b.buffer);
+    [..."RIFF"].forEach((c, i) => (b[i] = c.charCodeAt(0))); d.setUint32(4, 36 + n, true);
+    [..."WAVEfmt "].forEach((c, i) => (b[8 + i] = c.charCodeAt(0)));
+    d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 8000, true); d.setUint32(28, 8000, true);
+    d.setUint16(32, 1, true); d.setUint16(34, 8, true); [..."data"].forEach((c, i) => (b[36 + i] = c.charCodeAt(0))); d.setUint32(40, n, true);
+    b.fill(128, 44);
+    let x = ""; for (let i = 0; i < b.length; i += 8192) x += String.fromCharCode(...b.subarray(i, i + 8192));
+    return (silenzio = btoa(x));
+  };
   const cambiaFinto = (inizio, persona) => { const par = persone.paragrafi.find((x) => x.inizio === inizio); if (par) { storiaCambi.push([par, par.persona]); par.persona = persona; } persone.cambi = storiaCambi.length; return fai({ ok: true, riscritti: 1, mancano: 0, persone }); };
   const testoPersone = "Persona 1: Allora, partiamo dai tempi di consegna: la proposta è chiudere entro fine gennaio con una prima versione da far provare a tre persone.\n\nPersona 2: Poi la parte sui costi, che rivediamo la settimana prossima con i numeri veri.\n\nPersona 3: Scusate, mi sentite adesso? Avevo le cuffie che non andavano.\n\nPersona 1: Sì, adesso ti sentiamo bene.\n";
   if (info.lavora) setTimeout(() => {
@@ -1815,6 +2279,15 @@ function provaApi(p) {
     stato_iniziale: () => fai(info), imposta: (chiave, valore) => { if (chiave === "lingue") modelli.servono = servono(); return fai(true); },
     scegli_file: () => fai([]), aggiungi: () => fai([]),
     togli: () => fai(true), modelli: () => fai(modelli), testo: () => fai(prova === "persone" ? testoPersone : testo),
+    revisione: (id) => fai(rivista(id)),
+    correggi: (id, modifiche) => {
+      const par = rivista(id).paragrafi;
+      primaDi.set(id, JSON.parse(JSON.stringify(par)));
+      for (const [inizio, , testo] of modifiche) { const x = par.find((y) => y.inizio === inizio); if (x) x.pezzi = [[testo, false]]; }
+      return fai({ ok: true, riscritti: 3, mancano: 0, revisione: rivista(id) });
+    },
+    annulla_correzione: (id) => { if (primaDi.has(id)) riviste.set(id, primaDi.get(id)); primaDi.delete(id); return fai({ ok: true, riscritti: 3, mancano: 0, revisione: rivista(id) }); },
+    ascolta: (id, da) => new Promise((ok) => setTimeout(() => ok({ ok: true, da, pezzo: 60, durata: voci.find((v) => v.id === id)?.durata || 600, audio: muto(), tipo: "audio/wav" }), 250)),
     persone: () => fai(persone), imposta_persone: (id, nomi, uniti) => { Object.assign(persone, { nomi, uniti }); return fai({ ok: true, riscritti: 1, mancano: 0 }); },
     cambia_persona: (id, inizio, fine, persona) => cambiaFinto(inizio, persona),
     annulla_cambio: () => { const x = storiaCambi.pop(); if (x) x[0].persona = x[1]; persone.cambi = storiaCambi.length; return fai({ ok: true, riscritti: 1, mancano: 0, persone }); }, apri: () => fai(true), mostra_nella_cartella: () => fai(true),

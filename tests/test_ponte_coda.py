@@ -377,6 +377,59 @@ class TestCoda(Base):
         self.assertEqual([t for t, _ in self.notifiche], ["Trascritto: due.mp3", "Coda finita"])
 
 
+class TestRevisione(Base):
+    def fatto(self):
+        p = self.ponte()
+        id_ = p.aggiungi(self.file("lezione.mp3"))[0]["id"]
+        finito = self.aspetta(p)
+        p.trascrivi()
+        self.assertTrue(finito.wait(10))
+        return p, id_, p.stato_iniziale()["voci"][0]
+
+    def test_correggere_annullare_e_riascoltare(self):
+        p, id_, voce = self.fatto()
+        uscita = Path(voce["uscite"][0])
+        prima = uscita.read_text(encoding="utf-8")
+        r = p.revisione(id_)
+        self.assertEqual((r["paragrafi"][0]["inizio"], r["paragrafi"][-1]["fine"]), (0.0, 120.0))
+        self.assertIsNone(r["paragrafi"][0]["chi"])
+        self.assertEqual(r["incerti"], 0)
+
+        # come «Sostituisci» nel pannello: il paragrafo intero, con la parola cambiata
+        par = r["paragrafi"][0]
+        nuovo = "".join(x[0] for x in par["pezzi"]).replace("Frase 2 in None.", "Frase due, corretta a mano.")
+        esito = p.correggi(id_, [[par["inizio"], par["fine"], nuovo]])
+        self.assertTrue(esito["ok"])
+        self.assertIn("Frase due, corretta a mano.", "".join(x[0] for x in esito["revisione"]["paragrafi"][0]["pezzi"]))
+        testo = uscita.read_text(encoding="utf-8")
+        self.assertIn("Frase due, corretta a mano.", testo)
+        self.assertNotIn("Frase 2 in", testo)
+        self.assertIn("Frase 1 in", testo)
+        self.assertFalse(testo.startswith("Persona"))  # senza «Chi parla» niente nomi davanti
+
+        esito = p.annulla_correzione(id_)
+        self.assertTrue(esito["ok"])
+        self.assertEqual(uscita.read_text(encoding="utf-8").strip(), prima.strip())
+        self.assertEqual(p.annulla_correzione(id_)["codice"], "nessuno")  # una correzione indietro, non di più
+        self.assertFalse(p.correggi(id_, [[500.0, 600.0, "niente"]])["ok"])  # fuori dal file
+
+        from unittest import mock
+        with mock.patch.object(modulo_ponte.audio, "pezzo_mp3", return_value=b"ID3mp3") as pezzo:
+            a = p.ascolta(id_, 42)
+        pezzo.assert_called_once()
+        self.assertEqual((a["ok"], a["da"], a["durata"]), (True, 42.0, 60.0))
+        self.assertEqual(a["audio"], "SUQzbXAz")
+        self.assertEqual(p.ascolta("nessuno", 0)["codice"], "nessuno")
+
+        archivio = Path(voce["archivio"])
+        p.correggi(id_, [[0.0, 40.0, "Una."]])
+        self.assertTrue(archivio.with_name(archivio.stem + ".prima.json").exists())
+        p.svuota_fatti()  # la riga se ne va, e con lei le parole e la copia per «Annulla»
+        self.assertFalse(archivio.exists())
+        self.assertFalse(archivio.with_name(archivio.stem + ".prima.json").exists())
+        self.assertIsNone(p.revisione(id_))
+
+
 class Riconoscitore:
     """Due persone: la prima parla fino a 40 secondi, poi la seconda."""
     def chi_parla(self, audio, avanzamento=None):

@@ -101,16 +101,21 @@ def _unita(segmenti: list[Segmento]) -> list[Parola]:
 def blocchi(segmenti: list[Segmento], lingua: str = "") -> list[Blocco]:
     """Paragrafi di parlato: si chiudono a una pausa, o a una fine di frase quando sono già lunghi."""
     sep = separatore(lingua)
-    risultato: list[Blocco] = []
+    return [Blocco(g[0].inizio, g[-1].fine, sep.join(p.testo for p in g), g[0].persona)
+            for g in raggruppa(_unita(segmenti))]
+
+
+def raggruppa(unita: list[Parola]) -> list[list[Parola]]:
+    """Le parole (o i segmenti senza parole) divise nei paragrafi di `blocchi`, con gli stessi oggetti."""
+    risultato: list[list[Parola]] = []
     corrente: list[Parola] = []
 
     def chiudi() -> None:
         if corrente:
-            risultato.append(Blocco(corrente[0].inizio, corrente[-1].fine, sep.join(p.testo for p in corrente),
-                                    corrente[0].persona))
+            risultato.append(list(corrente))
             corrente.clear()
 
-    for u in _unita(segmenti):
+    for u in unita:
         if corrente and u.persona != corrente[-1].persona:
             chiudi()  # parla un'altra persona: paragrafo nuovo
         if corrente:
