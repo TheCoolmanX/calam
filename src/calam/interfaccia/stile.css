@@ -302,6 +302,8 @@ h3 { font: 700 15px/1.3 var(--testo-font); }
 .levetta i { display: block; width: 20px; height: 20px; border-radius: 50%; background: var(--foglio); box-shadow: var(--ombra-piccola); transition: transform .22s cubic-bezier(.16, 1, .3, 1); }
 .levetta[aria-checked="true"] { background: var(--inchiostro); border-color: var(--inchiostro); }
 .levetta[aria-checked="true"] i { transform: translateX(20px); background: var(--sul-inchiostro); }
+/* nel tema scuro il pallino della levetta spenta si confonderebbe con il binario */
+:root[data-tema="scuro"] .levetta[role="switch"]:not([aria-checked="true"]) i, :root[data-tema="scuro"] .opz-levetta:not([aria-checked="true"]) .levetta i { background: var(--tenue); }
 select { font: inherit; color: inherit; }
 .tendina {
   appearance: none; flex: none; max-width: 260px; padding: 8px 34px 8px 12px; border-radius: var(--raggio-piccolo); border: 1px solid var(--filo-forte);

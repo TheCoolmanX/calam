@@ -156,16 +156,16 @@ function disegnaOpzioni() {
         icona("persone"), t("imp.chi_parla")),
       el("button", { class: "collegamento piccolo", id: "opz-scarica", onclick: () => accoda("sortformer", "scarica") }, t("opz.scarica")),
       el("span", { class: "tenue opz-stato", id: "opz-stato" }),
-      // parola per parola: una levetta spenta di base, perché il testo pulito è quello che conviene quasi sempre
-      el("button", { class: "opz-levetta", id: "opz-parola", role: "switch", "data-spiega": t("imp.pulita.no.spiega"), onclick: () => imposta("pulita", !stato.info.pulita) },
-        el("span", { class: "levetta", "aria-hidden": "true" }, el("i")), t("imp.pulita.no")));
+      // testo pulito: una levetta accesa di base (spenta, Calam scrive parola per parola)
+      el("button", { class: "opz-levetta", id: "opz-pulito", role: "switch", "data-spiega": t("opz.pulito.spiega"), onclick: () => imposta("pulita", !stato.info.pulita) },
+        el("span", { class: "levetta", "aria-hidden": "true" }, el("i")), t("opz.pulito")));
   }
   const ferme = !!stato.lavora;
   box.classList.toggle("ferme", ferme);
   box.title = ferme ? t("opz.ferme") : "";
   $$("button", box).forEach((b) => (b.disabled = ferme));
   $$("#opz-formati button").forEach((b) => b.setAttribute("aria-pressed", String(i.formati.includes(b.dataset.valore))));
-  $("#opz-parola").setAttribute("aria-checked", String(!i.pulita));
+  $("#opz-pulito").setAttribute("aria-checked", String(!!i.pulita));
   $("#opz-chi").setAttribute("aria-pressed", String(!!i.chi_parla));
   // chi parla acceso senza il modello: lo si scarica da qui
   const r = stato.modelli?.righe.find((x) => x.nome === "sortformer");

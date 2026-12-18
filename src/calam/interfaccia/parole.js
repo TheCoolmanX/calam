@@ -8,7 +8,8 @@ const PAROLE = { it: {}, en: {} };
 PAROLE.it = {
   // chi parla
   "imp.chi_parla": "Chi parla", "imp.chi_parla.testo": "Riconosce le persone che parlano, fino a quattro, e scrive il nome davanti a quello che dicono: «Persona 1: …». Poi puoi dare i nomi veri. Serve un modello da 471 MB.",
-  "opz.titolo": "Cosa salvare", "opz.titolo.spiega": "Il testo (.txt) si salva sempre, accanto all'audio e con lo stesso nome. Qui scegli cosa aggiungere.", "opz.orari": "Orari", "opz.srt": "Sottotitoli", "opz.scarica": "Scarica (471 MB)",
+  "opz.titolo": "Cosa salvare", "opz.titolo.spiega": "Il testo (.txt) si salva sempre, accanto all'audio e con lo stesso nome. Qui scegli cosa aggiungere.", "opz.orari": "Orari", "opz.srt": "Sottotitoli", "opz.pulito": "Testo pulito",
+  "opz.pulito.spiega": "Acceso, toglie «ehm», parole ripetute e frasi riprese da capo. Spento, scrive parola per parola tutto quello che viene detto. Vale per Cohere e Cohere nano: Whisper e Parakeet scrivono sempre allo stesso modo.", "opz.scarica": "Scarica (471 MB)",
   "opz.orari.spiega": "Salva anche un file .txt in cui ogni paragrafo comincia con l'orario, per ritrovare il punto nella registrazione (riunione - orari.txt).",
   "opz.srt.spiega": "Salva anche un file di sottotitoli .srt, da aprire insieme al video (riunione.srt).",
   "opz.chi_parla.spiega": "Riconosce le persone che parlano, fino a quattro, e in tutti i file scrive il nome davanti a quello che dicono: «Persona 1: …». Quando il file è fatto puoi dare i nomi veri e unire due persone che sono la stessa.",
@@ -298,7 +299,8 @@ PAROLE.it = {
 PAROLE.en = {
   // who speaks
   "imp.chi_parla": "Who speaks", "imp.chi_parla.testo": "Recognises the people speaking, up to four, and writes the name before what they say: \u201cSpeaker 1: \u2026\u201d. Then you can give the real names. Needs a 471 MB model.",
-  "opz.titolo": "What to save", "opz.titolo.spiega": "The text (.txt) is always saved, next to the audio and with the same name. Here you choose what to add.", "opz.orari": "Times", "opz.srt": "Subtitles", "opz.scarica": "Download (471 MB)",
+  "opz.titolo": "What to save", "opz.titolo.spiega": "The text (.txt) is always saved, next to the audio and with the same name. Here you choose what to add.", "opz.orari": "Times", "opz.srt": "Subtitles", "opz.pulito": "Clean text",
+  "opz.pulito.spiega": "On, it removes \"uh\", repeated words and restarted sentences. Off, it writes everything that is said, word for word. Applies to Cohere and Cohere nano: Whisper and Parakeet always write the same way.", "opz.scarica": "Download (471 MB)",
   "opz.orari.spiega": "Also saves a .txt file where each paragraph starts with its time, to find that point in the recording (meeting - orari.txt).",
   "opz.srt.spiega": "Also saves a .srt subtitle file, to open together with the video (meeting.srt).",
   "opz.chi_parla.spiega": "Recognises the people speaking, up to four, and in every file writes the name before what they say: \u201cSpeaker 1: \u2026\u201d. When the file is done you can give the real names and merge two speakers who are the same person.",
