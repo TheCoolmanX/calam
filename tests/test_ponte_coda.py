@@ -465,6 +465,8 @@ class TestImpostazioni(Base):
             fatto.set()
         p = self.ponte(ultima_versione=lambda: nuova, scarica_aggiornamento=scarica, installa=installa,
                        calam_installata=lambda: Path("C:/Programmi/Calam/Calam.exe"))
+        uscite = []
+        p._esci = uscite.append   # altrimenti dopo 8 secondi chiuderebbe i test a metà, senza errori
         self.assertEqual(p.aggiorna_ora()["codice"], "scarico")
         self.assertTrue(fatto.wait(5))
         self.assertEqual(installati, [("Calam-9.0.0-installa.exe", "Calam.exe")])

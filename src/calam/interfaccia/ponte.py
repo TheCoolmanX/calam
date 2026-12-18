@@ -479,7 +479,12 @@ class Ponte:
             time.sleep(1)
             self._finestra.destroy()
             # l'installer aspetta che Calam sia chiusa del tutto: se un filo la tiene in vita, si chiude comunque
-            threading.Timer(8, os._exit, args=(0,)).start()
+            threading.Timer(8, self._esci, args=(0,)).start()
+
+    @staticmethod
+    def _esci(codice: int) -> None:
+        """Chiude il processo anche se un filo lo tiene in vita (dopo l'aggiornamento). Nei test si sostituisce."""
+        os._exit(codice)
 
     def apri_pagina_rilasci(self) -> bool:
         webbrowser.open(servizi.PAGINA_RILASCI)
