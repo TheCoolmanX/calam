@@ -680,3 +680,132 @@ tbody tr.in-vista td:last-child { border-radius: 0 10px 10px 0; }
 .piede-esito { color: var(--ok); }
 :root[data-tema="scuro"] .piede-esito { color: var(--testo); }
 @media (prefers-reduced-motion: reduce) { .scritto .incerto.lampo { animation: none; } .scritto p.da-correggere { transition: none; } }
+
+/* --- registrazioni (app.js, «registrazioni») ------------------------------------------------------------------------ */
+:root { --ceralacca: #a8382a; --ceralacca-scura: #82261b; --ceralacca-viva: #ff6b55; }
+:root[data-tema="scuro"] { --ceralacca: #e0644f; --ceralacca-scura: #b8452f; }
+
+/* nella barra in alto, mentre si registra: un pallino che pulsa e il tempo */
+.reg-nav { display: inline-flex; align-items: center; gap: 6px; margin-left: 2px; padding: 2px 9px 2px 7px; border-radius: 99px; background: rgb(0 0 0 / .28); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; }
+.reg-nav[hidden] { display: none; }
+.reg-nav i { width: 7px; height: 7px; border-radius: 50%; background: var(--ceralacca-viva); animation: pulsa 1.6s ease-in-out infinite; }
+.reg-nav.pausa i { animation: none; background: var(--legno-tenue); }
+@keyframes pulsa { 0%, 100% { box-shadow: 0 0 0 0 rgb(255 107 85 / .55); } 60% { box-shadow: 0 0 0 5px rgb(255 107 85 / 0); } }
+
+.reg-griglia { display: grid; grid-template-columns: minmax(340px, 410px) minmax(0, 1fr); gap: 18px; flex: 1; min-height: 0; }
+.reg-studio { display: flex; align-items: center; justify-content: center; padding: 28px 28px 22px; overflow: auto; }
+.reg-fermo, .reg-acceso { width: 100%; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.reg-errore { width: 100%; text-align: left; margin: 0 0 18px; font-size: 13px; }
+
+/* il tasto: ceralacca che respira piano; premuto, il cuore diventa quadrato */
+.reg-tasto { position: relative; width: 116px; height: 116px; border-radius: 50%; border: 0; background: none; display: grid; place-items: center; cursor: pointer; }
+.reg-alone { position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--ceralacca) 35%, transparent);
+  background: radial-gradient(circle, color-mix(in srgb, var(--ceralacca) 20%, transparent) 42%, transparent 70%); animation: respira 3.2s ease-in-out infinite; }
+@keyframes respira { 0%, 100% { transform: scale(1); opacity: .85; } 50% { transform: scale(1.07); opacity: 1; } }
+.reg-cuore { width: 66px; height: 66px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--ceralacca) 68%, #fff), var(--ceralacca) 55%, var(--ceralacca-scura));
+  box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--ceralacca) 80%, transparent), inset 0 -3px 6px rgb(0 0 0 / .18);
+  transition: border-radius .35s cubic-bezier(.3, 1.4, .5, 1), width .35s cubic-bezier(.3, 1.4, .5, 1), height .35s cubic-bezier(.3, 1.4, .5, 1), transform .15s; }
+.reg-tasto:hover .reg-cuore { transform: scale(1.05); }
+.reg-tasto:active .reg-cuore { transform: scale(.94); }
+.reg-tasto:focus-visible { outline: 2px solid var(--quercia); outline-offset: 4px; }
+.reg-tasto.parte .reg-cuore { width: 44px; height: 44px; border-radius: 12px; }
+.reg-tasto.parte .reg-alone { animation-duration: .9s; }
+.reg-tasto-scritta { font: 27px/1.1 var(--titoli); margin-top: 14px; }
+.reg-sotto-tasto { margin: 6px 0 22px; font-size: 13.5px; }
+
+.reg-scelte { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 15px; text-align: left; padding-top: 20px; border-top: 1px solid var(--filo); }
+.reg-scelta { display: grid; gap: 7px; }
+.reg-etichetta { font-size: 11.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--tenue); }
+.reg-segmenti { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; gap: 3px; border-radius: 12px; background: var(--riga-attiva); border: 1px solid var(--filo); }
+.reg-segmenti button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 12px; border: 0; border-radius: 9px; background: none; font-size: 13px; font-weight: 700; color: var(--testo-2); white-space: nowrap; transition: background .2s, color .2s, box-shadow .2s; }
+.reg-segmenti button:hover { color: var(--testo); }
+.reg-segmenti .icona { width: 16px; height: 16px; }
+.reg-segmenti .piu { margin: 0 -3px; color: var(--tenue); }
+.reg-segmenti button[aria-checked="true"] { background: var(--foglio); color: var(--testo); box-shadow: var(--ombra-piccola), 0 0 0 1px var(--filo-forte); }
+.reg-tendina { position: relative; display: flex; align-items: center; gap: 9px; height: 42px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--filo-forte); background: var(--foglio); }
+.reg-tendina:focus-within { border-color: var(--inchiostro); }
+.reg-tendina > .icona { width: 16px; height: 16px; color: var(--tenue); flex: none; }
+.reg-tendina-sel { flex: 1; width: 0; min-width: 0; height: 100%; border: 0; background: none; outline: none; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--testo); text-overflow: ellipsis; cursor: pointer; }
+.reg-tendina-sel option { background: var(--foglio); color: var(--testo); }
+.reg-mic-livello { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; flex: none; }
+.reg-mic-livello i { width: 3px; border-radius: 2px; background: var(--onda-vuota); transition: background .12s; }
+.reg-mic-livello i:nth-child(1) { height: 30%; } .reg-mic-livello i:nth-child(2) { height: 45%; } .reg-mic-livello i:nth-child(3) { height: 60%; }
+.reg-mic-livello i:nth-child(4) { height: 75%; } .reg-mic-livello i:nth-child(5) { height: 88%; } .reg-mic-livello i:nth-child(6) { height: 100%; }
+.reg-mic-livello i.acceso { background: var(--ok); }
+.reg-mic-livello i.acceso:nth-child(6) { background: var(--avviso); }
+.reg-mic-livello.muto i { background: var(--errore-fondo); }
+.reg-dove { margin: 16px 0 0; width: 100%; text-align: left; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
+.reg-dove .percorso { max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* mentre registra */
+.reg-stato-alto { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--ceralacca); }
+.reg-puntino { width: 10px; height: 10px; flex: none; border-radius: 50%; background: var(--ceralacca); animation: pulsa-rec 1.6s ease-in-out infinite; }
+@keyframes pulsa-rec { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ceralacca) 50%, transparent); } 60% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--ceralacca) 0%, transparent); } }
+.in-pausa .reg-stato-alto { color: var(--tenue); }
+.in-pausa .reg-puntino { animation: none; background: var(--tenue); }
+.reg-tempo { display: flex; justify-content: center; font: 300 62px/1 var(--testo-font); font-variant-numeric: tabular-nums; letter-spacing: -.02em; margin: 16px 0 14px; height: 70px; overflow: hidden; }
+.reg-tempo span { display: inline-block; }
+.reg-tempo .cifra { min-width: .52em; text-align: center; }
+.reg-tempo .gira { animation: gira .32s cubic-bezier(.2, .9, .3, 1); }
+@keyframes gira { from { transform: translateY(-55%); opacity: 0; } to { transform: none; opacity: 1; } }
+.in-pausa .reg-tempo { animation: lampeggia 1.4s steps(2, jump-none) infinite; }
+@keyframes lampeggia { 50% { opacity: .35; } }
+.reg-onda { width: 100%; height: 84px; color: var(--ceralacca); display: block; }
+.reg-livelli { width: 100%; display: grid; gap: 9px; margin: 18px 0 22px; text-align: left; }
+.reg-livelli > div { display: grid; grid-template-columns: 124px 1fr; align-items: center; gap: 10px; font-size: 12.5px; font-weight: 700; color: var(--testo-2); }
+.reg-livelli span { display: inline-flex; align-items: center; gap: 6px; }
+.reg-livelli .icona { width: 15px; height: 15px; }
+.reg-barra { height: 6px; border-radius: 3px; background: var(--onda-vuota); overflow: hidden; }
+.reg-barra i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--ok) 70%, var(--avviso)); transform-origin: left; transform: scaleX(.02); transition: transform .09s linear; }
+.reg-comandi { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.btn.reg-ferma { background: var(--ceralacca); border-color: var(--ceralacca); color: #fff; }
+.btn.reg-ferma:hover { background: var(--ceralacca-scura); border-color: var(--ceralacca-scura); }
+:root[data-tema="scuro"] .btn.reg-ferma { color: #1d0d08; }
+.reg-nota { margin: 16px 0 0; max-width: 310px; }
+
+/* l'elenco */
+.reg-elenco { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.reg-elenco header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 18px 22px 12px; border-bottom: 1px solid var(--filo); }
+.reg-elenco h2 { font: 24px/1.1 var(--titoli); }
+.reg-elenco ul { list-style: none; margin: 0; padding: 6px 10px 10px; overflow: auto; flex: 1; }
+.reg-riga { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr) 70px 150px auto; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; transition: background .15s; }
+.reg-riga + .reg-riga::before { content: ""; position: absolute; left: 12px; right: 12px; top: 0; border-top: 1px solid var(--tratto); }
+.reg-riga:hover { background: var(--riga-attiva); }
+.reg-riga:hover::before, .reg-riga:hover + .reg-riga::before { border-color: transparent; }
+.reg-riga.entra { animation: entra-riga .45s cubic-bezier(.2, .9, .3, 1); }
+@keyframes entra-riga { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
+.reg-ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--riga-attiva); color: var(--testo-2); }
+.reg-ico .icona { width: 17px; height: 17px; }
+.reg-ico.rec { background: color-mix(in srgb, var(--ceralacca) 12%, transparent); }
+.reg-nome { display: flex; flex-direction: column; min-width: 0; }
+.reg-nome b { font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reg-nome small { font-size: 12.5px; color: var(--tenue); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reg-durata { font-size: 13.5px; color: var(--testo-2); font-variant-numeric: tabular-nums; }
+.reg-stato { position: relative; justify-self: start; overflow: hidden; font-size: 12.5px; font-weight: 700; padding: 4px 10px; border-radius: 99px; white-space: nowrap; isolation: isolate; }
+.reg-stato i { position: absolute; left: 0; top: 0; bottom: 0; width: var(--p); z-index: -1; background: color-mix(in srgb, var(--quercia) 32%, transparent); transition: width .4s; }
+.reg-fatto { background: var(--ok-fondo); color: var(--ok); }
+.reg-attesa { background: var(--riga-attiva); color: var(--tenue); }
+.reg-corso { background: var(--riga-attiva); color: var(--testo); }
+.reg-errore.reg-stato, .reg-stato.reg-errore { background: var(--errore-fondo); color: var(--errore); }
+.reg-rec { background: color-mix(in srgb, var(--ceralacca) 13%, transparent); color: var(--ceralacca); }
+.reg-azioni { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-width: 150px; }
+.reg-azioni .collegamento { margin-right: 6px; }
+.reg-azioni .togli { opacity: 0; transition: opacity .15s; }
+.reg-riga:hover .reg-azioni .togli, .reg-riga:focus-within .reg-azioni .togli { opacity: 1; }
+.reg-viva { background: color-mix(in srgb, var(--ceralacca) 6%, var(--foglio)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ceralacca) 25%, transparent); }
+.reg-viva::before, .reg-viva + .reg-riga::before { border-color: transparent !important; }
+.reg-vuoto { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 60px 20px; text-align: center; font-size: 13.5px; }
+.reg-vuoto-ico { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: var(--riga-attiva); color: var(--tenue); margin-bottom: 6px; }
+.reg-vuoto-ico .icona { width: 24px; height: 24px; }
+.reg-vuoto b { font: 21px/1.2 var(--titoli); font-weight: 400; }
+
+/* il passaggio tra le schermate e tra fermo e acceso: una dissolvenza breve che sale appena */
+.schermo.entra, .reg-fermo.entra, .reg-acceso.entra { animation: entra-schermo .26s cubic-bezier(.2, .8, .3, 1); }
+@keyframes entra-schermo { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (max-width: 980px) { .reg-griglia { grid-template-columns: 1fr; } .reg-studio { min-height: 420px; } }
+@media (prefers-reduced-motion: reduce) {
+  .reg-alone, .reg-puntino, .reg-nav i, .in-pausa .reg-tempo { animation: none; }
+  .reg-riga.entra, .reg-tempo .gira, .schermo.entra, .reg-fermo.entra, .reg-acceso.entra { animation: none; }
+  .reg-cuore, .reg-barra i { transition: none; }
+}

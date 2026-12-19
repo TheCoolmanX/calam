@@ -18,6 +18,8 @@ dependencies = [
     "faster-whisper>=1.2.1",
     # La finestra: una pagina HTML locale nel motore di Edge (WebView2) che Windows ha già
     "pywebview>=6.2",
+    # Registrare: microfono e audio del PC con WASAPI di Windows (anche il «loopback» delle casse)
+    "soundcard>=0.4.6",
 ]
 
 [project.scripts]

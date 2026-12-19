@@ -175,11 +175,21 @@ function disegnaOpzioni() {
   $("#opz-stato").textContent = i.chi_parla && lavoro ? scrittaLavoro(lavoro).scritta : "";
 }
 
-const SCHERMI = ["benvenuto", "coda", "modelli", "impostazioni"];
+const SCHERMI = ["benvenuto", "coda", "registrazioni", "modelli", "impostazioni"];
+/* Cambiare schermata: la nuova entra con una dissolvenza breve (classe «entra», solo CSS: non ferma i clic). */
 function vai(schermo) {
+  const cambia = schermo !== stato.schermo;
   stato.schermo = schermo;
   disegna();
   $("main").scrollTop = 0;
+  if (cambia) rientra($(`#schermo-${schermo}`));
+  anteprimaMicrofono(schermo === "registrazioni");
+}
+function rientra(n) {
+  if (!n || calmo()) return;
+  n.classList.remove("entra");
+  void n.offsetWidth;
+  n.classList.add("entra");
 }
 
 /* --- disegno -------------------------------------------------------------------------------------------------------- */
@@ -201,6 +211,7 @@ function disegna() {
   if (mostrato === "benvenuto") disegnaBenvenuto();
   else if (mostrato === "coda") disegnaCoda();
   else if (mostrato === "modelli") disegnaModelli();
+  else if (mostrato === "registrazioni") disegnaRegistrazioni();
   else disegnaImpostazioni();
 }
 
@@ -1382,6 +1393,300 @@ function aggiornaLettore() {
   p?.setAttribute("href", suono.suona ? "#i-pausa" : "#i-avvia");
 }
 
+/* --- registrazioni ---------------------------------------------------------------------------------------------------- */
+/* A sinistra il registratore (fermo: il tasto e due scelte; mentre registra: tempo, onda, livelli, Pausa e «Ferma e
+   trascrivi»), a destra le registrazioni fatte con Calam. Non è una seconda coda: quando si ferma, la registrazione
+   entra nella coda di sempre e la riga qui ne mostra lo stato; il testo si apre nel pannello Testo della Coda.
+   Mentre si registra, accanto a «Registrazioni» nella barra in alto c'è il tempo, da qualunque schermata. */
+const reg = { elenco: null, cartella: "", salvo: false, microfoni: null, scelto: null, livello: null,
+  corso: null,           // { stato: "registra" | "pausa" | "salvo", secondi, livelli }
+  errore: "", studio: null, onda: [], ultimo: 0, disegnato: "", nuove: new Set(), anteprima: false };
+const ONDA_PASSO = 7;    // pixel tra una barra e l'altra dell'onda che scorre
+
+function caricaRegistrazioni() {
+  return api.registrazioni().then((r) => { applicaRegistrazioni(r); });
+}
+function applicaRegistrazioni(r) {
+  const prima = new Set((reg.elenco || []).map((x) => x.id));
+  if (reg.elenco) for (const x of r.registrazioni) if (!prima.has(x.id)) reg.nuove.add(x.id);  // entrano scivolando
+  reg.elenco = r.registrazioni; reg.cartella = r.cartella; reg.salvo = r.salvo;
+  const viva = r.registrazioni.find((x) => x.stato === "registra" || x.stato === "pausa");
+  if (viva && !reg.corso) reg.corso = { stato: viva.stato, secondi: viva.secondi || 0, livelli: {} };
+}
+function eventoRegistrazioni(e) {
+  applicaRegistrazioni(e);
+  if (!e.registrazioni.some((x) => x.stato === "registra" || x.stato === "pausa") && reg.corso && reg.corso.stato !== "salvo") reg.corso = null;
+  disegnaNavRegistra();
+  if (stato.schermo === "registrazioni") disegnaRegistrazioni();
+}
+function eventoRegistra(e) {
+  if (e.stato === "fermo") {
+    reg.corso = null;
+    if (e.errore) reg.errore = t("reg.errore_ferma", { messaggio: e.errore });
+    else annuncia(t("reg.salvata"));
+    anteprimaMicrofono(stato.schermo === "registrazioni");
+  } else {
+    const prima = reg.corso?.stato;
+    reg.corso = { stato: e.stato, secondi: e.secondi ?? reg.corso?.secondi ?? 0, livelli: e.livelli || {} };
+    if (e.stato !== "salvo") {
+      reg.onda.push(Math.max(e.livelli?.microfono || 0, e.livelli?.pc || 0));
+      if (reg.onda.length > 400) reg.onda.splice(0, reg.onda.length - 400);
+      reg.ultimo = performance.now();
+    }
+    if (e.errore) reg.errore = t("reg.errore_ferma", { messaggio: e.errore });
+    if (prima === e.stato) { aggiornaRegistra(); disegnaNavRegistra(); return; }
+  }
+  disegnaNavRegistra();
+  if (stato.schermo === "registrazioni") disegnaRegistrazioni();
+}
+function eventoLivelloMicrofono(e) {
+  reg.livello = e.livello;
+  const m = $("#reg-mic-livello");
+  if (!m) return;
+  m.classList.toggle("muto", e.livello == null);
+  $$("i", m).forEach((b, k) => b.classList.toggle("acceso", e.livello != null && e.livello > (k + 0.5) / 6));
+}
+function anteprimaMicrofono(si) {
+  si = si && !reg.corso && !stato.benvenuto;
+  if (si === reg.anteprima) return;
+  reg.anteprima = si;
+  api.anteprima_microfono(si);
+}
+
+/* la voce nella barra in alto: un pallino che pulsa e il tempo, da qualunque schermata */
+function disegnaNavRegistra() {
+  const n = $("#reg-nav");
+  const c = reg.corso;
+  n.hidden = !c;
+  if (!c) return;
+  n.classList.toggle("pausa", c.stato === "pausa");
+  n.lastChild.textContent = c.stato === "salvo" ? "…" : orologio(c.secondi);
+}
+const orologio = (s) => {
+  s = Math.floor(s || 0);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}` : `${m}:${String(x).padStart(2, "0")}`;
+};
+
+function disegnaRegistrazioni() {
+  if (!reg.elenco) { caricaRegistrazioni().then(() => stato.schermo === "registrazioni" && disegnaRegistrazioni()); }
+  if (!reg.microfoni) {
+    reg.microfoni = [];
+    api.microfoni().then((m) => { reg.microfoni = m.microfoni; reg.scelto = m.scelto; reg.disegnato = ""; disegnaStudio(); });
+  }
+  disegnaStudio();
+  disegnaElencoRegistrazioni();
+}
+
+/* --- il registratore --- */
+function disegnaStudio() {
+  const studio = $("#reg-studio");
+  const c = reg.corso;
+  const chiave = `${linguaApp()}:${c ? c.stato : "fermo"}:${stato.info.fonte_registrazione}:${reg.scelto}:${reg.microfoni?.length}:${reg.errore}:${reg.cartella}`;
+  if (reg.disegnato === chiave) return aggiornaRegistra();
+  reg.disegnato = chiave;
+  studio.classList.toggle("acceso", !!c);
+  const tipo = (n) => n && (n.classList.contains("reg-acceso") ? "acceso" : "fermo");
+  const prima = tipo(studio.firstElementChild);
+  studio.replaceChildren(c ? studioAcceso(c) : studioFermo());
+  if (prima && prima !== tipo(studio.firstElementChild)) rientra(studio.firstElementChild);   // da fermo ad acceso e ritorno
+  aggiornaRegistra();
+}
+function studioFermo() {
+  const fonte = stato.info.fonte_registrazione || "microfono";
+  const tasto = el("button", { class: "reg-tasto", "aria-label": t("reg.avvia"), onclick: avviaRegistrazione },
+    el("span", { class: "reg-alone", "aria-hidden": "true" }), el("span", { class: "reg-cuore", "aria-hidden": "true" }));
+  const scelta_ = (valore, ...figli) => el("button", { role: "radio", "aria-checked": String(fonte === valore),
+    "data-spiega": t(`reg.fonte.${valore}.spiega`), onclick: () => { imposta("fonte_registrazione", valore); reg.disegnato = ""; disegnaStudio(); } }, ...figli);
+  const microfoni = reg.microfoni || [];
+  const tendina = el("select", { class: "reg-tendina-sel", "aria-label": t("reg.microfono"), disabled: !microfoni.length,
+    onchange: (e) => { reg.scelto = e.target.value || null; api.imposta("microfono", reg.scelto); reg.anteprima = false; anteprimaMicrofono(true); } },
+    microfoni.length ? [el("option", { value: "" }, t("reg.microfono_windows", { nome: (microfoni.find((m) => m.predefinito) || microfoni[0]).nome })),
+      ...microfoni.map((m) => el("option", { value: m.id }, m.nome))] : el("option", {}, t("reg.nessun_microfono")));
+  tendina.value = reg.scelto && microfoni.some((m) => m.id === reg.scelto) ? reg.scelto : "";
+  const livello = el("span", { class: "reg-mic-livello", id: "reg-mic-livello", "aria-hidden": "true" }, ...Array.from({ length: 6 }, () => el("i")));
+  return el("div", { class: "reg-fermo" },
+    reg.errore && el("p", { class: "nota avviso reg-errore", role: "alert" }, reg.errore),
+    tasto,
+    el("div", { class: "reg-tasto-scritta" }, t("reg.avvia")),
+    el("p", { class: "tenue reg-sotto-tasto" }, t("reg.avvia_sotto")),
+    el("div", { class: "reg-scelte" },
+      el("div", { class: "reg-scelta" }, el("span", { class: "reg-etichetta", id: "reg-fonte-et" }, t("reg.fonte")),
+        el("div", { class: "reg-segmenti", role: "radiogroup", "aria-labelledby": "reg-fonte-et" },
+          scelta_("microfono", icona("microfono"), t("reg.fonte.microfono")),
+          scelta_("entrambi", icona("microfono"), el("span", { class: "piu", "aria-hidden": "true" }, "+"), icona("schermo"), t("reg.fonte.entrambi_breve")))),
+      el("div", { class: "reg-scelta" }, el("span", { class: "reg-etichetta" }, t("reg.microfono")),
+        el("label", { class: "reg-tendina" }, icona("microfono"), tendina, livello))),
+    el("p", { class: "reg-dove tenue piccolo" }, t("reg.dove"), " ",
+      el("button", { class: "collegamento piccolo percorso", title: reg.cartella, onclick: () => api.apri(reg.cartella) }, cartellaCorta(reg.cartella)), " · ",
+      el("button", { class: "collegamento piccolo", onclick: () => api.scegli_cartella("registrazioni").then((r) => { if (r.ok) caricaRegistrazioni().then(() => { reg.disegnato = ""; disegnaStudio(); }); }) }, t("reg.cambia"))));
+}
+const cartellaCorta = (c) => { const p = (c || "").split(/[\\/]/).filter(Boolean); return p.length > 3 ? `…\\${p.slice(-3).join("\\")}` : c; };
+
+function studioAcceso(c) {
+  const fonte = (reg.elenco || []).find((x) => x.stato === "registra" || x.stato === "pausa")?.fonte || stato.info.fonte_registrazione;
+  const due = fonte === "entrambi";
+  const salvo = c.stato === "salvo";
+  const cifre = el("div", { class: "reg-tempo", id: "reg-tempo", role: "timer", "aria-label": t("reg.tempo") });
+  const onda = el("canvas", { class: "reg-onda", id: "reg-onda", "aria-hidden": "true" });
+  const barra = (nome, chiave) => el("div", {}, el("span", {}, icona(nome), t(chiave)), el("div", { class: "reg-barra" }, el("i", { "data-livello": nome === "microfono" ? "microfono" : "pc" })));
+  return el("div", { class: "reg-acceso" + (c.stato === "pausa" ? " in-pausa" : "") },
+    el("div", { class: "reg-stato-alto", role: "status" }, el("span", { class: "reg-puntino" }),
+      t(salvo ? "reg.salvo" : c.stato === "pausa" ? "reg.in_pausa" : "reg.registro"),
+      el("span", { class: "tenue" }, ` · ${t(due ? "reg.fonte.entrambi" : "reg.fonte.microfono").toLowerCase()}`)),
+    cifre, onda,
+    el("div", { class: "reg-livelli" }, barra("microfono", "reg.tu"), due && barra("schermo", "reg.pc")),
+    el("div", { class: "reg-comandi" },
+      el("button", { class: "btn", disabled: salvo, onclick: () => api.pausa_registrazione(c.stato !== "pausa") },
+        icona(c.stato === "pausa" ? "avvia" : "pausa"), t(c.stato === "pausa" ? "reg.riprendi" : "reg.pausa")),
+      el("button", { class: "btn reg-ferma", disabled: salvo, onclick: fermaRegistrazione }, icona("ferma"), t(salvo ? "reg.salvo_breve" : "reg.ferma"))),
+    el("p", { class: "tenue piccolo reg-nota" }, t(due ? "reg.nota_cuffie" : "reg.nota_sicura")));
+}
+
+/* tempo e onda: si aggiornano a ogni livello che arriva, l'onda scorre fluida tra un livello e l'altro */
+let ondaGira = 0;
+function aggiornaRegistra() {
+  const c = reg.corso;
+  if (!c || stato.schermo !== "registrazioni") return;
+  const tempo = $("#reg-tempo");
+  if (tempo) cifreCheScorrono(tempo, orologio(c.secondi));
+  aggiornaTempoRiga();
+  for (const b of $$("[data-livello]")) b.style.transform = `scaleX(${Math.max(0.02, c.livelli?.[b.dataset.livello] || 0)})`;
+  if (!ondaGira) ondaGira = requestAnimationFrame(disegnaOnda);
+}
+function cifreCheScorrono(nodo, testo) {
+  if (nodo.dataset.testo === testo) return;
+  const prima = nodo.dataset.testo || "";
+  nodo.dataset.testo = testo;
+  nodo.setAttribute("aria-label", `${t("reg.tempo")} ${testo}`);
+  if (prima.length !== testo.length) nodo.replaceChildren(...[...testo].map((x) => el("span", { class: x === ":" ? "due-punti" : "cifra" }, x)));
+  else [...testo].forEach((x, k) => {
+    const s = nodo.children[k];
+    if (s.textContent === x) return;
+    s.textContent = x;
+    if (!calmo()) { s.classList.remove("gira"); void s.offsetWidth; s.classList.add("gira"); }
+  });
+}
+function disegnaOnda() {
+  ondaGira = 0;
+  const tela = $("#reg-onda");
+  if (!tela || !reg.corso || stato.schermo !== "registrazioni") return;
+  const r = tela.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+  if (tela.width !== Math.round(r.width * dpr)) { tela.width = Math.round(r.width * dpr); tela.height = Math.round(r.height * dpr); }
+  const g = tela.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, r.width, r.height);
+  const colore = getComputedStyle(tela).color;
+  const ferma = reg.corso.stato !== "registra";
+  // tra un livello e l'altro (80 ms) l'onda scivola di un passo: così scorre senza scatti
+  const scivola = ferma || calmo() ? 0 : Math.min(1, (performance.now() - reg.ultimo) / 80) * ONDA_PASSO;
+  const quante = Math.ceil(r.width / ONDA_PASSO) + 1;
+  const dati = reg.onda.slice(-quante);
+  const meta = r.height / 2;
+  dati.forEach((v, k) => {
+    const x = r.width - (dati.length - k) * ONDA_PASSO - scivola + ONDA_PASSO;
+    const h = Math.max(2, Math.pow(v, 1.4) * (r.height - 6));
+    g.globalAlpha = Math.max(0.12, Math.min(1, x / (r.width * 0.35))) * (ferma ? 0.45 : 0.9);
+    g.fillStyle = colore;
+    g.beginPath();
+    g.roundRect(x, meta - h / 2, 3.5, h, 2);
+    g.fill();
+  });
+  if (!ferma) ondaGira = requestAnimationFrame(disegnaOnda);
+}
+
+async function avviaRegistrazione() {
+  reg.errore = "";
+  const tasto = $(".reg-tasto");
+  tasto?.classList.add("parte");   // il cuore diventa quadrato: si ferma da qui
+  const r = await api.avvia_registrazione(stato.info.fonte_registrazione || "microfono");
+  if (!r.ok) {
+    tasto?.classList.remove("parte");
+    reg.errore = r.codice === "gia" ? "" : t("reg.errore_avvio", { messaggio: r.messaggio || "" });
+    reg.disegnato = "";
+    return disegnaStudio();
+  }
+  reg.anteprima = false;
+  reg.onda = [];
+  reg.corso = reg.corso || { stato: "registra", secondi: 0, livelli: {} };
+  annuncia(t("reg.partita"));
+  disegnaRegistrazioni();
+  disegnaNavRegistra();
+}
+function fermaRegistrazione() {
+  api.ferma_registrazione();
+}
+
+/* --- l'elenco --- */
+function statoRiga(r) {
+  if (["registra", "pausa", "salvo"].includes(r.stato)) return r;
+  const v = stato.voci.find((x) => x.percorso === r.file);
+  if (!v) return r;
+  const s = { ...r, voce: v.id };
+  if (v.stato === "corso") return { ...s, stato: "corso", parte: v.pezzi ? v.fatti / v.pezzi : 0 };
+  if (["attesa", "fatto", "errore"].includes(v.stato)) return { ...s, stato: v.stato, messaggio: v.messaggio };
+  return s;
+}
+function disegnaElencoRegistrazioni() {
+  if (!reg.elenco) return;
+  const righe = reg.elenco.map(statoRiga);
+  const totale = righe.reduce((n, r) => n + (r.secondi || 0), 0);
+  $("#reg-conta").textContent = righe.length ? t("reg.conta", { n: righe.length, durata: durata(totale) }) : "";
+  const lista = $("#reg-righe");
+  if (!righe.length) {
+    lista.replaceChildren(el("li", { class: "reg-vuoto" }, el("span", { class: "reg-vuoto-ico" }, icona("microfono")),
+      el("b", {}, t("reg.vuoto")), el("span", { class: "tenue" }, t("reg.vuoto_sotto"))));
+    return;
+  }
+  const chiave = linguaApp() + JSON.stringify(righe.map((r) => [r.id, r.nome, r.stato, Math.round((r.parte || 0) * 100), r.stato === "registra" ? 0 : r.secondi, r.recuperata]));
+  if (lista.dataset.chiave === chiave) return aggiornaTempoRiga();
+  lista.dataset.chiave = chiave;
+  lista.replaceChildren(...righe.map(rigaRegistrazione));
+  reg.nuove.clear();
+}
+function aggiornaTempoRiga() {
+  const n = $("#reg-righe .reg-viva .reg-durata");
+  if (n && reg.corso) n.textContent = orologio(reg.corso.secondi);
+}
+function rigaRegistrazione(r) {
+  const viva = r.stato === "registra" || r.stato === "pausa";
+  const quando = new Date(r.inizio);
+  const oggi = new Date().toDateString() === quando.toDateString();
+  const data = oggi ? t("reg.oggi", { ora: quando.toLocaleTimeString(linguaApp(), { hour: "2-digit", minute: "2-digit" }) })
+    : quando.toLocaleString(linguaApp(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const sotto = [data, r.fonte === "entrambi" ? t("reg.fonte.entrambi").toLowerCase() : null, r.recuperata ? t("reg.recuperata") : null].filter(Boolean).join(" · ");
+  const pastiglia = {
+    registra: ["rec", t("reg.registro")], pausa: ["rec", t("reg.in_pausa")], salvo: ["attesa", t("reg.salvo_breve")],
+    attesa: ["attesa", t("reg.in_coda")], corso: ["corso", t("reg.si_trascrive", { n: Math.round((r.parte || 0) * 100) })],
+    fatto: ["fatto", t("reg.trascritta")], errore: ["errore", t("reg.non_riuscita")], da_trascrivere: ["attesa", t("reg.da_trascrivere")],
+    manca: ["errore", t("reg.manca")],
+  }[r.stato] || ["attesa", r.stato];
+  const stato_ = el("span", { class: `reg-stato reg-${pastiglia[0]}`, title: r.messaggio || null },
+    r.stato === "corso" && el("i", { style: `--p:${Math.round((r.parte || 0) * 100)}%` }), pastiglia[1]);
+  const azione = r.stato === "fatto" ? el("button", { class: "collegamento piccolo", onclick: () => apriTestoRegistrazione(r) }, t("reg.apri_testo"))
+    : r.stato === "da_trascrivere" ? el("button", { class: "collegamento piccolo", onclick: () => api.trascrivi_registrazione(r.id) }, t("reg.trascrivi"))
+    : r.stato === "errore" ? el("button", { class: "collegamento piccolo", onclick: () => { stato.scelta = r.voce; vai("coda"); } }, t("reg.vedi_coda"))
+    : null;
+  const mini = (nome, chiave, fai, classe = "") => el("button", { class: `mini ${classe}`, "aria-label": t(chiave), "data-spiega": t(chiave), onclick: fai }, icona(nome));
+  return el("li", { class: ["reg-riga", viva && "reg-viva", reg.nuove.has(r.id) && "entra"].filter(Boolean).join(" ") },
+    viva ? el("span", { class: "reg-ico rec", "aria-hidden": "true" }, el("span", { class: "reg-puntino" }))
+      : el("span", { class: "reg-ico", "aria-hidden": "true" }, icona(r.fonte === "entrambi" ? "schermo" : "microfono")),
+    el("div", { class: "reg-nome" }, el("b", { title: r.nome }, r.nome), el("small", {}, sotto)),
+    el("span", { class: "reg-durata" }, viva ? orologio(reg.corso?.secondi ?? r.secondi) : durata(r.secondi || 0)),
+    stato_,
+    el("span", { class: "reg-azioni" }, azione,
+      !viva && r.stato !== "manca" && r.stato !== "salvo" && mini("avvia", "reg.ascolta", () => api.apri(r.file)),
+      !viva && r.stato !== "salvo" && mini("cartella", "reg.mostra", () => api.mostra_nella_cartella(r.file)),
+      !viva && r.stato !== "salvo" && r.stato !== "corso" && mini("x", "reg.togli", () => api.togli_registrazione(r.id), "togli")));
+}
+function apriTestoRegistrazione(r) {
+  api.apri_registrazione(r.id).then((x) => {
+    if (!x.ok) return;
+    stato.scelta = x.voce;
+    vai("coda");
+  });
+}
+
 /* --- modelli -------------------------------------------------------------------------------------------------------- */
 function testoEsito(e) {
   if (e.codice === "annullato") return t("mod.annullato");
@@ -1966,11 +2271,11 @@ function nascondiSpiega(n) {
 
 /* --- azioni --------------------------------------------------------------------------------------------------------- */
 function annuncia(testo) { $("#annuncio").textContent = testo; }
-function aggiunte(nuove) {
+function aggiunte(nuove, resta = false) {
   for (const v of nuove) if (!stato.voci.some((x) => x.id === v.id)) stato.voci.push(v);
   if (nuove.length) {
     annuncia(nuove.length === 1 ? t("annuncio.aggiunto", { nome: nuove[0].nome }) : t("annuncio.aggiunti", { n: nuove.length }));
-    if (stato.benvenuto) chiudiBenvenuto(); else if (stato.schermo !== "coda") vai("coda");
+    if (stato.benvenuto) chiudiBenvenuto(); else if (stato.schermo !== "coda" && !resta) vai("coda");
   }
   disegna();
 }
@@ -2029,7 +2334,10 @@ window.calam = {
     } else if (e.tipo === "onda") {
       const v = stato.voci.find((x) => x.id === e.id);
       if (v) v.onda = e.onda;
-    } else if (e.tipo === "aggiunte") return aggiunte(e.voci);
+    } else if (e.tipo === "aggiunte") return aggiunte(e.voci, !!e.resta);
+    else if (e.tipo === "registra") return eventoRegistra(e);
+    else if (e.tipo === "registrazioni") return eventoRegistrazioni(e);
+    else if (e.tipo === "livello_microfono") return eventoLivelloMicrofono(e);
     else if (e.tipo === "prepara") { stato.prepara = e.cosa; if (e.pronta !== undefined) stato.pronta = e.pronta; }
     else if (e.tipo === "via") {
       stato.lavora = true; stato.prepara = null;
@@ -2047,6 +2355,7 @@ window.calam = {
       return disegna();
     }
     disegnaCoda();
+    if (stato.schermo === "registrazioni") disegnaElencoRegistrazioni();  // lo stato delle righe segue la coda
   },
 };
 
@@ -2064,6 +2373,7 @@ function collega() {
   $("#torna").addEventListener("click", () => allarga(false));
   $("#persone-testo").addEventListener("click", () => { const v = voceDelTesto(); if (!v) return; if (personeDi === v.id) chiudiPersone(); else apriPersone(v.id); });
   $("#copia-testo").addEventListener("click", (e) => { const v = voceDelTesto(); if (v && v.stato === "fatto") copia(v.id, e.currentTarget); });
+  $("#reg-apri-cartella").addEventListener("click", () => api.apri(reg.cartella));
   $("#cerca-testo").addEventListener("click", () => (rev.aperta ? chiudiCerca() : apriCerca()));
   $("#correggi-testo").addEventListener("click", () => correggiSiNo(!rev.correggi));
   document.addEventListener("keydown", (e) => {  // Ctrl+F: cerca nel testo che si sta guardando
@@ -2170,7 +2480,7 @@ function provaApi(p) {
     dispositivo: pcSenza ? "cpu" : "cuda", profilo: pcSenza ? "veloce" : "preciso", profili: ["veloce", "preciso"],
     lingue: p.get("lingue") ? p.get("lingue").split(",") : [], lingue_cohere: ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"],
     tema: p.get("tema") || "chiaro", modalita: p.get("modalita") || "facile", lingua_app: p.get("lingua") || "it", lingua_sistema: "it",
-    modello: "auto", pulita: true, intestazione: false, chi_parla: prova === "persone", notifica_file: false, notifica_coda: true, aggiornamenti: true, prepara: true,
+    modello: "auto", fonte_registrazione: p.get("fonte") || "microfono", pulita: true, intestazione: false, chi_parla: prova === "persone", notifica_file: false, notifica_coda: true, aggiornamenti: true, prepara: true,
     benvenuto_fatto: !prova.startsWith("benvenuto"), formati: ["txt"], cartella_uscita: null,
     cartella_modelli: "C:\\Users\\tu\\.calam\\models", lavora: voci.some((v) => v.stato === "corso"), in_pausa: prova === "pausa", voci };
   const m = (nome, titolo, lingue, qualita, licenza, mega, gpu, cpu, dove, altro = {}) => ({ nome, titolo, uso: "", lingue, qualita, licenza, mega, repo: `autore/${nome}`,
@@ -2232,6 +2542,64 @@ function provaApi(p) {
     [618, 0, "Sì, adesso ti sentiamo bene."], [624, 2, "Perfetto. Allora vi spiego il progetto dall'inizio, così ci capiamo sui costi."],
     [655, 1, "Va bene, intanto io prendo appunti e poi li giro a tutti."]].map(([inizio, persona, testo]) => ({ inizio, fine: inizio + 5, persona, testo }));
   const storiaCambi = [];
+  // le registrazioni finte: un elenco, un microfono che sente, una registrazione che parte e si ferma davvero
+  function registrazioniFinte() {
+    const en = info.lingua_app === "en";
+    const ora = new Date(), giorni = (g, h, m) => { const d = new Date(ora); d.setDate(d.getDate() - g); d.setHours(h, m, 0, 0); return d.toISOString(); };
+    const nomi = en ? ["Recording 19 December 15.30", "Project meeting", "Chemistry lecture", "Voice note", "Sustainability seminar"]
+      : ["Registrazione 19 dicembre 15.30", "Riunione di progetto", "Lezione di chimica", "Nota vocale", "Seminario sulla sostenibilità"];
+    const cartella = "C:\\Users\\tu\\Documents\\Calam\\Registrazioni";
+    let elenco = [
+      { id: "r1", nome: nomi[0], inizio: giorni(0, 15, 30), secondi: 4320, fonte: "microfono", stato: "fatto" },
+      { id: "r2", nome: nomi[1], inizio: giorni(1, 10, 2), secondi: 2820, fonte: "entrambi", stato: "corso", parte: 0.42 },
+      { id: "r3", nome: nomi[2], inizio: giorni(2, 14, 15), secondi: 5460, fonte: "microfono", stato: "attesa" },
+      { id: "r4", nome: nomi[3], inizio: giorni(3, 19, 40), secondi: 185, fonte: "microfono", stato: "fatto" },
+      { id: "r5", nome: nomi[4], inizio: giorni(7, 9, 30), secondi: 7440, fonte: "entrambi", stato: "fatto" },
+    ].map((r) => ({ ...r, file: `${cartella}\\${r.nome}.m4a` }));
+    if (p.get("registrazioni") === "vuote") elenco = [];
+    const manda = () => calam.evento({ tipo: "registrazioni", registrazioni: elenco, cartella, salvo: false });
+    let giro = null, anteprima = null, secondi = 0, pausa = false;
+    const voce = (k) => Math.max(0, Math.min(1, 0.42 + 0.3 * Math.sin(k / 3.1) * Math.sin(k / 7.3) + (Math.random() - 0.5) * 0.28));
+    const avvia = (fonte) => {
+      const riga = { id: `r${Date.now()}`, nome: en ? "Recording 19 December 16.48" : "Registrazione 19 dicembre 16.48", inizio: new Date().toISOString(),
+        secondi: 0, fonte, stato: "registra", file: `${cartella}\\nuova.m4a` };
+      elenco.unshift(riga);
+      secondi = Number(p.get("secondi") || 0); pausa = false;
+      let k = 0;
+      const pc = (x) => Math.max(0, voce(x + 40) - 0.25);
+      if (p.get("secondi")) for (let j = 0; j < 160; j++) calam.evento({ tipo: "registra", stato: "registra", secondi, livelli: { microfono: voce(j), ...(fonte === "entrambi" ? { pc: pc(j) } : {}) } });
+      giro = setInterval(() => {
+        if (!pausa) secondi += 0.08;
+        k++;
+        calam.evento({ tipo: "registra", stato: pausa ? "pausa" : "registra", secondi, livelli: pausa ? { microfono: 0, pc: 0 } : { microfono: voce(k), ...(fonte === "entrambi" ? { pc: pc(k) } : {}) } });
+      }, 80);
+      setTimeout(manda, 30);
+      return riga;
+    };
+    if (prova === "registra") setTimeout(() => avvia(p.get("fonte") || "entrambi"), 60);
+    return {
+      registrazioni: () => fai({ registrazioni: elenco, cartella, salvo: false }),
+      microfoni: () => fai({ microfoni: [{ id: "m1", nome: "Gruppo microfoni (Realtek Audio)", predefinito: true }, { id: "m2", nome: "Cuffie USB" }], scelto: null }),
+      anteprima_microfono: (si) => {
+        clearInterval(anteprima);
+        let k = 0;
+        if (si) anteprima = setInterval(() => calam.evento({ tipo: "livello_microfono", livello: voce(k++) * 0.8 }), 90);
+        return fai(true);
+      },
+      avvia_registrazione: (fonte) => new Promise((ok) => setTimeout(() => ok({ ok: true, id: avvia(fonte).id }), 500)),
+      pausa_registrazione: (si) => { pausa = si; const r = elenco.find((x) => x.stato === "registra" || x.stato === "pausa"); if (r) r.stato = si ? "pausa" : "registra"; manda(); return fai(true); },
+      ferma_registrazione: () => {
+        clearInterval(giro);
+        const r = elenco.find((x) => x.stato === "registra" || x.stato === "pausa");
+        calam.evento({ tipo: "registra", stato: "salvo", secondi });
+        setTimeout(() => { if (r) Object.assign(r, { stato: "attesa", secondi }); calam.evento({ tipo: "registra", stato: "fermo" }); manda(); }, 900);
+        return fai({ ok: true });
+      },
+      togli_registrazione: (id) => { elenco = elenco.filter((x) => x.id !== id); manda(); return fai(true); },
+      trascrivi_registrazione: () => fai({ ok: true }),
+      apri_registrazione: () => fai({ ok: true, voce: "v1" }),
+    };
+  }
   // il testo da rivedere nel pannello (revisione.py): paragrafi con orari, due tratti incerti
   const LEZIONE = info.lingua_app === "en" ? [
     [0, "Good morning everyone. Today we pick up fire safety systems again and see how to choose the right detector for each room."],
@@ -2280,6 +2648,7 @@ function provaApi(p) {
     scegli_file: () => fai([]), aggiungi: () => fai([]),
     togli: () => fai(true), modelli: () => fai(modelli), testo: () => fai(prova === "persone" ? testoPersone : testo),
     revisione: (id) => fai(rivista(id)),
+    ...registrazioniFinte(),
     correggi: (id, modifiche) => {
       const par = rivista(id).paragrafi;
       primaDi.set(id, JSON.parse(JSON.stringify(par)));
