@@ -824,7 +824,7 @@ dialog.chiude::backdrop { animation: scurisce .16s ease-in reverse forwards; }
 
 /* il passaggio tra le schermate e tra fermo e acceso: una dissolvenza breve che sale appena */
 .schermo.entra, .reg-fermo.entra, .reg-acceso.entra { animation: entra-schermo .26s cubic-bezier(.2, .8, .3, 1); }
-@keyframes entra-schermo { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes entra-schermo { from { opacity: .35; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (max-width: 980px) { .reg-griglia { grid-template-columns: 1fr; } .reg-studio { min-height: 420px; } }
 @media (prefers-reduced-motion: reduce) {
   .reg-alone, .reg-puntino, .reg-nav i, .in-pausa .reg-tempo { animation: none; }
