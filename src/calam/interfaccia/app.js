@@ -185,11 +185,32 @@ function vai(schermo) {
   if (cambia) rientra($(`#schermo-${schermo}`));
   anteprimaMicrofono(schermo === "registrazioni");
 }
-function rientra(n) {
+function rientra(n, classe = "entra") {
   if (!n || calmo()) return;
-  n.classList.remove("entra");
+  n.classList.remove(classe);
   void n.offsetWidth;
-  n.classList.add("entra");
+  n.classList.add(classe);
+  // finita l'animazione la classe va via: un ridisegno dopo (la cella di stato si rifà a ogni avanzamento) non la ripete
+  clearTimeout(n._rientra);
+  n._rientra = setTimeout(() => n.classList.remove(classe), 450);
+}
+
+/* Il segno sotto la voce scelta (barra in alto, Facile/Esperto) scivola dalla voce di prima alla nuova. */
+function segnoScorre(gruppo, attivo) {
+  let segno = gruppo.querySelector(":scope > .segno");
+  if (!segno) { segno = el("span", { class: "segno", "aria-hidden": "true" }); gruppo.prepend(segno); }
+  if (!attivo || !attivo.offsetWidth) { segno.style.opacity = "0"; return; }
+  const parte = !segno.dataset.messo;
+  segno.dataset.messo = "1";
+  segno.classList.toggle("fermo", parte);   // la prima volta si mette al suo posto senza scivolare
+  segno.style.opacity = "1";
+  segno.style.width = `${attivo.offsetWidth}px`;
+  segno.style.height = `${attivo.offsetHeight}px`;
+  segno.style.transform = `translate(${attivo.offsetLeft}px, ${attivo.offsetTop}px)`;
+}
+function segniScorrono() {
+  segnoScorre($(".schede"), $('.schede button[aria-current="page"]'));
+  segnoScorre($(".interruttore"), $('.interruttore button[aria-pressed="true"]'));
 }
 
 /* --- disegno -------------------------------------------------------------------------------------------------------- */
@@ -205,6 +226,7 @@ function disegna() {
   $$(".schede button").forEach((b) => {
     if (b.dataset.vai === mostrato) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   });
+  requestAnimationFrame(segniScorrono);
   $("#pc").replaceChildren(i.scheda ? el("b", {}, i.scheda) : t("pc.processore"), ` · ${t("pc.profilo")} `, el("b", {}, t(`profilo.${i.profilo}`)));
   const mancano = (stato.modelli?.righe || []).some((m) => m.consiglio === "serve" && m.dove === "manca");
   $("#pallino-modelli").hidden = !mancano;
@@ -227,6 +249,12 @@ const daChiedere = (dove) => {
   return !!i.telemetria_disponibile && !i.telemetria && !telemetria.risposta[dove]
     && (i.telemetria_chiesta || 0) < (dove === "benvenuto" ? 1 : 2);
 };
+/* Chiudere una finestrella con la sua uscita breve (stile.css, dialog.chiude). */
+function chiudiDialogo(d) {
+  if (calmo()) { d.close(); return Promise.resolve(); }
+  d.classList.add("chiude");
+  return new Promise((fatto) => setTimeout(() => { d.close(); d.classList.remove("chiude"); fatto(); }, 160));
+}
 function chiediTelemetria(dove) {
   return new Promise((fatto) => {
     const d = $("#tel-dialogo");
@@ -246,7 +274,7 @@ function chiediTelemetria(dove) {
       const grazie = t(si ? "tel.grazie" : "tel.va_bene");
       annuncia(grazie);
       d.replaceChildren(el("div", { class: "tel-invito" }, el("p", { class: "tel-esito", role: "status" }, icona("fatto"), grazie)));
-      setTimeout(() => { d.close(); telemetria.aperta = false; fatto(si); }, si ? 1600 : 1100);
+      setTimeout(() => chiudiDialogo(d).then(() => { telemetria.aperta = false; fatto(si); }), si ? 1600 : 1100);
     };
     const si = el("button", { class: "btn primario", onclick: () => rispondi(true) }, t("tel.si"));
     d.replaceChildren(el("div", { class: "tel-invito" },
@@ -455,17 +483,30 @@ function disegnaCoda() {
 
 /* Mette nel contenitore un elemento per ogni voce, creandolo solo la prima volta. */
 function allinea(contenitore, mappa, crea, aggiorna) {
-  const vivi = new Set();
+  const vivi = new Set(), nuove = new Set();
+  const cerano = contenitore.children.length > 0;
   const ordine = stato.voci.map((v) => {
     vivi.add(v.id);
     let x = mappa.get(v.id);
-    if (!x) { x = crea(v); mappa.set(v.id, x); }
+    if (!x) { x = crea(v); mappa.set(v.id, x); nuove.add(x.el); }
     aggiorna(v, x);
     return x.el;
   });
   for (const id of [...mappa.keys()]) if (!vivi.has(id)) mappa.delete(id);
   const figli = [...contenitore.children];
-  if (figli.length !== ordine.length || figli.some((f, k) => f !== ordine[k])) contenitore.replaceChildren(...ordine);
+  if (figli.length === ordine.length && figli.every((f, k) => f === ordine[k])) return;
+  // quando si aggiunge o si toglie un file le altre righe scivolano al posto nuovo e le nuove entrano; dopo un
+  // trascinamento (stesso numero di righe) no: la riga è già dove l'ha lasciata il mouse
+  const scivola = cerano && figli.length !== ordine.length && !calmo();
+  const prima = scivola ? new Map(figli.map((f) => [f, f.getBoundingClientRect().top])) : null;
+  contenitore.replaceChildren(...ordine);
+  if (!scivola) return;
+  for (const n of ordine) {
+    if (nuove.has(n)) { n.animate([{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }], { duration: 280, easing: "cubic-bezier(.16, 1, .3, 1)" }); continue; }
+    const da = prima.get(n);
+    const dy = da == null ? 0 : da - n.getBoundingClientRect().top;
+    if (Math.abs(dy) > 1) n.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.16, 1, .3, 1)" });
+  }
 }
 
 const tratti = new Map();
@@ -655,6 +696,8 @@ function disegnaRighe() {
     }
     c.durata.replaceChildren(v.durata ? durata(v.durata) : el("span", { class: "tenue" }, "—"));
     c.stato.replaceChildren(...cellaStato(v));
+    if (x.statoPrima && x.statoPrima !== v.stato) rientra(c.stato, "cambia");
+    x.statoPrima = v.stato;
     c.stato.title = ["errore", "saltato"].includes(v.stato) ? [motivo(v), esperto() && v.messaggio !== motivo(v) ? v.messaggio : ""].filter(Boolean).join(" · ") : "";
 
     const chiaveAzioni = `${v.stato}:${v.codice}:${(v.uscite || []).length}:${v.avviso}:${v.persone || 0}`;
@@ -1457,7 +1500,7 @@ function anteprimaMicrofono(si) {
 function disegnaNavRegistra() {
   const n = $("#reg-nav");
   const c = reg.corso;
-  n.hidden = !c;
+  if (n.hidden !== !c) { n.hidden = !c; requestAnimationFrame(segniScorrono); }   // la voce si allarga: il segno la segue
   if (!c) return;
   n.classList.toggle("pausa", c.stato === "pausa");
   n.lastChild.textContent = c.stato === "salvo" ? "…" : orologio(c.secondi);
@@ -2307,6 +2350,7 @@ async function copia(id, bottone) {
 function allarga(si) {
   stato.allargato = si;
   $("#coda-corpo").classList.toggle("allargato", si);
+  rientra($("#coda-corpo"));
   $("#allarga use").setAttribute("href", si ? "#i-riduci" : "#i-allarga");
   $("#allarga").setAttribute("aria-label", t(si ? "coda.torna" : "testo.allarga"));
   $("#allarga").title = t(si ? "coda.torna" : "testo.allarga");
@@ -2361,6 +2405,8 @@ window.calam = {
 
 function collega() {
   $$("[data-vai]").forEach((b) => b.addEventListener("click", () => vai(b.dataset.vai)));
+  addEventListener("resize", segniScorrono);
+  document.fonts?.ready.then(segniScorrono);
   $$(".interruttore button").forEach((b) => b.addEventListener("click", () => imposta("modalita", b.dataset.modalita)));
   $("#cambia-tema").addEventListener("click", () => imposta("tema", document.documentElement.dataset.tema === "scuro" ? "chiaro" : "scuro"));
   document.addEventListener("click", (e) => { if (e.target.closest("[data-azione=scegli]")) api.scegli_file().then(aggiunte); });
