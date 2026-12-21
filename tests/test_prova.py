@@ -23,6 +23,18 @@ class TestProva(unittest.TestCase):
         self.assertIn("file rovinato", messaggio)
         self.assertNotIn("Cliente", prova.pulisci(r"errore in D:\Lavoro\Cliente Rossi\riunione.m4a"))
 
+    def test_pulisci_toglie_tutto_il_nome_anche_con_un_apostrofo(self):
+        for messaggio in (r"Non si apre: D:\Riunioni\Dall'Asl Bianchi.m4a",
+                          r"[Errno 13] Permission denied: 'D:\\Riunioni\\Dall\'Asl Bianchi.m4a'",
+                          r"D:\Riunioni\L'Asl Bianchi\<file>: file rovinato",
+                          r"da 'D:\a\uno.mp3' a 'E:\b\Bianchi.mp3'", "D:/Riunioni/L'Asl Bianchi.mp3 non si apre",
+                          r"\\server\Riunioni\L'Asl Bianchi.mp3"):
+            pulito = prova.pulisci(messaggio)
+            self.assertNotIn("Bianchi", pulito)
+            self.assertIn("<percorso>", pulito)
+        self.assertEqual(prova.pulisci("https://huggingface.co non risponde"), "https://huggingface.co non risponde")
+        self.assertIn("file rovinato", prova.pulisci(r"D:\Riunioni\L'Asl\<file>: file rovinato"))
+
     def test_annota_e_rapporto_senza_nomi_di_file(self):
         with mock.patch.object(prova, "ATTIVA", True):
             prova.annota("file", stato="errore", modello="cohere", dispositivo="cuda", durata=3600, secondi=50,

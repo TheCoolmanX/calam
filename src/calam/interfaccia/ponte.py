@@ -11,7 +11,6 @@ mano, oppure None: la riconosce il modello (Cohere) mentre trascrive.
 from __future__ import annotations
 
 import base64
-import contextlib
 import json
 import os
 import subprocess
@@ -28,6 +27,8 @@ from calam import (__version__, audio, catalogo, cohere, gestore, impostazioni, 
                    prova_pc, registra, revisione, scelta, segmenti, sveglio, telemetria, uscite)
 from calam.coda import Annullata, Coda, Opzioni, Stato, Voce
 from calam.interfaccia import servizi
+from calam.interfaccia.comuni import prima_della_correzione, prima_riga, togli_archivio
+from calam.interfaccia.registrazioni import Registrazioni
 
 TEMI = ("chiaro", "scuro", "sistema")
 MODALITA = ("facile", "esperto")
@@ -36,10 +37,6 @@ INTERVALLO_AVANZAMENTO = 0.4  # secondi tra due aggiornamenti della barra, per n
 INTERVALLO_TESTO = 0.6        # e tra due pezzi di testo in diretta
 BARRE_ONDA = 110
 PEZZO_ASCOLTO = 300.0          # secondi d'audio per ogni pezzo da riascoltare nel pannello Testo
-INTERVALLO_REGISTRA = 0.08     # secondi tra due livelli mandati alla pagina mentre si registra (l'onda che scorre)
-# della riga di una registrazione che esce dalla coda si tiene quanto basta per riaprirne il testo (vedi _lascia_voce)
-TENUTI_DELLA_VOCE = ("durata", "lingua", "motore", "titolo_motore", "uscite", "secondi", "incerte", "tratti",
-                     "avviso", "persone", "archivio", "scelte_persone", "avviso_persone", "mancano")
 
 # Le impostazioni che la pagina può cambiare: valori ammessi (o bool) e valore di partenza.
 SCELTE: dict[str, tuple] = {
@@ -113,11 +110,6 @@ def _torch_per_la_scheda() -> bool:
     return _torch_cuda
 
 
-def _prima_riga(e: BaseException) -> str:
-    testo = str(e).strip()
-    return testo.splitlines()[0][:300] if testo else type(e).__name__
-
-
 class _Caldi:
     """Tiene caricato l'ultimo modello usato per trascrivere, così il giro dopo parte subito. Uno solo alla volta:
     prima di caricarne un altro lascia quello di prima (la memoria della scheda video è poca)."""
@@ -158,7 +150,7 @@ def _righe_della_sessione() -> list[dict]:
     return righe[inizio:][-SESSIONE_MAX:]
 
 
-class Ponte:
+class Ponte(Registrazioni):
     def __init__(self, crea_coda: Callable[[str, str], Coda] | None = None,
                  durata: Callable[[Path], float] = audio.durata,
                  riconosci: Callable[[], pc.PC] | None = None,
@@ -212,36 +204,20 @@ class Ponte:
         self._ancora = False   # durante il lavoro è cambiato qualcosa: serve un altro giro
         self._giro_fatti: set[str] = set()   # i file toccati da quando è partita la coda, per l'avviso finale
         self._partito: float | None = None   # quando è partita la finestra (per il rapporto di prova)
-        self._apri_fonte = apri_fonte
-        self._registrazione: registra.Registrazione | None = None   # quella in corso
-        self._registrazione_id: str | None = None
-        self._salvo = False                  # la registrazione appena fermata si sta unendo in un file
-        self._anteprima: threading.Event | None = None   # il livello del microfono prima di registrare
-        self._registrazioni: list[dict] = []   # le registrazioni fatte con Calam, la più nuova prima
         self._carica_coda()
-        self._carica_registrazioni()
+        self._prepara_registrazioni(apri_fonte)
 
     # --- collegamento con la finestra ----------------------------------------------------------------------------
 
     def _collega(self, finestra) -> None:
         self._finestra = finestra
         self._prepara()
-        if any(x.get("in_corso") for x in self._registrazioni):   # Calam chiuso mentre registrava: si rimette insieme
-            threading.Thread(target=self._recupera_registrazioni, daemon=True).start()
+        self._recupera_all_avvio()
 
     def _chiudi(self) -> None:
         """La finestra si chiude: i download in corso si fermano (ripartiranno da dove erano); una registrazione in
         corso si chiude e si salva (resta nell'elenco, da trascrivere)."""
-        if self._anteprima is not None:
-            self._anteprima.set()
-        if self._registrazione is not None:
-            with contextlib.suppress(Exception):
-                self._registrazione.ferma()
-            with self._blocco:
-                riga = self._riga_registrazione(self._registrazione_id)
-                if riga is not None:
-                    riga.update(in_corso=False, secondi=round(self._registrazione.secondi, 1))
-                self._salva_registrazioni()
+        self._chiudi_registrazione()
         for evento in list(self._annulla_lavori.values()):
             evento.set()
         self._prepara_ferma.set()
@@ -255,6 +231,14 @@ class Ponte:
                 self._finestra.evaluate_js(f"window.calam && calam.evento({json.dumps(evento, ensure_ascii=False)})")
             except Exception:  # la finestra si sta chiudendo
                 pass
+
+    def _senza_nomi(self, messaggio: str) -> str:
+        """Un messaggio d'errore senza i nomi dei file in coda, da annotare (i percorsi li toglie `prova.pulisci`)."""
+        with self._blocco:
+            nomi = sorted({v["nome"] for v in self._voci.values()}, key=len, reverse=True)
+        for nome in nomi:
+            messaggio = messaggio.replace(nome, "<file>")
+        return messaggio
 
     def _computer(self) -> pc.PC:
         if self._pc is None:
@@ -405,11 +389,6 @@ class Ponte:
                 return False
             impostazioni.salva(microfono=valore)
             return True
-        if chiave == "cartella_registrazioni":  # qui solo per tornare a quella di base; la cartella si sceglie a parte
-            if valore is not None:
-                return False
-            impostazioni.salva(cartella_registrazioni=None)
-            return True
         if chiave == "cartella_uscita":  # qui solo per tornare «accanto all'audio»; la cartella si sceglie a parte
             if valore is not None:
                 return False
@@ -447,7 +426,7 @@ class Ponte:
             testo = prova.rapporto(self._computer(), self._valori(), presenti)
             file = prova.salva(testo)
         except Exception as e:
-            return {"ok": False, "messaggio": prova.pulisci(_prima_riga(e))}
+            return {"ok": False, "messaggio": prova.pulisci(prima_riga(e))}
         self.mostra_nella_cartella(str(file))
         return {"ok": True, "percorso": str(file), "nome": file.name}
 
@@ -502,13 +481,15 @@ class Ponte:
         return None
 
     def aggiorna_ora(self) -> dict:
-        """Il pulsante «Aggiorna»: scarica la versione nuova, la installa e riapre Calam. Mai mentre trascrive o
-        scarica un modello. Se non c'è un installer da usare (copia di sviluppo, release senza impronta) apre la
+        """Il pulsante «Aggiorna»: scarica la versione nuova, la installa e riapre Calam. Mai mentre registra,
+        trascrive o scarica un modello. Se non c'è un installer da usare (copia di sviluppo, release senza impronta) apre la
         pagina delle release."""
         if self._aggiorno:
             return {"ok": True, "codice": "scarico"}
         if self._lavora.locked() or self._lavori:
             return {"ok": False, "codice": "occupato"}
+        if self._sto_registrando():
+            return {"ok": False, "codice": "registra"}
         trovata = self._cerca_versione()
         if not trovata or not servizi.piu_nuova(trovata["versione"], __version__):
             return {"ok": False, "codice": "nessuna"}
@@ -583,7 +564,7 @@ class Ponte:
                 voce = self._voce_nuova(f)
                 voce["durata"] = durata
                 if errore is not None:
-                    voce.update(stato="errore", messaggio=_prima_riga(errore),
+                    voce.update(stato="errore", messaggio=prima_riga(errore),
                                 codice=errore.codice if isinstance(errore, audio.AudioIllegibile) else None)
                 self._voci[voce["id"]] = voce
                 nuove.append(voce)
@@ -606,15 +587,18 @@ class Ponte:
                 return False
             del self._voci[id]
             self._salva_coda()
-            self._lascia_voce(voce)
+            registrata = self._lascia_voce(voce)
+        if registrata:
+            self._manda_registrazioni()
         return True
 
     def svuota_fatti(self) -> int:
         with self._blocco:
             via = [i for i, v in self._voci.items() if v["stato"] in ("fatto", "errore", "saltato", "annullato")]
-            for i in via:
-                self._lascia_voce(self._voci.pop(i))
+            registrate = [self._lascia_voce(self._voci.pop(i)) for i in via]
             self._salva_coda()
+        if any(registrate):
+            self._manda_registrazioni()
         return len(via)
 
     def sposta(self, id: str, posizione: int) -> bool:
@@ -640,7 +624,7 @@ class Ponte:
         """Quello che si azzera quando un file fatto torna in attesa."""
         if voce["stato"] != "fatto":
             return {}
-        _togli_archivio(voce)
+        togli_archivio(voce)
         return {"fatti": 0, "pezzi": 0, "uscite": [], "secondi": 0.0, "avviso": None, "incerte": None, "tratti": [],
                 "mancano": 0, "persone": 0, "archivio": None, "avviso_persone": None, "scelte_persone": None}
 
@@ -713,12 +697,13 @@ class Ponte:
 
     # --- la coda: i testi ----------------------------------------------------------------------------------------
 
-    def testo(self, id: str) -> str | None:
-        """Il testo trascritto: il .txt semplice se c'è, altrimenti quello con gli orari o i sottotitoli.
+    def testo(self, id: str, con_orari: bool = False) -> str | None:
+        """Il testo trascritto: il .txt semplice se c'è, altrimenti quello con gli orari o i sottotitoli. `con_orari`
+        preferisce quello con gli orari: al pannello serve per riascoltare i file che non hanno l'archivio.
         None se Calam aveva scritto dei file ma non ce n'è più nessuno (spostati o cancellati)."""
         with self._blocco:
             scritte = list((self._voci.get(id) or {}).get("uscite", []))
-        ordine = sorted(scritte, key=lambda u: (not u.endswith(".txt"), u.endswith(" - orari.txt")))
+        ordine = sorted(scritte, key=lambda u: (not u.endswith(".txt"), u.endswith(" - orari.txt") != bool(con_orari)))
         for u in ordine:
             try:
                 return Path(u).read_text(encoding="utf-8")
@@ -746,11 +731,10 @@ class Ponte:
     def cambia_persona(self, id: str, inizio: float, fine: float, persona: int) -> dict:
         """Corregge a mano chi dice un paragrafo (da `inizio` a `fine`, in secondi), poi riscrive i file. Restituisce
         anche le persone e i paragrafi aggiornati, come `persone`."""
-        with self._blocco:
-            voce = self._voci.get(id)
-            if voce is None or not voce.get("archivio") or voce["stato"] != "fatto":
-                return {"ok": False, "codice": "nessuno"}
-            scelte = persone.Persone.da_dict(voce.get("scelte_persone"))
+        trovato = self._correggibile(id)
+        if trovato is None:
+            return {"ok": False, "codice": "nessuno"}
+        scelte = trovato[1]
         try:
             scelte.cambi.append((float(inizio), float(fine), int(persona)))
         except (TypeError, ValueError):
@@ -762,11 +746,10 @@ class Ponte:
 
     def annulla_cambio(self, id: str) -> dict:
         """Toglie l'ultima correzione fatta a mano e riscrive i file."""
-        with self._blocco:
-            voce = self._voci.get(id)
-            if voce is None or not voce.get("archivio") or voce["stato"] != "fatto":
-                return {"ok": False, "codice": "nessuno"}
-            scelte = persone.Persone.da_dict(voce.get("scelte_persone"))
+        trovato = self._correggibile(id)
+        if trovato is None:
+            return {"ok": False, "codice": "nessuno"}
+        scelte = trovato[1]
         if scelte.cambi:
             scelte.cambi.pop()
         r = self._riscrivi_persone(id, scelte)
@@ -777,11 +760,10 @@ class Ponte:
     def imposta_persone(self, id: str, nomi: dict, uniti: dict) -> dict:
         """Dà i nomi alle persone e unisce quelle che sono la stessa, poi riscrive i file del file trascritto. Le
         correzioni fatte a mano restano."""
-        with self._blocco:
-            voce = self._voci.get(id)
-            if voce is None or not voce.get("archivio") or voce["stato"] != "fatto":
-                return {"ok": False, "codice": "nessuno"}
-            cambi = persone.Persone.da_dict(voce.get("scelte_persone")).cambi
+        trovato = self._correggibile(id)
+        if trovato is None:
+            return {"ok": False, "codice": "nessuno"}
+        cambi = trovato[1].cambi
         scelte = persone.Persone.da_dict({"nomi": nomi, "uniti": uniti})
         scelte.cambi = cambi
         return self._riscrivi_persone(id, scelte)
@@ -804,42 +786,48 @@ class Ponte:
         paragrafi = revisione.paragrafi(scelte.applica(segmenti_), lingua, etichetta)
         return {"paragrafi": paragrafi, "incerti": revisione.tratti_incerti(paragrafi)}
 
-    def correggi(self, id: str, modifiche: list) -> dict:
-        """Corregge a mano uno o più paragrafi ([inizio, fine, testo nuovo]) e riscrive testo, orari e sottotitoli.
-        Restituisce anche il testo aggiornato, come `revisione`."""
+    def _correggibile(self, id: str) -> tuple[Path, persone.Persone] | None:
+        """L'archivio delle parole di un file fatto e le scelte su chi parla; None se il file non si può correggere."""
         with self._blocco:
             voce = self._voci.get(id)
             if voce is None or not voce.get("archivio") or voce["stato"] != "fatto":
-                return {"ok": False, "codice": "nessuno"}
-            archivio = Path(voce["archivio"])
-            scelte = persone.Persone.da_dict(voce.get("scelte_persone"))
+                return None
+            return Path(voce["archivio"]), persone.Persone.da_dict(voce.get("scelte_persone"))
+
+    def correggi(self, id: str, modifiche: list) -> dict:
+        """Corregge a mano uno o più paragrafi ([inizio, fine, testo nuovo]) e riscrive testo, orari e sottotitoli.
+        Restituisce anche il testo aggiornato, come `revisione`. L'archivio cambia solo se i file si sono riscritti:
+        il pannello e i file dicono sempre la stessa cosa."""
+        trovato = self._correggibile(id)
+        if trovato is None:
+            return {"ok": False, "codice": "nessuno"}
+        archivio, scelte = trovato
+        nuovo = archivio.with_name(archivio.stem + ".nuovo.json")
         try:
             segmenti_, lingua, testa = persone.leggi_archivio(archivio)
-            segmenti_ = revisione.correggi_tutti(segmenti_, lingua, list(modifiche or []))
-            _prima(archivio).write_bytes(archivio.read_bytes())   # per «Annulla»: una correzione indietro
-            persone.salva_archivio(archivio, segmenti_, lingua, testa)
+            persone.salva_archivio(nuovo, revisione.correggi_tutti(segmenti_, lingua, list(modifiche or [])), lingua, testa)
+            r = self._riscrivi_persone(id, scelte, nuovo)
+            if r["ok"]:
+                prima_della_correzione(archivio).write_bytes(archivio.read_bytes())   # per «Annulla»: una indietro
+                nuovo.replace(archivio)
         except (OSError, ValueError, KeyError, TypeError) as e:
-            return {"ok": False, "codice": "errore", "messaggio": _prima_riga(e)}
-        prova.annota("correzione", paragrafi=len(modifiche or []))
-        r = self._riscrivi_persone(id, scelte)
+            return {"ok": False, "codice": "errore", "messaggio": prima_riga(e)}
+        finally:
+            nuovo.unlink(missing_ok=True)
         if r["ok"]:
+            prova.annota("correzione", paragrafi=len(modifiche or []))
             r["revisione"] = self.revisione(id)
         return r
 
     def annulla_correzione(self, id: str) -> dict:
         """Rimette il testo com'era prima dell'ultima correzione (o sostituzione) e riscrive i file."""
-        with self._blocco:
-            voce = self._voci.get(id)
-            if voce is None or not voce.get("archivio") or voce["stato"] != "fatto":
-                return {"ok": False, "codice": "nessuno"}
-            archivio = Path(voce["archivio"])
-            scelte = persone.Persone.da_dict(voce.get("scelte_persone"))
-        try:
-            _prima(archivio).replace(archivio)
-        except OSError:
+        trovato = self._correggibile(id)
+        if trovato is None or not prima_della_correzione(trovato[0]).is_file():
             return {"ok": False, "codice": "nessuno"}
-        r = self._riscrivi_persone(id, scelte)
+        archivio, scelte = trovato
+        r = self._riscrivi_persone(id, scelte, prima_della_correzione(archivio))
         if r["ok"]:
+            prima_della_correzione(archivio).replace(archivio)
             r["revisione"] = self.revisione(id)
         return r
 
@@ -852,11 +840,13 @@ class Ponte:
         try:
             dati = audio.pezzo_mp3(Path(voce["percorso"]), float(da), PEZZO_ASCOLTO)
         except (OSError, ValueError, audio.AudioIllegibile) as e:
-            return {"ok": False, "codice": "errore", "messaggio": _prima_riga(e)}
+            return {"ok": False, "codice": "errore", "messaggio": prima_riga(e)}
         return {"ok": True, "da": float(da), "pezzo": PEZZO_ASCOLTO, "durata": voce.get("durata") or 0.0,
                 "audio": base64.b64encode(dati).decode("ascii")}
 
-    def _riscrivi_persone(self, id: str, scelte: persone.Persone) -> dict:
+    def _riscrivi_persone(self, id: str, scelte: persone.Persone, da: Path | None = None) -> dict:
+        """Riscrive i file di un file trascritto con queste scelte, dall'archivio delle parole (o da `da`, quello
+        appena corretto)."""
         with self._blocco:
             voce = self._voci.get(id)
             if voce is None or not voce.get("archivio") or voce["stato"] != "fatto":
@@ -864,9 +854,11 @@ class Ponte:
             archivio, scritte = Path(voce["archivio"]), [Path(u) for u in voce.get("uscite", [])]
         esistenti = [u for u in scritte if u.exists()]
         try:
-            persone.riscrivi(archivio, esistenti, scelte, self._parola_persona())
+            persone.riscrivi(da or archivio, esistenti, scelte, self._parola_persona())
+        except uscite.FileOccupato as e:
+            return {"ok": False, "codice": "aperto", "file": e.file.name, "messaggio": prima_riga(e)}
         except (OSError, ValueError, KeyError, TypeError) as e:
-            return {"ok": False, "codice": "errore", "messaggio": _prima_riga(e)}
+            return {"ok": False, "codice": "errore", "messaggio": prima_riga(e)}
         with self._blocco:
             voce = self._voci.get(id)
             if voce is not None:
@@ -874,271 +866,6 @@ class Ponte:
                 self._salva_coda()
                 self._manda({"tipo": "voce", "voce": voce})
         return {"ok": True, "riscritti": len(esistenti), "mancano": len(scritte) - len(esistenti)}
-
-    # --- registrazioni ---------------------------------------------------------------------------------------------
-
-    def _cartella_registrazioni(self) -> Path:
-        scelta_ = self._valori()["cartella_registrazioni"]
-        return Path(scelta_) if scelta_ else registra.cartella_predefinita()
-
-    def _file_registrazioni(self) -> Path:
-        return impostazioni.cartella_utente() / "registrazioni.json"
-
-    def _carica_registrazioni(self) -> None:
-        try:
-            dati = json.loads(self._file_registrazioni().read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return
-        righe = dati.get("registrazioni") if isinstance(dati, dict) else None
-        if isinstance(righe, list):
-            self._registrazioni = [r for r in righe if isinstance(r, dict) and r.get("id") and r.get("file")]
-
-    def _salva_registrazioni(self) -> None:
-        file = self._file_registrazioni()
-        try:
-            file.parent.mkdir(parents=True, exist_ok=True)
-            temporaneo = file.with_suffix(".tmp")
-            temporaneo.write_text(json.dumps({"versione": 1, "registrazioni": self._registrazioni},
-                                             ensure_ascii=False, indent=1), encoding="utf-8")
-            temporaneo.replace(file)
-        except OSError:
-            pass   # l'elenco funziona lo stesso, solo non verrà ricordato
-
-    def _riga_registrazione(self, id: str | None) -> dict | None:
-        return next((r for r in self._registrazioni if r["id"] == id), None)
-
-    def _lascia_voce(self, voce: dict) -> None:
-        """Una riga esce dalla coda. Di una registrazione trascritta si tiene quanto serve per riaprirne il testo
-        (anche le parole: correggere e riascoltare); le altre righe lasciano andare le loro parole."""
-        riga = next((r for r in self._registrazioni if r["file"] == voce["percorso"]), None)
-        if riga is not None and voce["stato"] == "fatto":
-            riga["voce"] = {k: voce.get(k) for k in TENUTI_DELLA_VOCE}
-            self._salva_registrazioni()
-            return
-        _togli_archivio(voce)
-
-    def _stato_registrazione(self, riga: dict, per_file: dict[str, dict]) -> dict:
-        fuori = {k: riga.get(k) for k in ("id", "nome", "file", "inizio", "secondi", "fonte", "recuperata")}
-        if riga["id"] == self._registrazione_id and self._registrazione is not None:
-            fuori.update(stato="pausa" if self._registrazione.in_pausa else "registra",
-                         secondi=round(self._registrazione.secondi, 1))
-            return fuori
-        if riga.get("in_corso"):
-            fuori["stato"] = "salvo"
-            return fuori
-        voce = per_file.get(riga["file"])
-        if voce is not None:
-            stato = voce["stato"]
-            fuori["voce"] = voce["id"]
-            if stato in ("attesa", "corso", "fatto", "errore"):
-                fuori["stato"] = stato
-                if stato == "corso":
-                    fuori["parte"] = round(voce["fatti"] / voce["pezzi"], 3) if voce["pezzi"] else 0.0
-                if stato == "errore":
-                    fuori["messaggio"] = voce.get("messaggio") or ""
-                return fuori
-        if not Path(riga["file"]).is_file():
-            fuori["stato"] = "manca"
-        elif riga.get("voce"):
-            fuori["stato"] = "fatto"
-        else:
-            fuori["stato"] = "da_trascrivere"
-        return fuori
-
-    def registrazioni(self) -> dict:
-        """Le registrazioni fatte con Calam, la più nuova prima, ognuna con il suo stato nella coda."""
-        with self._blocco:
-            per_file = {v["percorso"]: v for v in self._voci.values()}
-            righe = [self._stato_registrazione(r, per_file) for r in self._registrazioni]
-        cartella = self._cartella_registrazioni()
-        with contextlib.suppress(OSError):
-            cartella.mkdir(parents=True, exist_ok=True)   # «Apri la cartella» la trova anche prima della prima volta
-        return {"registrazioni": righe, "cartella": str(cartella), "salvo": self._salvo}
-
-    def _manda_registrazioni(self) -> None:
-        self._manda({"tipo": "registrazioni", **self.registrazioni()})
-
-    def microfoni(self) -> dict:
-        return {"microfoni": registra.microfoni(), "scelto": self._valori()["microfono"]}
-
-    def anteprima_microfono(self, si: bool) -> bool:
-        """Prima di registrare: il livello del microfono scelto, per vedere che sente (si spegne lasciando la
-        schermata o quando si comincia a registrare)."""
-        if self._anteprima is not None:
-            self._anteprima.set()
-            self._anteprima = None
-        if not si or self._registrazione is not None:
-            return True
-        fermo = threading.Event()
-        self._anteprima = fermo
-        microfono = self._valori()["microfono"]
-
-        def filo() -> None:
-            try:
-                with self._apri_fonte("microfono", microfono) as fonte:
-                    while not fermo.is_set():
-                        dati = np.asarray(fonte.record(numframes=registra.BLOCCO // 2), dtype=np.float32)
-                        self._manda({"tipo": "livello_microfono", "livello": round(registra.livello(dati), 3)})
-            except Exception:
-                self._manda({"tipo": "livello_microfono", "livello": None})   # il microfono non si apre
-
-        threading.Thread(target=filo, daemon=True, name="calam-anteprima").start()
-        return True
-
-    def avvia_registrazione(self, fonte: str | None = None) -> dict:
-        """Comincia a registrare nella cartella delle registrazioni (vedi registra.py)."""
-        with self._blocco:
-            if self._registrazione is not None or self._salvo:
-                return {"ok": False, "codice": "gia"}
-        if fonte is not None:
-            if fonte not in registra.FONTI:
-                return {"ok": False, "codice": "fonte"}
-            impostazioni.salva(fonte_registrazione=fonte)
-        valori = self._valori()
-        self.anteprima_microfono(False)
-        cartella = self._cartella_registrazioni()
-        quando = registra.datetime.now()
-        try:
-            cartella.mkdir(parents=True, exist_ok=True)
-            file = registra.file_libero(cartella, registra.nome_per(quando, self._lingua_app()))
-            reg = registra.Registrazione(file, valori["fonte_registrazione"], valori["microfono"], self._apri_fonte)
-            reg.avvia()
-        except (registra.ErroreRegistrazione, audio.AudioIllegibile, OSError) as e:
-            return {"ok": False, "codice": "errore", "messaggio": _prima_riga(e)}
-        riga = {"id": f"r{int(quando.timestamp() * 1000)}", "nome": file.stem, "file": str(file),
-                "inizio": quando.isoformat(timespec="seconds"), "secondi": 0.0, "fonte": reg.fonte, "in_corso": True}
-        with self._blocco:
-            self._registrazione, self._registrazione_id = reg, riga["id"]
-            self._registrazioni.insert(0, riga)
-            self._salva_registrazioni()
-        prova.annota("registrazione", fonte=reg.fonte)
-        threading.Thread(target=self._racconta_registrazione, args=(reg,), daemon=True, name="calam-registra").start()
-        self._manda_registrazioni()
-        return {"ok": True, "id": riga["id"]}
-
-    def _racconta_registrazione(self, reg: registra.Registrazione) -> None:
-        """Mentre si registra: tempo e livelli alla pagina, qualche volta al secondo. Se il microfono si stacca, la
-        registrazione si ferma e si salva quello che c'è."""
-        with sveglio.sveglio():
-            while self._registrazione is reg:
-                self._manda({"tipo": "registra", "stato": "pausa" if reg.in_pausa else "registra",
-                             "secondi": round(reg.secondi, 2), "livelli": reg.livelli})
-                if reg.errore is not None:
-                    self.ferma_registrazione(errore=_prima_riga(reg.errore))
-                    return
-                time.sleep(INTERVALLO_REGISTRA)
-
-    def pausa_registrazione(self, si: bool) -> bool:
-        reg = self._registrazione
-        if reg is None:
-            return False
-        reg.pausa(bool(si))
-        self._manda_registrazioni()
-        return True
-
-    def ferma_registrazione(self, errore: str | None = None) -> dict:
-        """Smette di registrare: il file si unisce, entra in coda e si trascrive da solo."""
-        with self._blocco:
-            reg, id_ = self._registrazione, self._registrazione_id
-            if reg is None:
-                return {"ok": False, "codice": "nessuna"}
-            self._registrazione = self._registrazione_id = None
-            self._salvo = True
-        self._manda({"tipo": "registra", "stato": "salvo", "secondi": round(reg.secondi, 2), "errore": errore})
-
-        def filo() -> None:
-            messaggio = errore
-            try:
-                file = reg.ferma()
-            except (registra.ErroreRegistrazione, audio.AudioIllegibile, OSError) as e:
-                file, messaggio = None, _prima_riga(e)
-            with self._blocco:
-                riga = self._riga_registrazione(id_)
-                if riga is not None:
-                    riga.update(in_corso=False, secondi=round(reg.secondi, 1))
-                    if file is None:   # niente da salvare: la riga se ne va
-                        self._registrazioni.remove(riga)
-                self._salvo = False
-                self._salva_registrazioni()
-            nuove = self.aggiungi([str(file)]) if file is not None else []
-            if nuove:
-                self._manda({"tipo": "aggiunte", "voci": nuove, "resta": True})   # la pagina resta sulle registrazioni
-                self.trascrivi()
-            self._manda({"tipo": "registra", "stato": "fermo", "errore": messaggio, "id": id_})
-            self._manda_registrazioni()
-
-        threading.Thread(target=filo, daemon=True, name="calam-salva-registrazione").start()
-        return {"ok": True, "id": id_}
-
-    def _recupera_registrazioni(self) -> None:
-        """Registrazioni rimaste a metà (Calam chiuso di colpo): si uniscono le parti e restano da trascrivere."""
-        with self._blocco:
-            rimaste = [r for r in self._registrazioni if r.get("in_corso") and r["id"] != self._registrazione_id]
-        for riga in rimaste:
-            file = Path(riga["file"])
-            try:
-                registra.unisci(file.parent / registra.CARTELLA_PARTI / file.stem, file)
-                secondi = self._durata(file)
-            except (registra.ErroreRegistrazione, audio.AudioIllegibile, OSError):
-                secondi = None
-            with self._blocco:
-                riga["in_corso"] = False
-                if secondi is None and not file.is_file():
-                    self._registrazioni.remove(riga)
-                else:
-                    riga.update(secondi=round(secondi or 0.0, 1), recuperata=True)
-                self._salva_registrazioni()
-        self._manda_registrazioni()
-
-    def trascrivi_registrazione(self, id: str) -> dict:
-        """Una registrazione che non è in coda (recuperata, o tolta prima della fine): la rimette in coda e parte."""
-        riga = self._riga_registrazione(id)
-        if riga is None or riga.get("in_corso") or not Path(riga["file"]).is_file():
-            return {"ok": False}
-        nuove = self.aggiungi([riga["file"]])
-        if nuove:
-            self._manda({"tipo": "aggiunte", "voci": nuove, "resta": True})   # la pagina resta sulle registrazioni
-        self.trascrivi()
-        self._manda_registrazioni()
-        return {"ok": True}
-
-    def apri_registrazione(self, id: str) -> dict:
-        """Il testo di una registrazione nel pannello Testo: se la riga non è più in coda ci torna, già trascritta,
-        con le parole tenute da parte (si può ancora correggere e riascoltare)."""
-        with self._blocco:
-            riga = self._riga_registrazione(id)
-            if riga is None:
-                return {"ok": False}
-            voce = next((v for v in self._voci.values() if v["percorso"] == riga["file"]), None)
-            if voce is not None:
-                return {"ok": True, "voce": voce["id"]}
-            tenuti = riga.get("voce")
-            if not tenuti or not Path(riga["file"]).is_file():
-                return {"ok": False}
-            voce = self._voce_nuova(Path(riga["file"]))
-            voce.update({k: tenuti.get(k, voce.get(k)) for k in TENUTI_DELLA_VOCE}, stato="fatto")
-            if voce.get("archivio") and not Path(voce["archivio"]).is_file():
-                voce["archivio"] = None
-            self._voci[voce["id"]] = voce
-            riga["voce"] = None
-            self._salva_coda()
-            self._salva_registrazioni()
-        self._manda({"tipo": "aggiunte", "voci": [dict(voce)]})
-        return {"ok": True, "voce": voce["id"]}
-
-    def togli_registrazione(self, id: str) -> bool:
-        """Toglie la registrazione dall'elenco; l'audio e i testi restano nella cartella."""
-        with self._blocco:
-            riga = self._riga_registrazione(id)
-            if riga is None or riga["id"] == self._registrazione_id or riga.get("in_corso"):
-                return False
-            self._registrazioni.remove(riga)
-            in_coda = any(v["percorso"] == riga["file"] for v in self._voci.values())
-            self._salva_registrazioni()
-        if riga.get("voce") and not in_coda:
-            _togli_archivio(riga["voce"])
-        self._manda_registrazioni()
-        return True
 
     def apri(self, percorso: str) -> bool:
         if not Path(percorso).exists():
@@ -1353,12 +1080,12 @@ class Ponte:
                     break
         except Exception as e:  # un modello che manca o un errore di caricamento: lo dice alla pagina
             self._da_lasciare = True
-            prova.annota("errore_giro", tipo_errore=type(e).__name__, messaggio=_prima_riga(e))
+            prova.annota("errore_giro", tipo_errore=type(e).__name__, messaggio=self._senza_nomi(prima_riga(e)))
             mancano = [m.nome for m in catalogo.tutti() if set(m.repos) & set(getattr(e, "repos", ()))]
             with self._blocco:
                 for v in giro or list(self._voci.values()):  # senza giro: non è partito niente, vale per tutti
                     if v["stato"] in ("attesa", "corso"):
-                        v.update(stato="errore", messaggio=_prima_riga(e),
+                        v.update(stato="errore", messaggio=prima_riga(e),
                                  codice="modello_mancante" if isinstance(e, modelli.ModelloMancante) else None)
                         if mancano:
                             v["mancano"] = mancano
@@ -1615,7 +1342,7 @@ class Ponte:
                 elif problema:
                     esito = {"ok": False, "cosa": cosa, "messaggio": problema}
             except Exception as e:  # "errore": il lavoro non è riuscito (diverso da: ha trovato dei problemi)
-                esito = {"ok": False, "cosa": cosa, "codice": "errore", "messaggio": _prima_riga(e)}
+                esito = {"ok": False, "cosa": cosa, "codice": "errore", "messaggio": prima_riga(e)}
             finally:
                 prova.annota("modello_" + cosa, modello=nome, secondi=round(time.monotonic() - inizio, 1),
                              mega=round((lavoro.get("totale") or 0) / 2**20), **esito)
@@ -1831,18 +1558,6 @@ class _Racconta:
                      messaggio=v.messaggio.replace(v.file.name, "<file>") if v.stato is Stato.ERRORE else None)
         self._manda(d)
         ponte._salva_coda()
-
-
-def _prima(archivio: Path) -> Path:
-    """La copia dell'archivio prima dell'ultima correzione a mano."""
-    return archivio.with_name(archivio.stem + ".prima.json")
-
-
-def _togli_archivio(voce: dict) -> None:
-    """L'archivio delle parole serve finché il file è in coda: quando la riga se ne va, se ne va anche lui."""
-    if voce.get("archivio"):
-        Path(voce["archivio"]).unlink(missing_ok=True)
-        _prima(Path(voce["archivio"])).unlink(missing_ok=True)
 
 
 def onda(suono: np.ndarray, barre: int = BARRE_ONDA) -> list[int]:

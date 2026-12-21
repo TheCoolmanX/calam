@@ -89,5 +89,12 @@ class LeggiAudio(unittest.TestCase):
             self.assertEqual(audio.raccogli([cartella, suono, self.suono, testo]), [suono, self.suono])
 
 
+class Estensioni(unittest.TestCase):
+    def test_il_menu_del_tasto_destro_ha_le_stesse(self):
+        iss = (Path(__file__).parents[1] / "installer" / "calam.iss").read_text(encoding="utf-8-sig")
+        elenco = iss.split("EstensioniCalam = '", 1)[1].split("'", 1)[0]
+        self.assertEqual(set(elenco.split()), audio.ESTENSIONI)
+
+
 if __name__ == "__main__":
     unittest.main()

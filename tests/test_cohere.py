@@ -127,3 +127,6 @@ class Registro(unittest.TestCase):
         quote = r.quote(ids, speciali={3})    # il 3 (fine) non conta: restano un sicuro e un incerto
         self.assertEqual(quote, [0.5])
         self.assertLess(torch.log(torch.tensor(0.25)).item(), INCERTO)
+        testi = {0: "Sì.", 1: " Forse."}
+        self.assertEqual(r.frasi(0, "Sì. Forse.", lambda pezzi: [testi[x] for x in pezzi]), ((3, 0.0), (9, 1.0)))
+        self.assertEqual(r.frasi(0, "Tutt'altro testo.", lambda pezzi: [testi[x] for x in pezzi]), ())

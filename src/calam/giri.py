@@ -93,5 +93,5 @@ def senza_giri(segmenti: list[Segmento]) -> list[Segmento]:
             puliti.append(s)
             continue
         parole = tuple(_filtra(list(s.parole), [p.testo for p in s.parole])) if s.parole else s.parole
-        puliti.append(replace(s, testo=togli(s.testo), parole=parole))
+        puliti.append(replace(s, testo=togli(s.testo), parole=parole, frasi=()))   # le frasi non tornano più
     return puliti

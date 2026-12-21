@@ -63,6 +63,28 @@ class TestCorreggi(unittest.TestCase):
         with self.assertRaises(ValueError):
             revisione.correggi(segmenti, "it", 31, 39, "niente qui")
 
+    def test_i_tratti_incerti_intorno_restano(self):
+        lungo = Segmento(0, 60, "", tuple(Parola(k, k + 0.9, w) for k, w in enumerate(
+            "Una frase sicura. Questa invece no. Chiudo bene.".split())), 0.2, ((15, 0.0), (30, 0.4), (41, 0.0)))
+        def incerti(segmenti):
+            return [x for par in revisione.paragrafi(segmenti, "it") for x, dubbio in par["pezzi"] if dubbio]
+        self.assertEqual(incerti([lungo]), ["Questa invece no. "])   # la frase, non i 60 secondi del segmento
+        self.assertEqual(incerti(revisione.correggi([lungo], "it", 0, 1.9, "Una frase")), ["Questa invece no. "])
+        self.assertEqual(incerti(revisione.correggi([lungo], "it", 6, 8, "Chiudo male.")), ["Questa invece no. "])
+        self.assertEqual(incerti(revisione.correggi([lungo], "it", 3, 5.9, "Anche questa sì.")), [])
+        vecchio = Segmento(0, 60, "", lungo.parole, 0.2)   # un archivio senza le frasi: vale tutto il segmento
+        self.assertEqual(incerti(revisione.correggi([vecchio], "it", 6, 8, "Fine.")),
+                         ["Una frase sicura. Questa invece no. "])
+
+    def test_segmenti_con_e_senza_parole_insieme(self):
+        segmenti = [frase(0, "Resta questa. Cambia questa"), Segmento(2.1, 4, "e questa.")]
+        nuovi = revisione.correggi(segmenti, "it", 1, 4, "cambiata.")
+        self.assertEqual(" ".join(b.testo for b in blocchi(nuovi, "it")), "Resta questa. cambiata.")
+
+    def test_senza_parole_si_segna_la_frase(self):
+        s = Segmento(0, 30, "Sicura questa. Incerta questa.", (), 0.2, ((13, 0.0), (27, 0.5)))
+        self.assertEqual(revisione.paragrafi([s], "it")[0]["pezzi"], [["Sicura questa.", False], [" Incerta questa.", True]])
+
     def test_sostituisci_tutti(self):
         par = blocchi(SEGMENTI, "it")
         modifiche = [[b.inizio, b.fine, b.testo.replace("i", "I")] for b in par]
@@ -76,6 +98,9 @@ class TestArchivioERiscrittura(unittest.TestCase):
             archivio = persone.salva_archivio(Path(d) / "a.json", SEGMENTI, "it", None)
             letti, lingua, _ = persone.leggi_archivio(archivio)
             self.assertEqual([s.incerte for s in letti], [0.01, 0.30, 0.02])
+            frasi = ((3, 0.0), (9, 0.25))
+            persone.salva_archivio(Path(d) / "f.json", [Segmento(0, 1, "Sì. Forse.", (), 0.1, frasi)], "it", None)
+            self.assertEqual(persone.leggi_archivio(Path(d) / "f.json")[0][0].frasi, frasi)
             testo, srt = Path(d) / "lezione.txt", Path(d) / "lezione.srt"
             for f, nome in ((testo, "txt"), (srt, "srt")):
                 uscite.scrivi(f, uscite.FORMATI[nome].scrivi_testo(letti, lingua, None, None))

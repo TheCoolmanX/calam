@@ -6,6 +6,7 @@ ha calcolati. Da qui nascono i blocchi (paragrafi con un orario ciascuno) e i so
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 # Un blocco di parlato (un paragrafo con un orario) si chiude:
@@ -39,6 +40,8 @@ class Segmento:
     testo: str
     parole: tuple[Parola, ...] = field(default=())
     incerte: float | None = None  # quota dei pezzi di parola scritti con poca sicurezza (solo Cohere); None se non si sa
+    # la stessa quota frase per frase: (dove finisce, contando i caratteri senza gli spazi; quota). Vuoto se non si sa
+    frasi: tuple[tuple[int, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -47,6 +50,19 @@ class Blocco:
     fine: float
     testo: str
     persona: int | None = None
+
+
+def senza_spazi(testo: str) -> int:
+    """Quanti caratteri ha un testo senza contare gli spazi: una misura uguale per il testo, le parole e i pezzi di
+    parola del modello, che gli spazi li mettono ognuno a modo suo."""
+    return sum(not c.isspace() for c in testo)
+
+
+def fini_frase(testo: str) -> list[int]:
+    """Dove finisce ogni frase del testo, contando i caratteri senza gli spazi."""
+    fini = [senza_spazi(testo[:m.end()]) for m in re.finditer(r"[.?!…]+(?=\s|$)|[。？！]+", testo)]
+    totale = senza_spazi(testo)
+    return fini if fini and fini[-1] == totale else fini + ([totale] if totale else [])
 
 
 def separatore(lingua: str) -> str:
@@ -87,22 +103,18 @@ def parole_stimate(s: Segmento, lingua: str = "") -> tuple[Parola, ...]:
     return tuple(parole)
 
 
-def _unita(segmenti: list[Segmento]) -> list[Parola]:
-    """Le parole con orari se ci sono, altrimenti i segmenti interi come se fossero parole."""
-    unita: list[Parola] = []
-    for s in segmenti:
-        if s.parole:
-            unita += s.parole
-        elif s.testo.strip():
-            unita.append(Parola(s.inizio, s.fine, s.testo.strip()))
-    return unita
+def unita_di(s: Segmento) -> list[Parola]:
+    """Le parole con orari se ci sono, altrimenti il segmento intero come se fosse una parola."""
+    if s.parole:
+        return list(s.parole)
+    return [Parola(s.inizio, s.fine, s.testo.strip())] if s.testo.strip() else []
 
 
 def blocchi(segmenti: list[Segmento], lingua: str = "") -> list[Blocco]:
     """Paragrafi di parlato: si chiudono a una pausa, o a una fine di frase quando sono già lunghi."""
     sep = separatore(lingua)
     return [Blocco(g[0].inizio, g[-1].fine, sep.join(p.testo for p in g), g[0].persona)
-            for g in raggruppa(_unita(segmenti))]
+            for g in raggruppa([u for s in segmenti for u in unita_di(s)])]
 
 
 def raggruppa(unita: list[Parola]) -> list[list[Parola]]:

@@ -38,7 +38,7 @@ class SenzaAudio(AudioIllegibile):
     codice = "senza_audio"
 
 
-def _programma(nome: str) -> str:
+def programma(nome: str) -> str:
     percorso = shutil.which(nome)
     if percorso is None:
         raise AudioIllegibile(f"{nome} non è installato: serve per leggere audio e video.")
@@ -49,7 +49,7 @@ def durata(file: Path) -> float:
     """Durata in secondi della traccia audio, letta senza decodificare il file: quella che il file dichiara.
     Se il file è un video senza audio solleva `SenzaAudio`."""
     esito = subprocess.run(
-        [_programma("ffprobe"), "-v", "error", "-show_entries", "stream=codec_type,duration:format=duration",
+        [programma("ffprobe"), "-v", "error", "-show_entries", "stream=codec_type,duration:format=duration",
          "-of", "json", str(file)],
         capture_output=True, text=True, timeout=60, creationflags=SENZA_FINESTRA,
     )
@@ -117,7 +117,7 @@ def _durata_wav(file: Path) -> float | None:
 
 def carica(file: Path, inizio: float = 0.0, lunghezza: float | None = None) -> np.ndarray:
     """Decodifica il file (o solo un tratto, da `inizio` per `lunghezza` secondi) in un array float32 a 16 kHz."""
-    comando = [_programma("ffmpeg"), "-v", "error", "-nostdin"]
+    comando = [programma("ffmpeg"), "-v", "error", "-nostdin"]
     if inizio > 0:
         comando += ["-ss", f"{inizio:.3f}"]
     comando += ["-i", str(file)]
@@ -138,7 +138,7 @@ def carica(file: Path, inizio: float = 0.0, lunghezza: float | None = None) -> n
 def pezzo_mp3(file: Path, inizio: float, lunghezza: float) -> bytes:
     """Un tratto del file in MP3 mono leggero, da riascoltare nel pannello Testo: la finestra legge l'MP3 di ogni
     formato, anche dei video. Vuoto se dopo `inizio` non c'è più audio."""
-    comando = [_programma("ffmpeg"), "-v", "error", "-nostdin", "-ss", f"{max(inizio, 0.0):.3f}", "-i", str(file),
+    comando = [programma("ffmpeg"), "-v", "error", "-nostdin", "-ss", f"{max(inizio, 0.0):.3f}", "-i", str(file),
                "-t", f"{lunghezza:.3f}", "-vn", "-ac", "1", "-ar", "24000", "-c:a", "libmp3lame", "-b:a", "48k",
                "-f", "mp3", "-"]
     esito = subprocess.run(comando, capture_output=True, creationflags=SENZA_FINESTRA)

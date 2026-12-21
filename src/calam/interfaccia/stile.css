@@ -609,7 +609,7 @@ dialog.chiude::backdrop { animation: scurisce .16s ease-in reverse forwards; }
 @keyframes apre-dialogo { from { opacity: 0; transform: translateY(10px) scale(.98); } }
 @keyframes chiude-dialogo { to { opacity: 0; transform: translateY(6px) scale(.98); } }
 @keyframes scurisce { from { opacity: 0; } }
-.tel-invito h2 { font-family: var(--titoli); font-size: 28px; font-weight: 400; line-height: 1.15; margin: 0 0 12px; }
+.tel-invito h2 { outline: none; font-family: var(--titoli); font-size: 28px; font-weight: 400; line-height: 1.15; margin: 0 0 12px; }
 .tel-invito p { margin: 0 0 10px; color: var(--testo-2); font-size: 15px; line-height: 1.55; }
 .tel-invito .tel-mai { display: flex; gap: 8px; align-items: flex-start; color: var(--testo); font-weight: 600; }
 .tel-invito .tel-mai .icona { flex: none; margin-top: 3px; color: var(--ok); }
@@ -696,6 +696,7 @@ dialog.chiude::backdrop { animation: scurisce .16s ease-in reverse forwards; }
 .scritto p.da-correggere:hover { box-shadow: inset 0 0 0 1px var(--filo-forte); background: var(--foglio); }
 .scritto .modifica { margin: 0 -10px 14px; padding: 8px 10px 10px; border: 1.5px solid var(--inchiostro); border-radius: 10px; background: var(--foglio); max-width: calc(70ch + 20px); }
 .scritto .modifica p { margin: 0; color: var(--testo); }
+.scritto p.da-correggere:focus-visible { outline: 2px solid var(--quercia); outline-offset: 2px; }
 .scritto .modifica .frase { outline: none; white-space: pre-wrap; }
 .modifica-azioni { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; font-size: 12.5px; }
 .modifica-azioni .btn { height: 30px; padding: 0 14px; font-size: 13px; }
@@ -717,7 +718,7 @@ dialog.chiude::backdrop { animation: scurisce .16s ease-in reverse forwards; }
 .reg-griglia { display: grid; grid-template-columns: minmax(340px, 410px) minmax(0, 1fr); gap: 18px; flex: 1; min-height: 0; }
 .reg-studio { display: flex; align-items: center; justify-content: center; padding: 28px 28px 22px; overflow: auto; }
 .reg-fermo, .reg-acceso { width: 100%; display: flex; flex-direction: column; align-items: center; text-align: center; }
-.reg-errore { width: 100%; text-align: left; margin: 0 0 18px; font-size: 13px; }
+.reg-avviso { width: 100%; text-align: left; margin: 0 0 18px; font-size: 13px; }
 
 /* il tasto: ceralacca che respira piano; premuto, il cuore diventa quadrato */
 .reg-tasto { position: relative; width: 116px; height: 116px; border-radius: 50%; border: 0; background: none; display: grid; place-items: center; cursor: pointer; }
@@ -750,6 +751,9 @@ dialog.chiude::backdrop { animation: scurisce .16s ease-in reverse forwards; }
 .reg-tendina > .icona { width: 16px; height: 16px; color: var(--tenue); flex: none; }
 .reg-tendina-sel { flex: 1; width: 0; min-width: 0; height: 100%; border: 0; background: none; outline: none; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--testo); text-overflow: ellipsis; cursor: pointer; }
 .reg-tendina-sel option { background: var(--foglio); color: var(--testo); }
+.reg-microfono { display: flex; gap: 8px; }
+.reg-microfono .reg-tendina { flex: 1; min-width: 0; }
+.reg-prova { height: 42px; flex: none; padding: 0 14px; font-size: 13px; }
 .reg-mic-livello { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; flex: none; }
 .reg-mic-livello i { width: 3px; border-radius: 2px; background: var(--onda-vuota); transition: background .12s; }
 .reg-mic-livello i:nth-child(1) { height: 30%; } .reg-mic-livello i:nth-child(2) { height: 45%; } .reg-mic-livello i:nth-child(3) { height: 60%; }
@@ -791,7 +795,7 @@ dialog.chiude::backdrop { animation: scurisce .16s ease-in reverse forwards; }
 .reg-elenco header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 18px 22px 12px; border-bottom: 1px solid var(--filo); }
 .reg-elenco h2 { font: 24px/1.1 var(--titoli); }
 .reg-elenco ul { list-style: none; margin: 0; padding: 6px 10px 10px; overflow: auto; flex: 1; }
-.reg-riga { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr) 70px 150px auto; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; transition: background .15s; }
+.reg-riga { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr) 70px 150px 204px; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; transition: background .15s; }
 .reg-riga + .reg-riga::before { content: ""; position: absolute; left: 12px; right: 12px; top: 0; border-top: 1px solid var(--tratto); }
 .reg-riga:hover { background: var(--riga-attiva); }
 .reg-riga:hover::before, .reg-riga:hover + .reg-riga::before { border-color: transparent; }
@@ -805,13 +809,13 @@ dialog.chiude::backdrop { animation: scurisce .16s ease-in reverse forwards; }
 .reg-nome small { font-size: 12.5px; color: var(--tenue); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reg-durata { font-size: 13.5px; color: var(--testo-2); font-variant-numeric: tabular-nums; }
 .reg-stato { position: relative; justify-self: start; overflow: hidden; font-size: 12.5px; font-weight: 700; padding: 4px 10px; border-radius: 99px; white-space: nowrap; isolation: isolate; }
-.reg-stato i { position: absolute; left: 0; top: 0; bottom: 0; width: var(--p); z-index: -1; background: color-mix(in srgb, var(--quercia) 32%, transparent); transition: width .4s; }
+.reg-stato i { position: absolute; left: 0; top: 0; bottom: 0; width: var(--p); z-index: -1; background: color-mix(in srgb, var(--inchiostro) 18%, transparent); transition: width .4s; }
 .reg-fatto { background: var(--ok-fondo); color: var(--ok); }
 .reg-attesa { background: var(--riga-attiva); color: var(--tenue); }
 .reg-corso { background: var(--riga-attiva); color: var(--testo); }
-.reg-errore.reg-stato, .reg-stato.reg-errore { background: var(--errore-fondo); color: var(--errore); }
+.reg-errore { background: var(--errore-fondo); color: var(--errore); }
 .reg-rec { background: color-mix(in srgb, var(--ceralacca) 13%, transparent); color: var(--ceralacca); }
-.reg-azioni { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-width: 150px; }
+.reg-azioni { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
 .reg-azioni .collegamento { margin-right: 6px; }
 .reg-azioni .togli { opacity: 0; transition: opacity .15s; }
 .reg-riga:hover .reg-azioni .togli, .reg-riga:focus-within .reg-azioni .togli { opacity: 1; }

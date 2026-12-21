@@ -110,3 +110,38 @@ def scrivi(percorso: Path, testo: str) -> Path:
     temporaneo.write_text(testo, encoding="utf-8")
     temporaneo.replace(percorso)
     return percorso
+
+
+class FileOccupato(OSError):
+    """Un file da riscrivere è aperto in un altro programma (Word, per esempio) che non lo lascia toccare."""
+
+    def __init__(self, file: Path):
+        super().__init__(f"{file.name} è aperto in un altro programma.")
+        self.file = file
+
+
+def scrivi_tutti(testi: list[tuple[Path, str]]) -> None:
+    """Riscrive più file insieme: se uno non si può, anche gli altri tornano com'erano. Così il testo, quello con gli
+    orari e i sottotitoli dicono sempre la stessa cosa."""
+    pronti = [(f, f.with_name(f.name + ".parziale")) for f, _ in testi]
+    fatti: list[tuple[Path, bytes | None]] = []
+    try:
+        for (_, temporaneo), (_, testo) in zip(pronti, testi):
+            temporaneo.write_text(testo, encoding="utf-8")
+        for f, temporaneo in pronti:
+            prima = f.read_bytes() if f.exists() else None
+            try:
+                temporaneo.replace(f)
+            except PermissionError as e:
+                raise FileOccupato(f) from e
+            fatti.append((f, prima))
+    except OSError:
+        for f, prima in fatti:
+            if prima is None:
+                f.unlink(missing_ok=True)
+            else:
+                f.write_bytes(prima)
+        raise
+    finally:
+        for _, temporaneo in pronti:
+            temporaneo.unlink(missing_ok=True)

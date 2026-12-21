@@ -2,11 +2,12 @@
 
 Ogni fonte si scrive sul disco mentre si registra, in Ogg Opus: un file che si legge anche se si interrompe a metà
 (il PC che si spegne, Calam che si chiude). Le parti stanno in una cartella `.in-corso` accanto alle registrazioni;
-alla fine ffmpeg le unisce in un solo .m4a e la cartella se ne va. Se resta (Calam chiuso di colpo), `recupera` fa
-lo stesso alla riapertura.
+alla fine ffmpeg le unisce in un solo .m4a e la cartella se ne va. Se resta (Calam chiuso di colpo, disco pieno) le
+parti sono ancora lì, e `unisci` si può rifare.
 
-Il microfono e l'audio del PC arrivano dalla stessa scheda audio di Windows (WASAPI, pacchetto `soundcard`): l'audio
-del PC arriva a tempo anche quando è muto (zeri), quindi le due parti restano allineate."""
+Il microfono e l'audio del PC arrivano da Windows (WASAPI, pacchetto `soundcard`), ognuno per conto suo: uno può aprirsi
+prima dell'altro, o perdere qualche pezzetto per strada. Le tiene insieme un orologio solo (`_Orologio`): le parti
+cominciano tutte dallo stesso istante, saltano le stesse pause, e chi resta indietro riempie il buco con silenzio."""
 
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -25,6 +27,7 @@ from calam import audio, sveglio
 
 FREQUENZA = 48_000
 BLOCCO = 4_800             # campioni letti alla volta: un decimo di secondo
+BUCO = 0.15                # secondi: una parte rimasta indietro più di così ha perso dell'audio, e si riempie
 FONTI = ("microfono", "entrambi")
 CARTELLA_PARTI = ".in-corso"
 MESI = {
@@ -37,7 +40,12 @@ PAROLA = {"it": "Registrazione", "en": "Recording"}
 
 
 class ErroreRegistrazione(Exception):
-    """Il microfono non si apre, o ffmpeg non riesce a scrivere o a unire le parti."""
+    """Il microfono non si apre, o ffmpeg non riesce a scrivere o a unire le parti. Il `codice` serve alla pagina per
+    dirlo nella lingua dell'app: microfono, nessuno, pc, staccato, scrittura, vuota, unione."""
+
+    def __init__(self, messaggio: str, codice: str | None = None):
+        super().__init__(messaggio)
+        self.codice = codice
 
 
 def cartella_predefinita() -> Path:
@@ -102,33 +110,78 @@ def microfoni() -> list[dict]:
 
 
 def apri_fonte(fonte: str, microfono: str | None = None):
-    """Un registratore di soundcard (context manager con `.record(numframes)`) per «microfono» o «pc»."""
+    """Un registratore di soundcard (context manager con `.record(numframes)`) per «microfono» o «pc». Se il microfono
+    scelto non c'è (staccato) si usa quello predefinito di Windows, come mostra il menu."""
     import warnings
 
     import soundcard as sc
-    warnings.filterwarnings("ignore", module="soundcard")   # «data discontinuity»: un pezzo perso, si va avanti
+    warnings.filterwarnings("ignore", module="soundcard")   # «data discontinuity»: il pezzo perso lo riempie _Parte
     try:
         if fonte == "pc":
             casse = sc.default_speaker()
             dispositivo = sc.get_microphone(id=str(casse.name), include_loopback=True)
         else:
-            dispositivo = (sc.get_microphone(id=microfono) if microfono else None) or sc.default_microphone()
+            c_e = microfono and any(m.id == microfono for m in sc.all_microphones())
+            dispositivo = sc.get_microphone(id=microfono) if c_e else sc.default_microphone()
     except Exception as e:
-        raise ErroreRegistrazione(f"Non trovo {'l’audio del PC' if fonte == 'pc' else 'il microfono'}: {e}") from e
+        raise ErroreRegistrazione(f"Non trovo {'l’audio del PC' if fonte == 'pc' else 'il microfono'}: {e}",
+                                  "pc" if fonte == "pc" else "microfono") from e
     if dispositivo is None:
-        raise ErroreRegistrazione("Non trovo nessun microfono.")
+        raise ErroreRegistrazione("Non trovo nessun microfono.", "nessuno")
     return dispositivo.recorder(samplerate=FREQUENZA, channels=1, blocksize=BLOCCO // 10)
 
 
 # --- la registrazione -----------------------------------------------------------------------------------------------
 
+class _Orologio:
+    """Quando si registra davvero: gli intervalli tra «parte» (o «riprendi») e «pausa», uguali per tutte le parti."""
+
+    def __init__(self) -> None:
+        self._intervalli: list[tuple[float, float]] = []   # chiusi: (inizio, fine)
+        self._da: float | None = None                      # quello aperto
+        self._blocco = threading.Lock()                    # lo leggono i fili delle parti mentre si preme Pausa
+
+    @property
+    def gira(self) -> bool:
+        return self._da is not None
+
+    def parti(self) -> None:
+        with self._blocco:
+            if self._da is None:
+                self._da = time.monotonic()
+
+    def ferma(self) -> None:
+        with self._blocco:
+            if self._da is not None:
+                self._intervalli.append((self._da, time.monotonic()))
+                self._da = None
+
+    def _tutti(self, fino: float) -> list[tuple[float, float]]:
+        with self._blocco:
+            return self._intervalli + ([(self._da, fino)] if self._da is not None else [])
+
+    def secondi(self, fino: float) -> float:
+        """Quanto si è registrato, senza le pause, fino all'istante `fino`."""
+        return sum(max(0.0, min(b, fino) - a) for a, b in self._tutti(fino))
+
+    def tieni(self, dati: np.ndarray, fine: float) -> np.ndarray:
+        """Di un blocco di audio finito all'istante `fine`, solo i campioni sentiti mentre si registrava."""
+        inizio = fine - dati.size / FREQUENZA
+        pezzi = []
+        for a, b in self._tutti(fine):
+            da = max(0, round((a - inizio) * FREQUENZA))
+            fino = min(dati.size, round((b - inizio) * FREQUENZA))
+            if fino > da:
+                pezzi.append(dati[da:fino])
+        return np.concatenate(pezzi) if pezzi else dati[:0]
+
+
 class _Parte:
     """Una fonte che si scrive sul disco: legge a blocchi, misura il livello, passa l'audio a ffmpeg."""
 
-    def __init__(self, nome: str, file: Path, apri: Callable[[], object], fermo: threading.Event,
-                 pausa: threading.Event):
+    def __init__(self, nome: str, file: Path, apri: Callable[[], object], fermo: threading.Event, orologio: _Orologio):
         self.nome, self.file, self._apri = nome, file, apri
-        self._fermo, self._pausa = fermo, pausa
+        self._fermo, self._orologio = fermo, orologio
         self.livello = 0.0
         self.campioni = 0           # registrati davvero (senza le pause): il microfono fa da orologio
         self.errore: BaseException | None = None
@@ -146,19 +199,21 @@ class _Parte:
         try:
             with sveglio.sveglio(), self._apri() as fonte:
                 processo = subprocess.Popen(
-                    [audio._programma("ffmpeg"), "-v", "error", "-nostdin", "-f", "s16le", "-ar", str(FREQUENZA),
+                    [audio.programma("ffmpeg"), "-v", "error", "-nostdin", "-f", "s16le", "-ar", str(FREQUENZA),
                      "-ac", "1", "-i", "-", "-c:a", "libopus", "-b:a", "64k", "-application", "audio",
                      "-page_duration", "200000", "-y", str(self.file)],
                     stdin=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=audio.SENZA_FINESTRA)
                 self.pronta.set()
                 while not self._fermo.is_set():
-                    dati = np.asarray(fonte.record(numframes=BLOCCO), dtype=np.float32).reshape(-1)
-                    if self._pausa.is_set():
-                        self.livello = 0.0
-                        continue
+                    dati, ora, in_pari = self._leggi(fonte)
+                    dati = self._orologio.tieni(dati, ora)   # niente prima che siano pronte tutte, niente in pausa
                     self.livello = livello(dati)
-                    processo.stdin.write((np.clip(dati, -1, 1) * 32767).astype("<i2").tobytes())
-                    self.campioni += dati.size
+                    if not dati.size:
+                        continue
+                    buco = round(self._orologio.secondi(ora) * FREQUENZA) - self.campioni - dati.size
+                    if in_pari and buco > BUCO * FREQUENZA:
+                        dati = np.concatenate([np.zeros(buco, np.float32), dati])
+                    self._scrivi(processo, dati)
         except BaseException as e:   # microfono staccato, ffmpeg che manca
             self.errore = e
         finally:
@@ -168,6 +223,26 @@ class _Parte:
                     processo.stdin.close()
                 processo.wait(timeout=30)
                 processo.stderr.close()
+
+
+    @staticmethod
+    def _leggi(fonte) -> tuple[np.ndarray, float, bool]:
+        """Un blocco, l'istante in cui è finito, e se era il più recente (si è dovuto aspettare che arrivasse: se
+        invece era già pronto ce ne sono altri dietro, e quello che manca può ancora arrivare)."""
+        prima = time.monotonic()
+        try:
+            dati = np.asarray(fonte.record(numframes=BLOCCO), dtype=np.float32).reshape(-1)
+        except Exception as e:
+            raise ErroreRegistrazione(str(e) or type(e).__name__, "staccato") from e
+        ora = time.monotonic()
+        return dati, ora, ora - prima > 0.2 * BLOCCO / FREQUENZA
+
+    def _scrivi(self, processo, dati: np.ndarray) -> None:
+        try:
+            processo.stdin.write((np.clip(dati, -1, 1) * 32767).astype("<i2").tobytes())
+        except OSError as e:   # ffmpeg si è chiuso: disco pieno, cartella sparita
+            raise ErroreRegistrazione(str(e) or type(e).__name__, "scrittura") from e
+        self.campioni += dati.size
 
 
 class Registrazione:
@@ -181,10 +256,10 @@ class Registrazione:
         self.fonte = fonte
         self.cartella_parti = file.parent / CARTELLA_PARTI / file.stem
         self._fermo = threading.Event()
-        self._pausa = threading.Event()
+        self._orologio = _Orologio()
         nomi = ("microfono", "pc") if fonte == "entrambi" else ("microfono",)
         self.parti = [_Parte(n, self.cartella_parti / f"{n}.ogg", (lambda n=n: apri(n, microfono)), self._fermo,
-                             self._pausa) for n in nomi]
+                             self._orologio) for n in nomi]
 
     def avvia(self) -> None:
         self.cartella_parti.mkdir(parents=True, exist_ok=True)
@@ -199,7 +274,8 @@ class Registrazione:
                 p.aspetta()
             shutil.rmtree(self.cartella_parti, ignore_errors=True)
             raise ErroreRegistrazione(str(errori[0]).strip().splitlines()[0] if str(errori[0]).strip() else
-                                      type(errori[0]).__name__)
+                                      type(errori[0]).__name__, getattr(errori[0], "codice", None))
+        self._orologio.parti()   # adesso ci sono tutte: si comincia insieme
 
     @property
     def secondi(self) -> float:
@@ -215,16 +291,18 @@ class Registrazione:
 
     @property
     def in_pausa(self) -> bool:
-        return self._pausa.is_set()
+        return not self._orologio.gira
 
     def pausa(self, si: bool) -> None:
-        (self._pausa.set if si else self._pausa.clear)()
+        (self._orologio.ferma if si else self._orologio.parti)()
 
     def ferma(self) -> Path:
         """Smette di registrare e unisce le parti nel file finale."""
         self._fermo.set()
         for p in self.parti:
             p.aspetta()
+        if not any(p.campioni for p in self.parti):
+            shutil.rmtree(self.cartella_parti, ignore_errors=True)
         return unisci(self.cartella_parti, self.file)
 
 
@@ -233,8 +311,8 @@ def unisci(cartella_parti: Path, file: Path) -> Path:
     parti = [p for p in (cartella_parti / "microfono.ogg", cartella_parti / "pc.ogg") if p.is_file() and p.stat().st_size]
     if not parti:
         shutil.rmtree(cartella_parti, ignore_errors=True)
-        raise ErroreRegistrazione("La registrazione è vuota: il microfono non ha mandato niente.")
-    comando = [audio._programma("ffmpeg"), "-v", "error", "-nostdin"]
+        raise ErroreRegistrazione("La registrazione è vuota: il microfono non ha mandato niente.", "vuota")
+    comando = [audio.programma("ffmpeg"), "-v", "error", "-nostdin"]
     for p in parti:
         comando += ["-i", str(p)]
     if len(parti) == 2:   # la voce e il PC insieme, ognuno al suo volume (normalize=0: niente dimezzato)
@@ -242,32 +320,11 @@ def unisci(cartella_parti: Path, file: Path) -> Path:
     temporaneo = file.with_name(file.stem + ".parziale.m4a")
     comando += ["-ac", "1", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", "-y", str(temporaneo)]
     esito = subprocess.run(comando, capture_output=True, creationflags=audio.SENZA_FINESTRA)
-    if esito.returncode != 0:   # le parti restano: alla prossima apertura si riprova
+    if esito.returncode != 0:   # le parti restano: si può riprovare
         temporaneo.unlink(missing_ok=True)
         righe = esito.stderr.decode("utf-8", "replace").strip().splitlines()
-        raise ErroreRegistrazione(righe[-1] if righe else "ffmpeg non riesce a unire la registrazione.")
+        raise ErroreRegistrazione(righe[-1] if righe else "ffmpeg non riesce a unire la registrazione.",
+                                  "unione")
     temporaneo.replace(file)
     shutil.rmtree(cartella_parti, ignore_errors=True)
     return file
-
-
-def da_recuperare(cartella: Path) -> list[Path]:
-    """Le registrazioni rimaste a metà (Calam chiuso o PC spento mentre registrava): i file finali che si possono
-    ancora fare con `unisci`."""
-    base = cartella / CARTELLA_PARTI
-    if not base.is_dir():
-        return []
-    return [cartella / f"{d.name}.m4a" for d in sorted(base.iterdir()) if d.is_dir()]
-
-
-def recupera(cartella: Path) -> list[Path]:
-    fatti = []
-    for file in da_recuperare(cartella):
-        try:
-            fatti.append(unisci(cartella / CARTELLA_PARTI / file.stem, file))
-        except (ErroreRegistrazione, audio.AudioIllegibile, OSError):
-            continue
-    with contextlib.suppress(OSError):
-        (cartella / CARTELLA_PARTI).rmdir()   # solo se è vuota
-    return fatti
-

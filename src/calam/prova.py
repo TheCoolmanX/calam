@@ -1,8 +1,9 @@
 """Il rapporto di prova delle versioni 0.x: cosa è successo su un PC di prova, da mandare a chi sviluppa Calam.
 
 Solo nelle versioni 0.x (nella 1.0 sparisce). Calam annota in `~/.calam/prova.jsonl` tempi, velocità, scaricamenti
-ed errori; con «Salva il rapporto» scrive sul Desktop un file di testo che chi prova manda **a mano**. Niente parte
-da solo e nel rapporto non entrano mai audio, testi trascritti o nomi di file: i percorsi diventano «<percorso>».
+ed errori; con «Salva il rapporto» scrive sul Desktop un file di testo che chi prova manda **a mano**. Le stesse
+righe partono da sole solo se chi usa Calam ha detto di sì (vedi `telemetria`). Non ci entrano mai audio, testi
+trascritti o nomi di file: i percorsi diventano «<percorso>».
 """
 
 from __future__ import annotations
@@ -21,7 +22,10 @@ from calam import __version__, impostazioni
 ATTIVA = __version__.startswith("0.")
 MASSIMO_RIGHE = 3000        # il file delle annotazioni non cresce all'infinito: restano le ultime
 RIGHE_NEL_RAPPORTO = 400
-_PERCORSO = re.compile(r"""(?:[A-Za-z]:|%USERPROFILE%|\\\\[^\\\s]+)\\[^"'<>|\r\n:]*""")
+# Un percorso finisce dove c'è un carattere che i nomi di file non possono avere. L'apostrofo invece possono averlo
+# («Dall'archivio.mp3»): si toglie anche quello che viene dopo, a costo di perdere un pezzo del messaggio.
+_PERCORSO = re.compile(r"""(?:(?<![A-Za-z])[A-Za-z]:|%USERPROFILE%|\\\\[^\\/\s]+)[\\/]"""
+                       r"""(?:(?!(?<![A-Za-z])[A-Za-z]:[\\/])[^"<>|\r\n:])*""")
 
 
 def _file() -> Path:

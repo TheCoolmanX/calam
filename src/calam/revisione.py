@@ -8,47 +8,69 @@ a tempo e chi parla resta chi parlava."""
 
 from __future__ import annotations
 
+import re
+
 from calam import fiducia
-from calam.segmenti import SENZA_SPAZI, Parola, Segmento, raggruppa, separatore
+from calam.segmenti import SENZA_SPAZI, Parola, Segmento, raggruppa, senza_spazi, separatore, unita_di
 
 MARGINE = 1e-3
 
 
-def incerto(s: Segmento) -> bool:
-    """Un pezzo d'audio da riascoltare: come i tratti dell'avviso (vedi `fiducia`)."""
-    return s.incerte is not None and s.incerte >= fiducia.SOGLIA_TRATTO
+def _frasi(s: Segmento, unita: list[Parola]) -> tuple[tuple[int, float], ...]:
+    """Le frasi del segmento con la loro quota di incerti (vedi `Segmento.frasi`). Se non si sanno (archivi delle prime
+    versioni, testo cambiato dopo) è una sola, lunga come il segmento: vale la quota di tutto il pezzo d'audio."""
+    lungo = sum(senza_spazi(p.testo) for p in unita)
+    if s.frasi and s.frasi[-1][0] == lungo:
+        return s.frasi
+    return ((lungo, s.incerte or 0.0),)
 
 
-def _unita(segmenti: list[Segmento]) -> tuple[list[Parola], dict[int, bool]]:
-    """Le unità dei paragrafi (parole, o segmenti interi senza parole), con chi è incerta."""
+def _spezza(testo: str, da: int, frasi: tuple[tuple[int, float], ...]) -> list[list]:
+    """Il testo di un'unità, che comincia al carattere `da` del segmento, nei suoi pezzi [testo, incerto]. Una parola
+    sta tutta nella frase in cui comincia; un segmento senza parole si divide alle fini di frase."""
+    pezzi: list[list] = []
+    qui = da
+    for parola in re.findall(r"\s*\S+", testo):
+        quota = next((q for fine, q in frasi if qui < fine), 0.0)
+        dubbio = quota >= fiducia.SOGLIA_TRATTO
+        if pezzi and pezzi[-1][1] == dubbio:
+            pezzi[-1][0] += parola
+        else:
+            pezzi.append([parola, dubbio])
+        qui += senza_spazi(parola)
+    return pezzi
+
+
+def _unita(segmenti: list[Segmento]) -> tuple[list[Parola], dict[int, list[list]]]:
+    """Le unità dei paragrafi (vedi `segmenti.unita_di`), ognuna con i suoi pezzi [testo, incerto]."""
     unita: list[Parola] = []
-    incerte: dict[int, bool] = {}
+    pezzi: dict[int, list[list]] = {}
     for s in segmenti:
-        dubbio = incerto(s)
-        pezzi = list(s.parole) if s.parole else ([Parola(s.inizio, s.fine, s.testo.strip())] if s.testo.strip() else [])
-        for p in pezzi:
+        sue = unita_di(s)
+        frasi, qui = _frasi(s, sue), 0
+        for p in sue:
             unita.append(p)
-            incerte[id(p)] = dubbio
-    return unita, incerte
+            pezzi[id(p)] = _spezza(p.testo, qui, frasi)
+            qui += senza_spazi(p.testo)
+    return unita, pezzi
 
 
 def paragrafi(segmenti: list[Segmento], lingua: str, etichetta=lambda persona: None) -> list[dict]:
     """I paragrafi del testo, ognuno con i suoi pezzi: [testo, incerto]. `etichetta(persona)` dà il nome da
     mostrare (None senza Chi parla). Gli stessi paragrafi dei file scritti (vedi `segmenti.blocchi`)."""
     sep = separatore(lingua)
-    unita, incerte = _unita(segmenti)
+    unita, spezzate = _unita(segmenti)
     risultato = []
     for gruppo in raggruppa(unita):
         pezzi: list[list] = []
         for p in gruppo:
-            dubbio = incerte[id(p)]
-            if pezzi and pezzi[-1][1] == dubbio:
-                pezzi[-1][0] += sep + p.testo
-            elif pezzi:
+            if pezzi:
                 pezzi[-1][0] += sep
-                pezzi.append([p.testo, dubbio])
-            else:
-                pezzi.append([p.testo, dubbio])
+            for testo, dubbio in spezzate[id(p)]:
+                if pezzi and pezzi[-1][1] == dubbio:
+                    pezzi[-1][0] += testo
+                else:
+                    pezzi.append([testo, dubbio])
         risultato.append({"inizio": round(gruppo[0].inizio, 3), "fine": round(gruppo[-1].fine, 3),
                           "persona": gruppo[0].persona, "chi": etichetta(gruppo[0].persona), "pezzi": pezzi})
     return risultato
@@ -80,13 +102,30 @@ def _parole_nuove(testo: str, inizio: float, fine: float, persona: int | None, l
     return parole
 
 
+def _parte(s: Segmento, da: int, fino: int, lingua: str) -> list[Segmento]:
+    """Le parole di un segmento da `da` a `fino`, in un segmento loro, con la sicurezza delle loro frasi."""
+    parole = s.parole[da:fino]
+    if not parole:
+        return []
+    prima = sum(senza_spazi(p.testo) for p in s.parole[:da])
+    lungo = sum(senza_spazi(p.testo) for p in parole)
+    frasi, inizio = [], 0
+    for fine, quota in _frasi(s, list(s.parole)):
+        if fine > prima and inizio < prima + lungo:
+            frasi.append((min(fine - prima, lungo), quota))
+        inizio = fine
+    return [Segmento(s.inizio if da == 0 else parole[0].inizio, s.fine if fino == len(s.parole) else parole[-1].fine,
+                     separatore(lingua).join(p.testo for p in parole), parole, s.incerte,
+                     tuple(frasi) if s.incerte is not None else ())]
+
+
 def correggi(segmenti: list[Segmento], lingua: str, inizio: float, fine: float, testo: str) -> list[Segmento]:
     """Mette `testo` al posto delle parole del paragrafo da `inizio` a `fine` (in secondi). Testo vuoto: il
-    paragrafo sparisce. ValueError se lì non c'è niente."""
+    paragrafo sparisce. ValueError se lì non c'è niente. Il testo nuovo non è più incerto; quello intorno, anche nello
+    stesso segmento, resta com'era."""
     toccate: list[tuple[int, int]] = []   # (segmento, unità)
     for i, s in enumerate(segmenti):
-        pezzi = s.parole if s.parole else ((Parola(s.inizio, s.fine, s.testo),) if s.testo.strip() else ())
-        for j, p in enumerate(pezzi):
+        for j, p in enumerate(unita_di(s)):
             mezzo = (p.inizio + p.fine) / 2
             if inizio - MARGINE <= mezzo <= fine + MARGINE:
                 toccate.append((i, j))
@@ -94,25 +133,16 @@ def correggi(segmenti: list[Segmento], lingua: str, inizio: float, fine: float, 
         raise ValueError("nessuna parola in questo tratto")
     i0, j0 = toccate[0]
     i1, j1 = toccate[-1]
-    sep = separatore(lingua)
     primo, ultimo = segmenti[i0], segmenti[i1]
-    con_parole = any(segmenti[i].parole for i in range(i0, i1 + 1))
-    if con_parole:
-        vecchie = [p for i in range(i0, i1 + 1) for p in segmenti[i].parole]
-        tutte = [(i, j) for i in range(i0, i1 + 1) for j in range(len(segmenti[i].parole))]
-        dentro = set(toccate)
-        prima = [vecchie[k] for k, ij in enumerate(tutte) if ij < (i0, j0)]
-        dopo = [vecchie[k] for k, ij in enumerate(tutte) if ij > (i1, j1)]
-        via = [vecchie[k] for k, ij in enumerate(tutte) if ij in dentro]
-        nuove = _parole_nuove(testo, via[0].inizio, via[-1].fine, via[0].persona, lingua)
-        parole = prima + nuove + dopo
-        nuovo = None if not parole else Segmento(
-            min(primo.inizio, parole[0].inizio), max(ultimo.fine, parole[-1].fine),
-            sep.join(p.testo for p in parole), tuple(parole), None)
-    else:   # segmenti senza parole: il paragrafo è fatto di segmenti interi
-        testo = testo.strip()
-        nuovo = Segmento(primo.inizio, ultimo.fine, testo, (), None) if testo else None
-    return segmenti[:i0] + ([nuovo] if nuovo else []) + segmenti[i1 + 1:]
+    via = [unita_di(segmenti[i])[j] for i, j in toccate]
+    if any(segmenti[i].parole for i in range(i0, i1 + 1)):
+        parole = tuple(_parole_nuove(testo, via[0].inizio, via[-1].fine, via[0].persona, lingua))
+        testo = separatore(lingua).join(p.testo for p in parole)
+    else:   # senza parole con gli orari il paragrafo è fatto di segmenti interi, e resta così
+        parole, testo = (), testo.strip()
+    nuovo = [Segmento(via[0].inizio, via[-1].fine, testo, parole)] if testo else []
+    return [*segmenti[:i0], *_parte(primo, 0, j0, lingua), *nuovo,
+            *_parte(ultimo, j1 + 1, len(ultimo.parole), lingua), *segmenti[i1 + 1:]]
 
 
 def correggi_tutti(segmenti: list[Segmento], lingua: str, modifiche: list) -> list[Segmento]:

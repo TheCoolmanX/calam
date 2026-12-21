@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 
 from calam import giri
-from calam.segmenti import Parola, Segmento
+from calam.segmenti import Parola, Segmento, fini_frase, senza_spazi
 
 LINGUE = frozenset({"ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"})
 NOME = "Cohere Transcribe 2.0"
@@ -71,6 +71,7 @@ def _registro(torch):
         def __init__(self) -> None:
             self.passi: list = []
             self._prima = None
+            self._pezzi: list[list[tuple[int, bool]]] = []   # per ogni pezzo d'audio: (pezzo di parola, incerto)
 
         def __call__(self, input_ids, scores):
             if self._prima is not None:  # il pezzo scelto al passo prima è l'ultimo arrivato
@@ -84,15 +85,34 @@ def _registro(torch):
                 self.passi.append(self._prima.gather(1, sequenze[:, -1:]).squeeze(1))
                 self._prima = None
             if not self.passi:
+                self._pezzi = [[] for _ in range(sequenze.shape[0])]
                 return [None] * sequenze.shape[0]
             sicurezze = torch.stack(self.passi, 1)
             scelti = sequenze[:, -sicurezze.shape[1]:]
             veri = torch.ones_like(scelti, dtype=torch.bool)
             for s in speciali:
                 veri &= scelti != s
+            self._pezzi = [[(int(x), bool(i)) for x, i, v in zip(*riga) if v] for riga in
+                           zip(scelti.tolist(), (sicurezze < INCERTO).tolist(), veri.tolist())]
             contati = veri.sum(1)
             incerti = ((sicurezze < INCERTO) & veri).sum(1)
             return [round(i / c, 3) if c else None for i, c in zip(incerti.tolist(), contati.tolist())]
+
+        def frasi(self, k: int, testo: str, scrivi: Callable[[list[int]], list[str]]) -> tuple[tuple[int, float], ...]:
+            """Dopo `quote`: la quota di incerti in ogni frase del testo del pezzo `k` (vedi `Segmento.frasi`).
+            `scrivi` dà il testo di ogni pezzo di parola. Vuoto se i pezzi, messi in fila, non fanno quel testo."""
+            pezzi = self._pezzi[k]
+            lunghi = [senza_spazi(x) for x in scrivi([x for x, _ in pezzi])]
+            if sum(lunghi) != senza_spazi(testo):
+                return ()
+            fuori, i, qui = [], 0, 0
+            for fine in fini_frase(testo):
+                n = incerti = 0
+                while i < len(pezzi) and (qui < fine or not lunghi[i]):   # la frase è quella in cui il pezzo comincia
+                    n, incerti = n + 1, incerti + pezzi[i][1]
+                    qui, i = qui + lunghi[i], i + 1
+                fuori.append((fine, round(incerti / n, 3) if n else 0.0))
+            return tuple(fuori)
 
     return Registro()
 
@@ -206,7 +226,7 @@ class MotoreCohere:
         """Un segmento per pezzo (circa 35 s, tagliato nelle pause); con `orari`, anche l'orario di ogni parola.
         `parziale` riceve, dopo ogni gruppo, tutti i segmenti scritti finora. `lingua` None: la riconosce Cohere
         (va bene sui pezzi di almeno 4 s; sui ritagli più corti a volte sbaglia lingua).
-        Ogni segmento porta la quota di pezzi di parola incerti (`Segmento.incerte`)."""
+        Ogni segmento porta la quota di pezzi di parola incerti, in tutto (`Segmento.incerte`) e per frase (`frasi`)."""
         torch = self._torch
         p = self._processore
         estrattore = p.feature_extractor
@@ -223,7 +243,10 @@ class MotoreCohere:
         finora: list[Segmento] = []
         orari = orari and self.allinea
 
-        def genera(da: int, a: int, **divieti) -> tuple[list[str], list[tuple[Parola, ...]], list[float | None]]:
+        def scrivi(pezzi: list[int]) -> list[str]:
+            return p.tokenizer.batch_decode([[x] for x in pezzi])
+
+        def genera(da: int, a: int, **divieti) -> tuple[list[str], list[tuple[Parola, ...]], list[float | None], list]:
             gruppo = {
                 k: v[da:a].to(self.dispositivo, dtype=self._modello.dtype) if v.is_floating_point()
                 else v[da:a].to(self.dispositivo)
@@ -236,6 +259,7 @@ class MotoreCohere:
             sequenze = uscita.sequences if orari else uscita
             testi = p.decode(sequenze, skip_special_tokens=True)
             incerte = registro.quote(sequenze, speciali)
+            frasi = [registro.frasi(k, testo, scrivi) for k, testo in enumerate(testi)]
             parole: list[tuple[Parola, ...]] = [()] * len(testi)
             if orari and self.allinea:
                 try:
@@ -244,19 +268,20 @@ class MotoreCohere:
                 except (ImportError, OSError, RuntimeError, AttributeError):
                     # torchaudio manca o non si carica: il file si scrive lo stesso, con gli orari stimati
                     self.allinea = False
-            return testi, parole, incerte
+            return testi, parole, incerte, frasi
 
         def esegui(da: int, a: int) -> list[Segmento]:
-            testi, parole, incerte = genera(da, a)
+            testi, parole, incerte, frasi = genera(da, a)
             for k, testo in enumerate(testi):
                 # un pezzo incastrato in un giro si rifà da solo, vietando di ripetere 4 parole di fila (poi 3)
                 for divieti in RIPROVE_GIRO:
                     if not giri.ha_giro(testo):
                         break
-                    altri, altre_parole, altre_incerte = genera(da + k, da + k + 1, **divieti)
+                    altri, altre_parole, altre_incerte, altre_frasi = genera(da + k, da + k + 1, **divieti)
                     testo, testi[k], parole[k], incerte[k] = altri[0], altri[0], altre_parole[0], altre_incerte[0]
+                    frasi[k] = altre_frasi[0]
             nuovi = [Segmento(round(inizi[da + k], 2), round(inizi[da + k] + durate[da + k], 2), t.strip(), parole[k],
-                              incerte[k])
+                              incerte[k], frasi[k])
                      for k, t in enumerate(testi)]
             if parziale:
                 finora.extend(nuovi)

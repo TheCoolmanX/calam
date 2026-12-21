@@ -199,7 +199,7 @@ def salva_archivio(percorso: Path, segmenti: list[Segmento], lingua: str, intest
     impostazioni di Calam (non accanto all'audio)."""
     dati = {"versione": 2, "lingua": lingua, "intestazione": intestazione,
             "segmenti": [[s.inizio, s.fine, s.testo, [[p.inizio, p.fine, p.testo, p.persona] for p in s.parole],
-                          s.incerte] for s in segmenti]}
+                          s.incerte, [list(f) for f in s.frasi]] for s in segmenti]}
     percorso.parent.mkdir(parents=True, exist_ok=True)
     temporaneo = percorso.with_name(percorso.name + ".parziale")
     temporaneo.write_text(json.dumps(dati, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -209,8 +209,11 @@ def salva_archivio(percorso: Path, segmenti: list[Segmento], lingua: str, intest
 
 def leggi_archivio(percorso: Path) -> tuple[list[Segmento], str, dict | None]:
     dati = json.loads(percorso.read_text(encoding="utf-8"))
-    segmenti = [Segmento(a, b, t, tuple(Parola(x, y, z, p) for x, y, z, p in parole), *resto[:1])
-                for a, b, t, parole, *resto in dati["segmenti"]]   # versione 1: senza le parole incerte
+    segmenti = []
+    for a, b, t, parole, *resto in dati["segmenti"]:   # versione 1: senza le parole incerte; le prime 2: senza le frasi
+        incerte, frasi = (resto + [None, None])[:2]
+        segmenti.append(Segmento(a, b, t, tuple(Parola(x, y, z, p) for x, y, z, p in parole), incerte,
+                                 tuple((int(fine), float(quota)) for fine, quota in frasi or ())))
     return segmenti, dati.get("lingua") or "", dati.get("intestazione")
 
 
@@ -222,7 +225,8 @@ def formato_di(percorso: Path) -> str:
 
 
 def riscrivi(archivio: Path, file: list[Path], scelte: Persone, parola: str = "Persona") -> list[Path]:
-    """Riscrive i file di una trascrizione con i nomi e le unioni scelti. Restituisce quelli riscritti."""
+    """Riscrive i file di una trascrizione con i nomi e le unioni scelti: tutti, o nessuno (`uscite.FileOccupato` se uno
+    è aperto in un altro programma). Restituisce quelli riscritti."""
     from calam import uscite
 
     segmenti, lingua, intestazione = leggi_archivio(archivio)
@@ -231,9 +235,7 @@ def riscrivi(archivio: Path, file: list[Path], scelte: Persone, parola: str = "P
     if intestazione:
         testa = uscite.Intestazione(intestazione["modello"], intestazione.get("lingua"),
                                     datetime.fromisoformat(intestazione["quando"]), intestazione["file"])
-    riscritti = []
-    for f in file:
-        formato = uscite.FORMATI[formato_di(f)]
-        uscite.scrivi(f, formato.scrivi_testo(segmenti, lingua, testa, lambda p: scelte.etichetta(p, parola)))
-        riscritti.append(f)
-    return riscritti
+    uscite.scrivi_tutti([(f, uscite.FORMATI[formato_di(f)].scrivi_testo(segmenti, lingua, testa,
+                                                                         lambda p: scelte.etichetta(p, parola)))
+                         for f in file])
+    return list(file)

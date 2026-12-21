@@ -429,6 +429,38 @@ class TestRevisione(Base):
         self.assertFalse(archivio.with_name(archivio.stem + ".prima.json").exists())
         self.assertIsNone(p.revisione(id_))
 
+    def test_un_file_aperto_altrove_non_lascia_la_correzione_a_meta(self):
+        from unittest import mock
+        p, id_, voce = self.fatto()
+        uscita = Path(voce["uscite"][0])
+        orari = uscita.with_name(uscita.stem + " - orari.txt")
+        orari.write_text("[00:00] come prima", encoding="utf-8")
+        p._voci[id_]["uscite"].append(str(orari))
+        prima, vera = uscita.read_text(encoding="utf-8"), Path.replace
+
+        def bloccato(self, dove):
+            if Path(dove) == orari:
+                raise PermissionError(13, "Permission denied")
+            return vera(self, dove)
+        with mock.patch.object(Path, "replace", bloccato):
+            r = p.correggi(id_, [[0.0, 40.0, "Una."]])
+        self.assertEqual((r["ok"], r["codice"], r["file"]), (False, "aperto", orari.name))
+        self.assertEqual(uscita.read_text(encoding="utf-8"), prima)      # anche l'altro torna com'era
+        self.assertEqual(orari.read_text(encoding="utf-8"), "[00:00] come prima")
+        self.assertNotIn("Una.", str(p.revisione(id_)["paragrafi"][0]["pezzi"][0][0][:5]))
+        self.assertEqual([f.name for f in uscita.parent.iterdir() if "parziale" in f.name], [])
+        self.assertEqual(p.annulla_correzione(id_)["codice"], "nessuno")   # non c'è niente da annullare
+        self.assertTrue(p.correggi(id_, [[0.0, 40.0, "Una."]])["ok"])      # chiuso il file, si riprova
+
+    def test_un_file_vecchio_si_apre_con_gli_orari(self):
+        p, id_, voce = self.fatto()
+        uscita = Path(voce["uscite"][0])
+        orari = uscita.with_name(uscita.stem + " - orari.txt")
+        orari.write_text("[00:00] con gli orari", encoding="utf-8")
+        p._voci[id_]["uscite"].append(str(orari))
+        self.assertEqual(p.testo(id_, True), "[00:00] con gli orari")
+        self.assertNotIn("[00:00]", p.testo(id_))
+
 
 class Riconoscitore:
     """Due persone: la prima parla fino a 40 secondi, poi la seconda."""

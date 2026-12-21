@@ -42,6 +42,13 @@ class Fonte:
         return (forte * np.sin(2 * np.pi * 440 * t)).astype(np.float32).reshape(-1, 1)
 
 
+def registrati(reg, secondi, al_massimo=10):
+    """Aspetta che ci sia abbastanza audio: con il PC occupato la fonte finta va più piano."""
+    fine = time.monotonic() + al_massimo
+    while reg.secondi < secondi and time.monotonic() < fine:
+        time.sleep(0.02)
+
+
 def apri(nome, microfono=None):
     return Fonte(nome)
 
@@ -78,7 +85,7 @@ class TestRegistrazione(Base):
         reg.pausa(True)
         fermo = reg.secondi
         time.sleep(0.3)
-        self.assertLess(reg.secondi - fermo, 0.15)   # in pausa non si registra
+        self.assertLess(reg.secondi - fermo, 0.25)   # in pausa non si registra
         reg.pausa(False)
         time.sleep(0.2)
         file = reg.ferma()
@@ -89,14 +96,63 @@ class TestRegistrazione(Base):
     def test_recupero_dopo_una_chiusura_di_colpo(self):
         reg = registra.Registrazione(self.dir / "Interrotta.m4a", "microfono", None, apri)
         reg.avvia()
-        time.sleep(0.3)
+        registrati(reg, 0.7)
         reg._fermo.set()   # come se Calam si chiudesse: le parti restano, il file finale no
         for p in reg.parti:
             p.aspetta()
-        self.assertEqual(registra.da_recuperare(self.dir), [self.dir / "Interrotta.m4a"])
-        self.assertEqual(registra.recupera(self.dir), [self.dir / "Interrotta.m4a"])
+        parti = self.dir / registra.CARTELLA_PARTI / "Interrotta"
+        registra.unisci(parti, self.dir / "Interrotta.m4a")
         self.assertGreater(audio.durata(self.dir / "Interrotta.m4a"), 0.5)
-        self.assertFalse((self.dir / registra.CARTELLA_PARTI).exists())
+        self.assertFalse(parti.exists())
+
+    def test_le_parti_cominciano_insieme_e_un_buco_si_riempie(self):
+        class Vera(Fonte):   # a velocità vera
+            def __init__(self, nome, ritardo=0.0):
+                super().__init__(nome)
+                self.ritardo, self.perdi = ritardo, threading.Event()
+
+            def __enter__(self):
+                time.sleep(self.ritardo)   # il microfono ci mette di più ad aprirsi
+                return super().__enter__()
+
+            def record(self, numframes):
+                if self.perdi.is_set():
+                    self.perdi.clear()
+                    time.sleep(0.4)        # quattro decimi di secondo persi per strada
+                time.sleep(numframes / registra.FREQUENZA)
+                self.letti += numframes
+                return np.full((numframes, 1), 0.2, np.float32)
+        fonti = {"microfono": Vera("microfono", ritardo=0.6), "pc": Vera("pc")}
+        reg = registra.Registrazione(self.dir / "Insieme.m4a", "entrambi", None, lambda nome, m: fonti[nome])
+        reg.avvia()
+        time.sleep(0.4)
+        fonti["pc"].perdi.set()
+        time.sleep(1.1)
+        reg.pausa(True)
+        time.sleep(0.25)
+        reg.pausa(False)
+        time.sleep(0.6)
+        microfono, pc = (p.campioni / registra.FREQUENZA for p in reg.parti)
+        davvero = reg._orologio.secondi(time.monotonic())
+        reg.ferma()
+        self.assertAlmostEqual(microfono, pc, delta=0.3)   # senza rimedio sarebbe un secondo
+        self.assertAlmostEqual(microfono, davvero, delta=0.3)
+
+    def test_orologio(self):
+        o = registra._Orologio()
+        o._intervalli, blocco = [(10.0, 11.0), (12.0, 13.0)], np.arange(registra.FREQUENZA, dtype=np.float32)
+        self.assertEqual(o.secondi(12.5), 1.5)
+        self.assertEqual(o.tieni(blocco, 10.25).size, registra.FREQUENZA // 4)   # solo quello dopo l'inizio
+        self.assertEqual(o.tieni(blocco, 12.0).size, 0)                          # tutto in pausa
+        self.assertEqual(o.tieni(blocco, 12.5)[0], registra.FREQUENZA // 2)
+
+    def test_fermata_subito_e_vuota(self):
+        reg = registra.Registrazione(self.dir / "Niente.m4a", "microfono", None, apri)
+        reg._orologio.parti = lambda: None   # si ferma prima che arrivi il primo suono
+        reg.avvia()
+        with self.assertRaises(registra.ErroreRegistrazione) as e:
+            reg.ferma()
+        self.assertEqual(e.exception.codice, "vuota")
 
     def test_microfono_che_non_si_apre(self):
         def rotto(nome, microfono=None):
@@ -151,7 +207,7 @@ class TestPonte(Base):
                                                  for e in self.eventi("registra"))))
         self.assertTrue(p.ferma_registrazione()["ok"])
         # si unisce, entra in coda e si trascrive da sola
-        self.assertTrue(self.aspetta(lambda: p.registrazioni()["registrazioni"][0]["stato"] == "fatto"))
+        self.assertTrue(self.aspetta(lambda: any(v["stato"] == "fatto" for v in p.stato_iniziale()["voci"])))
         riga = p.registrazioni()["registrazioni"][0]
         self.assertTrue(Path(riga["file"]).is_file())
         self.assertEqual(Path(riga["file"]).parent, self.dir / "Registrazioni")
@@ -160,6 +216,7 @@ class TestPonte(Base):
 
         # la coda si svuota, ma la registrazione tiene il suo testo e le sue parole
         p.svuota_fatti()
+        self.assertEqual(self.eventi("registrazioni")[-1]["registrazioni"][0]["stato"], "fatto")   # la pagina lo sa
         self.assertTrue(Path(voce["archivio"]).is_file())
         self.assertEqual(p.registrazioni()["registrazioni"][0]["stato"], "fatto")
         aperta = p.apri_registrazione(riga["id"])
@@ -174,11 +231,74 @@ class TestPonte(Base):
         self.assertTrue(Path(riga["file"]).is_file())
         self.assertFalse(Path(voce["archivio"]).is_file())
 
+    def test_doppio_clic_una_registrazione_sola(self):
+        lente = []
+
+        def lenta(nome, microfono=None):
+            lente.append(nome)
+            time.sleep(0.3)
+            return Fonte(nome)
+        self.p._apri_fonte = lenta
+        esiti = []
+        fili = [threading.Thread(target=lambda: esiti.append(self.p.avvia_registrazione("microfono"))) for _ in range(2)]
+        for f in fili:
+            f.start()
+        for f in fili:
+            f.join()
+        self.assertEqual(sorted(e.get("codice", "ok") for e in esiti), ["gia", "ok"])
+        self.assertEqual(lente, ["microfono"])
+        self.assertEqual(self.p.aggiorna_ora()["codice"], "registra")   # un aggiornamento la taglierebbe
+        self.p.ferma_registrazione()
+        self.assertTrue(self.aspetta(lambda: not self.p._sto_registrando()))
+        self.p._aggiorno = True
+        self.assertEqual(self.p.avvia_registrazione()["codice"], "aggiorno")
+
+    def test_unione_non_riuscita_si_riprova(self):
+        from unittest import mock
+        p = self.p
+        p.avvia_registrazione("microfono")
+        time.sleep(0.3)
+        pieno = registra.ErroreRegistrazione("No space left on device", "unione")
+        with mock.patch.object(registra, "unisci", side_effect=pieno):
+            p.ferma_registrazione()
+            self.assertTrue(self.aspetta(lambda: any(e["stato"] == "fermo" for e in self.eventi("registra"))))
+        fine = [e for e in self.eventi("registra") if e["stato"] == "fermo"][-1]
+        self.assertEqual((fine["salvata"], fine["codice"]), (False, "unione"))
+        riga = p.registrazioni()["registrazioni"][0]
+        self.assertEqual(riga["stato"], "da_salvare")    # resta nell'elenco, non sparisce
+        self.assertTrue(p.riprova_registrazione(riga["id"])["ok"])
+        self.assertTrue(self.aspetta(lambda: p.registrazioni()["registrazioni"][0]["stato"] == "da_trascrivere"))
+        self.assertTrue(Path(riga["file"]).is_file())
+
+    def test_chiusura_con_unione_non_riuscita_si_recupera_dopo(self):
+        from unittest import mock
+        p = self.p
+        p.avvia_registrazione("microfono")
+        time.sleep(0.3)
+        with mock.patch.object(registra, "unisci", side_effect=registra.ErroreRegistrazione("disco pieno", "unione")):
+            p._chiudi()
+        self.assertTrue(p._registrazioni[0]["in_corso"])
+        p._registrazione = p._registrazione_id = None
+        p._recupera_all_avvio()
+        self.assertTrue(self.aspetta(lambda: p.registrazioni()["registrazioni"][0]["stato"] == "da_trascrivere"))
+
+    def test_annullata_nella_coda_si_ritrascrive(self):
+        p = self.p
+        file = self.dir / "Registrazioni" / "Una.m4a"
+        file.parent.mkdir(parents=True)
+        file.write_bytes(b"x")
+        p._registrazioni = [{"id": "r1", "nome": "Una", "file": str(file), "inizio": "2026-12-22T10:00:00",
+                             "secondi": 3.0, "fonte": "microfono", "in_corso": False}]
+        id_ = p.aggiungi([str(file)])[0]["id"]
+        p._voci[id_].update(stato="annullato", durata=60.0)
+        self.assertTrue(p.trascrivi_registrazione("r1")["ok"])
+        self.assertTrue(self.aspetta(lambda: p._voci[id_]["stato"] == "fatto"))
+
     def test_registrazione_rimasta_a_meta_si_recupera(self):
         p = self.p
         self.assertTrue(p.avvia_registrazione("microfono")["ok"])
-        time.sleep(0.3)
         reg = p._registrazione
+        registrati(reg, 0.6)
         reg._fermo.set()    # Calam chiuso di colpo: niente ferma, le parti restano
         for parte in reg.parti:
             parte.aspetta()

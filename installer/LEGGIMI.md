@@ -11,6 +11,7 @@ Si installa per l'utente, senza diritti di amministratore, e si disinstalla dall
 | `costruisci.ps1` | costruisce tutto, fino a `uscita\Calam-<versione>-installa.exe` |
 | `calam.iss` | lo script di Inno Setup 6 |
 | `avvio\Calam.cs` | il programma di avvio `Calam.exe` (primo avvio e avvii successivi) |
+| `comandi\calam.cmd` | il comando `calam` per il terminale e gli assistenti AI (vedi sotto, il PATH) |
 | `escludi-scheda.txt`, `escludi-processore.txt` | quale ONNX Runtime togliere (`uv pip install --excludes`) |
 | `crediti.txt` | le licenze dei programmi inclusi o scaricati; va nella cartella installata |
 | `calam.ico` | l'icona, fatta da `crea-icona.ps1` a partire da `brand\calam-icona-app.svg` |

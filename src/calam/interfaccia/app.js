@@ -138,17 +138,18 @@ function imposta(chiave, valore) {
 /* Le scelte che cambiano da un file all'altro, sopra la tabella della coda: cosa salvare, chi parla, tipo di testo.
    Sono le stesse delle Impostazioni (cambiarle qui le cambia anche lì). Mentre Calam trascrive restano ferme: il giro
    in corso le ha già lette. */
+/* il testo si salva sempre; orari e sottotitoli si accendono e si spengono */
+function cambiaFormato(f) {
+  const attivi = stato.info.formati || [];
+  imposta("formati", ["txt", "orari", "srt"].filter((x) => x === "txt" || (x === f ? !attivi.includes(x) : attivi.includes(x))));
+}
 let opzioniFatte = null;  // la lingua con cui sono state disegnate
 function disegnaOpzioni() {
   const box = $("#opzioni-coda"), i = stato.info;
   if (opzioniFatte !== linguaApp()) {
     opzioniFatte = linguaApp();
     // il testo (.txt) si salva sempre: qui si aggiungono gli orari e i sottotitoli
-    const formato = (f, nomeIcona) => el("button", { class: "opz-chi", "data-valore": f, "data-spiega": t(`opz.${f}.spiega`), onclick: () => {
-      const attivi = new Set(stato.info.formati);
-      attivi.has(f) ? attivi.delete(f) : attivi.add(f);
-      imposta("formati", ["txt", "orari", "srt"].filter((x) => x === "txt" || attivi.has(x)));
-    } }, icona(nomeIcona), t(`opz.${f}`));
+    const formato = (f, nomeIcona) => el("button", { class: "opz-chi", "data-valore": f, "data-spiega": t(`opz.${f}.spiega`), onclick: () => cambiaFormato(f) }, icona(nomeIcona), t(`opz.${f}`));
     box.replaceChildren(
       el("span", { class: "opz-titolo", "data-spiega": t("opz.titolo.spiega") }, t("opz.titolo")),
       el("div", { class: "opz-gruppo", id: "opz-formati" }, formato("orari", "orari"), formato("srt", "sottotitoli")),
@@ -183,7 +184,7 @@ function vai(schermo) {
   disegna();
   $("main").scrollTop = 0;
   if (cambia) rientra($(`#schermo-${schermo}`));
-  anteprimaMicrofono(schermo === "registrazioni");
+  if (schermo !== "registrazioni") anteprimaMicrofono(false);
 }
 function rientra(n, classe = "entra") {
   if (!n || calmo()) return;
@@ -276,17 +277,17 @@ function chiediTelemetria(dove) {
       d.replaceChildren(el("div", { class: "tel-invito" }, el("p", { class: "tel-esito", role: "status" }, icona("fatto"), grazie)));
       setTimeout(() => chiudiDialogo(d).then(() => { telemetria.aperta = false; fatto(si); }), si ? 1600 : 1100);
     };
-    const si = el("button", { class: "btn primario", onclick: () => rispondi(true) }, t("tel.si"));
     d.replaceChildren(el("div", { class: "tel-invito" },
-      el("h2", { id: "tel-titolo" }, t(dove === "benvenuto" ? "tel.titolo" : "tel.titolo_coda")),
+      el("h2", { id: "tel-titolo", tabindex: -1 }, t(dove === "benvenuto" ? "tel.titolo" : "tel.titolo_coda")),
       el("p", {}, t("tel.testo")),
       el("p", { class: "tel-mai" }, icona("fatto"), t("tel.mai")),
       anteprima,
       el("div", { class: "tel-piede" }, vedi,
-        el("div", { class: "tel-azioni" }, el("button", { class: "btn primario", onclick: () => rispondi(false) }, t("tel.no")), si))));
+        el("div", { class: "tel-azioni" }, el("button", { class: "btn primario", onclick: () => rispondi(false) }, t("tel.no")),
+          el("button", { class: "btn primario", onclick: () => rispondi(true) }, t("tel.si"))))));
     telemetria.aperta = true;
     d.showModal();
-    si.focus();
+    $("#tel-titolo").focus();   // nessuna delle due risposte è già pronta: Invio da solo non sceglie
   });
 }
 /* Prima di lasciare il benvenuto: la domanda, poi quello che si era cliccato. */
@@ -873,7 +874,7 @@ async function disegnaPersone(v, scritto) {
     salva.disabled = true; esito.textContent = t("persone.salvo");
     const r = await api.imposta_persone(v.id, nomi, uniti);
     salva.disabled = false;
-    if (!r.ok) { esito.textContent = t("persone.errore", { messaggio: r.messaggio || "" }); return; }
+    if (!r.ok) { esito.textContent = t("persone.errore", { messaggio: motivoRiscrittura(r) }); return; }
     d.nomi = Object.fromEntries(Object.entries(nomi).map(([k, x]) => [String(k), x])); d.uniti = uniti;
     dimentica(v.id);
     esito.textContent = t("persone.fatto") + (r.mancano ? ` ${t("persone.mancano", { n: r.mancano })}` : "");
@@ -890,7 +891,7 @@ async function disegnaPersone(v, scritto) {
     esitoCambi.textContent = t("persone.salvo");
     const r = await chiamata();
     if (personeDi !== v.id) return;
-    if (!r.ok) { esitoCambi.textContent = t("persone.errore", { messaggio: r.messaggio || "" }); disegnaParagrafi(); return; }
+    if (!r.ok) { esitoCambi.textContent = t("persone.errore", { messaggio: motivoRiscrittura(r) }); disegnaParagrafi(); return; }
     dimentica(v.id);
     Object.assign(d, { righe: r.persone.righe, paragrafi: r.persone.paragrafi, cambi: r.persone.cambi });
     for (const x of d.righe) minuti.get(x.persona)?.replaceChildren(t("persone.parla", { tempo: durata(x.secondi) }));
@@ -972,7 +973,7 @@ function disegnaTesto() {
   if (!revisioni.has(v.id)) {
     vuoto(t("testo.apro"));
     api.revisione(v.id).then(async (r) => {
-      if (!r && !testi.has(v.id)) testi.set(v.id, await api.testo(v.id));  // trascritto da una versione vecchia
+      if (!r) testiConOrari.set(v.id, await api.testo(v.id, true));  // trascritto da una versione vecchia
       revisioni.set(v.id, r); testoDi = null; disegnaTesto();
     });
     return;
@@ -980,7 +981,7 @@ function disegnaTesto() {
   const r = revisioni.get(v.id);
   let paragrafi = r?.paragrafi;
   if (!r) {
-    const testo = testi.get(v.id);
+    const testo = testiConOrari.get(v.id);
     if (testo === null) return vuoto(t("testo.manca"));
     paragrafi = paragrafiDalFile(testo || "", v);
   }
@@ -1031,9 +1032,10 @@ function disegnaPiedeTesto(v) {
    resta il testo del file: si cerca e, se ha gli orari, si riascolta. Gli strumenti si vedono quando servono: la lente
    apre la ricerca, la matita la correzione. */
 const revisioni = new Map();   // id → { paragrafi, incerti }, o null per i file senza archivio
+const testiConOrari = new Map();   // id → il testo di quei file, con gli orari se ci sono (`testi` è quello da copiare)
 const rev = { vista: null, aperta: false, cerca: "", con: "", attuale: 0, trovati: [], sostituisci: false,
   correggi: false, modifica: null, tratto: -1, esito: null };
-function dimentica(id) { testi.delete(id); revisioni.delete(id); }
+function dimentica(id) { testi.delete(id); testiConOrari.delete(id); revisioni.delete(id); }
 
 const testoDel = (par) => par.pezzi.map((x) => x[0]).join("");
 const secondiDi = (orario) => orario.split(":").reduce((s, x) => s * 60 + Number(x), 0);
@@ -1114,7 +1116,10 @@ function disegnaRevisione(daCapo = false) {
     const orario = par.inizio == null ? null : el("button", { class: "orario ascolta", "aria-label": `${t("testo.ascolta")} · ${orarioTesto(par.inizio)}`,
       "data-spiega": t("testo.ascolta"), onclick: (e) => { e.stopPropagation(); ascolta(k); } }, icona(suona && suono.suona ? "pausa" : "avvia"), orarioTesto(par.inizio));
     const classi = [suona && "suona", rev.correggi && vista.correggibile && "da-correggere"].filter(Boolean).join(" ");
-    nodi.push(el("p", { class: classi || null, "data-k": k, onclick: (e) => cliccaParagrafo(e, k), ondblclick: () => vista.correggibile && iniziaModifica(k) },
+    // in correzione ogni paragrafo si raggiunge con Tab e si apre con Invio, come con un clic
+    const tasti = rev.correggi && vista.correggibile ? { tabindex: 0, "aria-describedby": "correggo",
+      onkeydown: (e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === "F2")) { e.preventDefault(); iniziaModifica(k); } } } : {};
+    nodi.push(el("p", { class: classi || null, "data-k": k, ...tasti, onclick: (e) => cliccaParagrafo(e, k), ondblclick: () => vista.correggibile && iniziaModifica(k) },
       orario, chi, el("span", { class: "frase" }, ...fraseCon(par.pezzi, segni[k].map(([a, b], n) => [a, b, !!ora && ora.k === k && ora.n === n])))));
     if (suona) nodi.push(lettore());
   });
@@ -1126,6 +1131,9 @@ function cliccaParagrafo(e, k) {
   if (rev.correggi && rev.vista.correggibile) return iniziaModifica(k);
   if (e.target.closest(".incerto") && !getSelection().toString()) ascolta(k);  // un tratto incerto: si riascolta
 }
+
+/* un pulsante piccolo con la sola icona: il nome lo dice la spiegazione */
+const mini = (nome, chiave, fai, classe = "") => el("button", { class: `mini ${classe}`.trim(), "aria-label": t(chiave), "data-spiega": t(chiave), onclick: fai }, icona(nome));
 
 /* --- cerca e sostituisci --- */
 let barraCerca = null;
@@ -1140,12 +1148,11 @@ function costruisciCerca() {
     oninput: () => { rev.con = con.value; },
     onkeydown: (e) => { if (e.key === "Escape") { e.preventDefault(); chiudiCerca(); } else if (e.key === "Enter") { e.preventDefault(); sostituisci(false); } } });
   const conta = el("span", { class: "cerca-conta", role: "status" });
-  const mini = (nome, chiave, fai) => el("button", { class: "mini", "aria-label": t(chiave), "data-spiega": t(chiave), onclick: fai }, icona(nome));
   const su = mini("su", "testo.precedente", () => vaiTrovato(-1)), giu = mini("giu", "testo.successivo", () => vaiTrovato(1));
   const apriSost = el("button", { class: "collegamento piccolo cerca-apri", "aria-expanded": "false", "data-spiega": t("testo.sostituisci.spiega"),
     onclick: () => { rev.sostituisci = true; aggiornaCerca(); con.focus(); } }, t("testo.sostituisci_apri"));
   const questo = el("button", { class: "btn", "data-spiega": t("testo.questo.spiega"), onclick: () => sostituisci(false) }, t("testo.questo"));
-  const tutti = el("button", { class: "btn primario", "data-spiega": t("testo.tutti.spiega"), onclick: () => sostituisci(true) });
+  const tutti = el("button", { class: "btn", "data-spiega": t("testo.tutti.spiega"), onclick: () => sostituisci(true) });
   const fila2 = el("div", { class: "cerca-sost" },
     el("div", { class: "cerca-fila" }, el("label", { class: "cerca-casella" }, el("span", { class: "cerca-freccia", "aria-hidden": "true" }, "→"), con),
       mini("x", "testo.chiudi_sostituisci", () => { rev.sostituisci = false; aggiornaCerca(); barraCerca.campo.focus(); })),
@@ -1250,7 +1257,7 @@ function aggiornaCorreggo() {
   box.hidden = !rev.correggi;
   if (!rev.correggi) return;
   box.replaceChildren(icona("matita"), el("span", {}, t(rev.modifica == null ? "testo.correggo" : "testo.correggo_uno")),
-    el("button", { class: "btn primario", onclick: () => correggiSiNo(false) }, t("testo.fine")));
+    el("button", { class: "btn", onclick: () => correggiSiNo(false) }, t("testo.fine")));
 }
 function iniziaModifica(k) {
   const aperto = $("#scritto .modifica .frase");
@@ -1277,17 +1284,21 @@ function riquadroModifica(par, k, chi) {
   return el("div", { class: "modifica", "data-k": k },
     el("p", {}, par.inizio != null && el("span", { class: "orario" }, orarioTesto(par.inizio)), chi, campo),
     el("div", { class: "modifica-azioni" },
-      el("button", { class: "btn primario", onclick: salva }, t("testo.salva")),
+      el("button", { class: "btn", onclick: salva }, t("testo.salva")),
       el("button", { class: "btn", onclick: annullaModifica }, t("testo.annulla")),
       el("span", { class: "tenue" }, t("testo.tasti_modifica"))));
 }
-function annullaModifica() { rev.modifica = null; disegnaRevisione(); }
+function annullaModifica() { const k = rev.modifica; rev.modifica = null; disegnaRevisione(); tornaAlParagrafo(k); }
+/* chiuso il riquadro il fuoco torna sul suo paragrafo: con la tastiera si va avanti da lì */
+function tornaAlParagrafo(k) { if (rev.correggi && k != null) $(`#scritto p[data-k="${k}"]`)?.focus({ preventScroll: true }); }
 function salvaModifica(k, nuovo) {
   const par = rev.vista.paragrafi[k];
   nuovo = nuovo.replace(/\s+/g, " ").trim();
   if (nuovo === testoDel(par).replace(/\s+/g, " ").trim()) return annullaModifica();
   return correggiTesto([[par.inizio, par.fine, nuovo]], t("testo.corretto"));
 }
+/* perché i file non si sono riscritti: di solito uno è aperto in Word */
+const motivoRiscrittura = (r) => (r.codice === "aperto" ? t("testo.file_aperto", { nome: r.file }) : r.messaggio || "");
 async function correggiTesto(modifiche, messaggio) {
   const vista = rev.vista;
   const r = await api.correggi(vista.id, modifiche);
@@ -1301,16 +1312,18 @@ async function annullaCorrezione() {
 function dopoCorrezione(vista, r, messaggio, annullabile) {
   if (rev.vista !== vista) return false;
   if (!r.ok) {
-    rev.esito = { testo: t("testo.errore_correzione", { messaggio: r.messaggio || "" }), annullabile: false };
+    rev.esito = { testo: t("testo.errore_correzione", { messaggio: motivoRiscrittura(r) }), annullabile: false };
     disegnaPiedeTesto(voceDelTesto());
     return false;
   }
   dimentica(vista.id); revisioni.set(vista.id, r.revisione);
   Object.assign(vista, { paragrafi: r.revisione.paragrafi, incerti: r.revisione.incerti });
+  const k = rev.modifica;
   rev.modifica = null;
   rev.esito = { testo: messaggio, annullabile };
   annuncia(messaggio);
   disegnaRevisione();
+  tornaAlParagrafo(k);
   return true;
 }
 
@@ -1439,7 +1452,8 @@ function aggiornaLettore() {
 /* --- registrazioni ---------------------------------------------------------------------------------------------------- */
 /* A sinistra il registratore (fermo: il tasto e due scelte; mentre registra: tempo, onda, livelli, Pausa e «Ferma e
    trascrivi»), a destra le registrazioni fatte con Calam. Non è una seconda coda: quando si ferma, la registrazione
-   entra nella coda di sempre e la riga qui ne mostra lo stato; il testo si apre nel pannello Testo della Coda.
+   entra nella coda di sempre e la riga qui ne mostra lo stato (`statoRiga`); il testo si apre nel pannello Testo della
+   Coda. Il microfono si accende solo con «Avvia registrazione» o con «Prova», mai aprendo la schermata.
    Mentre si registra, accanto a «Registrazioni» nella barra in alto c'è il tempo, da qualunque schermata. */
 const reg = { elenco: null, cartella: "", salvo: false, microfoni: null, scelto: null, livello: null,
   corso: null,           // { stato: "registra" | "pausa" | "salvo", secondi, livelli }
@@ -1465,9 +1479,8 @@ function eventoRegistrazioni(e) {
 function eventoRegistra(e) {
   if (e.stato === "fermo") {
     reg.corso = null;
-    if (e.errore) reg.errore = t("reg.errore_ferma", { messaggio: e.errore });
+    if (e.errore) reg.errore = t(e.salvata ? "reg.errore_ferma" : e.codice === "vuota" ? "reg.errore_vuota" : "reg.errore_salva", { messaggio: motivoRegistrazione(e.codice, e.errore) });
     else annuncia(t("reg.salvata"));
-    anteprimaMicrofono(stato.schermo === "registrazioni");
   } else {
     const prima = reg.corso?.stato;
     reg.corso = { stato: e.stato, secondi: e.secondi ?? reg.corso?.secondi ?? 0, livelli: e.livelli || {} };
@@ -1476,7 +1489,6 @@ function eventoRegistra(e) {
       if (reg.onda.length > 400) reg.onda.splice(0, reg.onda.length - 400);
       reg.ultimo = performance.now();
     }
-    if (e.errore) reg.errore = t("reg.errore_ferma", { messaggio: e.errore });
     if (prima === e.stato) { aggiornaRegistra(); disegnaNavRegistra(); return; }
   }
   disegnaNavRegistra();
@@ -1489,12 +1501,29 @@ function eventoLivelloMicrofono(e) {
   m.classList.toggle("muto", e.livello == null);
   $$("i", m).forEach((b, k) => b.classList.toggle("acceso", e.livello != null && e.livello > (k + 0.5) / 6));
 }
+/* «Prova»: il livello del microfono scelto, per vedere che sente. Si spegne da sé uscendo o cominciando a registrare. */
 function anteprimaMicrofono(si) {
-  si = si && !reg.corso && !stato.benvenuto;
+  si = si && !reg.corso;
   if (si === reg.anteprima) return;
-  reg.anteprima = si;
+  reg.anteprima = si; reg.livello = null;
   api.anteprima_microfono(si);
+  if (stato.schermo === "registrazioni") disegnaStudio();
 }
+/* perché non si registra, nella lingua dell'app; per il resto il messaggio com'è */
+const MOTIVI_REG = ["microfono", "nessuno", "pc", "staccato", "scrittura", "unione", "ffmpeg", "aggiorno"];
+const motivoRegistrazione = (codice, messaggio) => (MOTIVI_REG.includes(codice) ? t(`reg.motivo.${codice}`) : messaggio || "");
+/* I microfoni si rileggono finché si guarda la schermata: cuffie attaccate o staccate compaiono da sole. */
+function leggiMicrofoni() {
+  return api.microfoni().then((m) => {
+    if (reg.microfoni && JSON.stringify([reg.microfoni, reg.scelto]) === JSON.stringify([m.microfoni, m.scelto])) return;
+    if (document.activeElement?.matches(".reg-tendina-sel")) return;   // il menu è aperto: non si rifà sotto le dita
+    const prova = reg.anteprima;
+    reg.microfoni = m.microfoni; reg.scelto = m.scelto;
+    if (prova) { anteprimaMicrofono(false); anteprimaMicrofono(true); }
+    if (stato.schermo === "registrazioni") disegnaStudio();
+  });
+}
+setInterval(() => { if (stato.schermo === "registrazioni" && !reg.corso && !document.hidden && reg.microfoni) leggiMicrofoni(); }, 4000);
 
 /* la voce nella barra in alto: un pallino che pulsa e il tempo, da qualunque schermata */
 function disegnaNavRegistra() {
@@ -1513,10 +1542,7 @@ const orologio = (s) => {
 
 function disegnaRegistrazioni() {
   if (!reg.elenco) { caricaRegistrazioni().then(() => stato.schermo === "registrazioni" && disegnaRegistrazioni()); }
-  if (!reg.microfoni) {
-    reg.microfoni = [];
-    api.microfoni().then((m) => { reg.microfoni = m.microfoni; reg.scelto = m.scelto; reg.disegnato = ""; disegnaStudio(); });
-  }
+  if (!reg.microfoni) leggiMicrofoni();
   disegnaStudio();
   disegnaElencoRegistrazioni();
 }
@@ -1525,7 +1551,7 @@ function disegnaRegistrazioni() {
 function disegnaStudio() {
   const studio = $("#reg-studio");
   const c = reg.corso;
-  const chiave = `${linguaApp()}:${c ? c.stato : "fermo"}:${stato.info.fonte_registrazione}:${reg.scelto}:${reg.microfoni?.length}:${reg.errore}:${reg.cartella}`;
+  const chiave = `${linguaApp()}:${c ? c.stato : "fermo"}:${stato.info.fonte_registrazione}:${reg.scelto}:${JSON.stringify(reg.microfoni)}:${reg.anteprima}:${reg.errore}:${reg.cartella}`;
   if (reg.disegnato === chiave) return aggiornaRegistra();
   reg.disegnato = chiave;
   studio.classList.toggle("acceso", !!c);
@@ -1543,13 +1569,13 @@ function studioFermo() {
     "data-spiega": t(`reg.fonte.${valore}.spiega`), onclick: () => { imposta("fonte_registrazione", valore); reg.disegnato = ""; disegnaStudio(); } }, ...figli);
   const microfoni = reg.microfoni || [];
   const tendina = el("select", { class: "reg-tendina-sel", "aria-label": t("reg.microfono"), disabled: !microfoni.length,
-    onchange: (e) => { reg.scelto = e.target.value || null; api.imposta("microfono", reg.scelto); reg.anteprima = false; anteprimaMicrofono(true); } },
+    onchange: (e) => { reg.scelto = e.target.value || null; api.imposta("microfono", reg.scelto).then(() => { if (reg.anteprima) { anteprimaMicrofono(false); anteprimaMicrofono(true); } }); } },
     microfoni.length ? [el("option", { value: "" }, t("reg.microfono_windows", { nome: (microfoni.find((m) => m.predefinito) || microfoni[0]).nome })),
       ...microfoni.map((m) => el("option", { value: m.id }, m.nome))] : el("option", {}, t("reg.nessun_microfono")));
   tendina.value = reg.scelto && microfoni.some((m) => m.id === reg.scelto) ? reg.scelto : "";
-  const livello = el("span", { class: "reg-mic-livello", id: "reg-mic-livello", "aria-hidden": "true" }, ...Array.from({ length: 6 }, () => el("i")));
+  const livello = reg.anteprima && el("span", { class: "reg-mic-livello", id: "reg-mic-livello", "aria-hidden": "true" }, ...Array.from({ length: 6 }, () => el("i")));
   return el("div", { class: "reg-fermo" },
-    reg.errore && el("p", { class: "nota avviso reg-errore", role: "alert" }, reg.errore),
+    reg.errore && el("p", { class: "nota avviso reg-avviso", role: "alert" }, reg.errore),
     tasto,
     el("div", { class: "reg-tasto-scritta" }, t("reg.avvia")),
     el("p", { class: "tenue reg-sotto-tasto" }, t("reg.avvia_sotto")),
@@ -1559,7 +1585,10 @@ function studioFermo() {
           scelta_("microfono", icona("microfono"), t("reg.fonte.microfono")),
           scelta_("entrambi", icona("microfono"), el("span", { class: "piu", "aria-hidden": "true" }, "+"), icona("schermo"), t("reg.fonte.entrambi_breve")))),
       el("div", { class: "reg-scelta" }, el("span", { class: "reg-etichetta" }, t("reg.microfono")),
-        el("label", { class: "reg-tendina" }, icona("microfono"), tendina, livello))),
+        el("div", { class: "reg-microfono" },
+          el("label", { class: "reg-tendina" }, icona("microfono"), tendina, livello),
+          el("button", { class: "btn reg-prova", id: "reg-prova", disabled: !microfoni.length, "aria-pressed": String(reg.anteprima), "data-spiega": t("reg.prova.spiega"),
+            onclick: () => { anteprimaMicrofono(!reg.anteprima); $("#reg-prova")?.focus(); } }, t(reg.anteprima ? "reg.prova_ferma" : "reg.prova"))))),
     el("p", { class: "reg-dove tenue piccolo" }, t("reg.dove"), " ",
       el("button", { class: "collegamento piccolo percorso", title: reg.cartella, onclick: () => api.apri(reg.cartella) }, cartellaCorta(reg.cartella)), " · ",
       el("button", { class: "collegamento piccolo", onclick: () => api.scegli_cartella("registrazioni").then((r) => { if (r.ok) caricaRegistrazioni().then(() => { reg.disegnato = ""; disegnaStudio(); }); }) }, t("reg.cambia"))));
@@ -1641,11 +1670,12 @@ function disegnaOnda() {
 async function avviaRegistrazione() {
   reg.errore = "";
   const tasto = $(".reg-tasto");
+  if (tasto?.classList.contains("parte")) return;   // sta già partendo
   tasto?.classList.add("parte");   // il cuore diventa quadrato: si ferma da qui
   const r = await api.avvia_registrazione(stato.info.fonte_registrazione || "microfono");
   if (!r.ok) {
     tasto?.classList.remove("parte");
-    reg.errore = r.codice === "gia" ? "" : t("reg.errore_avvio", { messaggio: r.messaggio || "" });
+    reg.errore = r.codice === "gia" ? "" : t("reg.errore_avvio", { messaggio: motivoRegistrazione(r.codice, r.messaggio) });
     reg.disegnato = "";
     return disegnaStudio();
   }
@@ -1661,6 +1691,7 @@ function fermaRegistrazione() {
 }
 
 /* --- l'elenco --- */
+/* Il ponte dice com'è la registrazione fuori dalla coda; finché il suo file è in coda vale lo stato della riga lì. */
 function statoRiga(r) {
   if (["registra", "pausa", "salvo"].includes(r.stato)) return r;
   const v = stato.voci.find((x) => x.percorso === r.file);
@@ -1699,7 +1730,7 @@ function rigaRegistrazione(r) {
     : quando.toLocaleString(linguaApp(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const sotto = [data, r.fonte === "entrambi" ? t("reg.fonte.entrambi").toLowerCase() : null, r.recuperata ? t("reg.recuperata") : null].filter(Boolean).join(" · ");
   const pastiglia = {
-    registra: ["rec", t("reg.registro")], pausa: ["rec", t("reg.in_pausa")], salvo: ["attesa", t("reg.salvo_breve")],
+    registra: ["rec", t("reg.registro")], pausa: ["rec", t("reg.in_pausa")], salvo: ["attesa", t("reg.salvo_breve")], da_salvare: ["errore", t("reg.da_salvare")],
     attesa: ["attesa", t("reg.in_coda")], corso: ["corso", t("reg.si_trascrive", { n: Math.round((r.parte || 0) * 100) })],
     fatto: ["fatto", t("reg.trascritta")], errore: ["errore", t("reg.non_riuscita")], da_trascrivere: ["attesa", t("reg.da_trascrivere")],
     manca: ["errore", t("reg.manca")],
@@ -1708,9 +1739,9 @@ function rigaRegistrazione(r) {
     r.stato === "corso" && el("i", { style: `--p:${Math.round((r.parte || 0) * 100)}%` }), pastiglia[1]);
   const azione = r.stato === "fatto" ? el("button", { class: "collegamento piccolo", onclick: () => apriTestoRegistrazione(r) }, t("reg.apri_testo"))
     : r.stato === "da_trascrivere" ? el("button", { class: "collegamento piccolo", onclick: () => api.trascrivi_registrazione(r.id) }, t("reg.trascrivi"))
+    : r.stato === "da_salvare" ? el("button", { class: "collegamento piccolo", onclick: () => { reg.errore = ""; api.riprova_registrazione(r.id); } }, t("reg.riprova"))
     : r.stato === "errore" ? el("button", { class: "collegamento piccolo", onclick: () => { stato.scelta = r.voce; vai("coda"); } }, t("reg.vedi_coda"))
     : null;
-  const mini = (nome, chiave, fai, classe = "") => el("button", { class: `mini ${classe}`, "aria-label": t(chiave), "data-spiega": t(chiave), onclick: fai }, icona(nome));
   return el("li", { class: ["reg-riga", viva && "reg-viva", reg.nuove.has(r.id) && "entra"].filter(Boolean).join(" ") },
     viva ? el("span", { class: "reg-ico rec", "aria-hidden": "true" }, el("span", { class: "reg-puntino" }))
       : el("span", { class: "reg-ico", "aria-hidden": "true" }, icona(r.fonte === "entrambi" ? "schermo" : "microfono")),
@@ -1718,8 +1749,8 @@ function rigaRegistrazione(r) {
     el("span", { class: "reg-durata" }, viva ? orologio(reg.corso?.secondi ?? r.secondi) : durata(r.secondi || 0)),
     stato_,
     el("span", { class: "reg-azioni" }, azione,
-      !viva && r.stato !== "manca" && r.stato !== "salvo" && mini("avvia", "reg.ascolta", () => api.apri(r.file)),
-      !viva && r.stato !== "salvo" && mini("cartella", "reg.mostra", () => api.mostra_nella_cartella(r.file)),
+      !viva && !["manca", "salvo", "da_salvare"].includes(r.stato) && mini("avvia", "reg.ascolta", () => api.apri(r.file)),
+      !viva && !["salvo", "da_salvare"].includes(r.stato) && mini("cartella", "reg.mostra", () => api.mostra_nella_cartella(r.file)),
       !viva && r.stato !== "salvo" && r.stato !== "corso" && mini("x", "reg.togli", () => api.togli_registrazione(r.id), "togli")));
 }
 function apriTestoRegistrazione(r) {
@@ -2112,11 +2143,7 @@ function disegnaImpostazioni() {
     // formati: più di uno, almeno uno
     // il testo si salva sempre (il pulsante resta acceso e fermo); orari e sottotitoli si aggiungono
     const formati = el("div", { class: "scelta piu", role: "group", "aria-label": t("imp.formati") }, ["txt", "orari", "srt"].map((f) =>
-      el("button", { "data-valore": f, "data-spiega": t(`formato.${f}.spiega`), disabled: f === "txt", onclick: () => {
-        const attivi = new Set(i().formati);
-        attivi.has(f) ? attivi.delete(f) : attivi.add(f);
-        imposta("formati", ["txt", "orari", "srt"].filter((x) => x === "txt" || attivi.has(x)));
-      } }, icona("fatto"), t(`formato.${f}`))));
+      el("button", { "data-valore": f, "data-spiega": t(`formato.${f}.spiega`), disabled: f === "txt", onclick: () => cambiaFormato(f) }, icona("fatto"), t(`formato.${f}`))));
     aggiornatori.push(() => $$("button", formati).forEach((b) => b.setAttribute("aria-pressed", String(i().formati.includes(b.dataset.valore)))));
 
     // dove salvare
@@ -2278,8 +2305,8 @@ async function aggiornaOra() {
   const b = $("#aggiornamento");
   const r = await api.aggiorna_ora();
   if (r.codice === "scarico") { b.disabled = true; scriviAggiornamento(t("aggiorno.scarico", { quanto: "" })); }
-  else if (r.codice === "occupato") {
-    scriviAggiornamento(t("aggiorno.occupato"));
+  else if (r.codice === "occupato" || r.codice === "registra") {
+    scriviAggiornamento(t(`aggiorno.${r.codice}`));
     setTimeout(() => scriviAggiornamento(t("nuova_versione", { versione: b.dataset.versione }), t("nuova_versione.titolo")), 5000);
   }
 }
@@ -2428,7 +2455,9 @@ function collega() {
   $("#ben-vai").addEventListener("click", primaChiedi(benVai));
   $("#ben-salta").addEventListener("click", primaChiedi(chiudiBenvenuto));
   $("#ben-esperto").addEventListener("click", primaChiedi(() => { imposta("modalita", "esperto"); chiudiBenvenuto(); vai("modelli"); }));
-  $("#tel-dialogo").addEventListener("cancel", (e) => e.preventDefault());  // è una scelta: Esc non la salta
+  // è una scelta: Esc non la salta. Fermare solo «cancel» non basta, al secondo Esc di fila la finestrella si chiude
+  $("#tel-dialogo").addEventListener("cancel", (e) => e.preventDefault());
+  $("#tel-dialogo").addEventListener("keydown", (e) => { if (e.key === "Escape") e.preventDefault(); });
   $("#apri-modelli").addEventListener("click", () => stato.modelli && api.apri(stato.modelli.cartella));
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.defaultPrevented) { nascondiSpiega(); if (stato.allargato) allarga(false); } });
 
@@ -2603,6 +2632,7 @@ function provaApi(p) {
       { id: "r5", nome: nomi[4], inizio: giorni(7, 9, 30), secondi: 7440, fonte: "entrambi", stato: "fatto" },
     ].map((r) => ({ ...r, file: `${cartella}\\${r.nome}.m4a` }));
     if (p.get("registrazioni") === "vuote") elenco = [];
+    if (p.get("registrazioni") === "guasta") elenco[0].stato = "da_salvare";
     const manda = () => calam.evento({ tipo: "registrazioni", registrazioni: elenco, cartella, salvo: false });
     let giro = null, anteprima = null, secondi = 0, pausa = false;
     const voce = (k) => Math.max(0, Math.min(1, 0.42 + 0.3 * Math.sin(k / 3.1) * Math.sin(k / 7.3) + (Math.random() - 0.5) * 0.28));
@@ -2642,6 +2672,7 @@ function provaApi(p) {
         return fai({ ok: true });
       },
       togli_registrazione: (id) => { elenco = elenco.filter((x) => x.id !== id); manda(); return fai(true); },
+      riprova_registrazione: (id) => { elenco.find((x) => x.id === id).stato = "da_trascrivere"; manda(); return fai({ ok: true }); },
       trascrivi_registrazione: () => fai({ ok: true }),
       apri_registrazione: () => fai({ ok: true, voce: "v1" }),
     };
@@ -2662,12 +2693,11 @@ function provaApi(p) {
     [318, "Della norma parliamo giovedì con Ferrari: oggi ci basta sapere che fissa le distanze tra un rivelatore e l'altro."],
     [412, "Ultima cosa: il progetto di gruppo. Gruppi ", "di massimo quattro persone", ", e i nomi vanno mandati a Ferrari entro venerdì."],
   ];
-  const nomiFinti = [null, null, null, null, null, null];
   const riviste = new Map(), primaDi = new Map();
   const conta = (par) => par.reduce((n, x, k) => n + (x.pezzi.some((y) => y[1]) && !(k && par[k - 1].pezzi.at(-1)[1] && x.pezzi[0][1]) ? 1 : 0), 0);
   const rivista = (id) => {
     if (!riviste.has(id)) riviste.set(id, LEZIONE.map(([inizio, ...pezzi], k) => ({ inizio, fine: inizio + 60, persona: null,
-      chi: prova === "persone" ? `${persone.parola} ${(k % 3) + 1}` : nomiFinti[k], pezzi: pezzi.map((x, j) => [x, j === 1]) })));
+      chi: prova === "persone" ? `${persone.parola} ${(k % 3) + 1}` : null, pezzi: pezzi.map((x, j) => [x, j === 1]) })));
     const paragrafi = riviste.get(id);
     return { paragrafi, incerti: conta(paragrafi) };
   };
