@@ -3,4 +3,4 @@
 Il motore (questo pacchetto) è separato dall'interfaccia: la riga di comando e, più avanti, la finestra lo usano e basta.
 """
 
-__version__ = "0.6.0b1"
+__version__ = "0.6.0b2"
