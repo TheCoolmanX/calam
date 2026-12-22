@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  Calam trascrive audio e video lunghi, come lezioni e riunioni, direttamente sul tuo PC Windows.<br>
+  Calam registra e trascrive lezioni e riunioni, anche di ore, direttamente sul tuo PC Windows.<br>
   Usa la scheda video quando c'è, sceglie il modello migliore per ogni lingua e non manda niente su internet.
 </p>
 
@@ -14,23 +14,70 @@
 </p>
 
 > [!NOTE]
-> **Versione 0.4.0, anteprima.** La finestra ha già tutte le schermate previste per la 1.0 (benvenuto, coda, modelli,
-> impostazioni, italiano e inglese) e l'installer funziona. È provata a fondo su un PC con scheda video NVIDIA; su
-> un PC senza scheda video installazione e download funzionano e le trascrizioni sono in prova. Con schede video
-> piccole non è ancora stata provata: se qualcosa non va, apri una
+> **Versione 0.6.0, anteprima.** La finestra ha già tutte le schermate previste per la 1.0 (benvenuto, coda,
+> registrazioni, modelli, impostazioni, italiano e inglese). La trascrizione è provata a fondo su un PC con scheda video
+> NVIDIA; su un PC senza scheda video è in prova, e con schede video piccole non è ancora stata provata. La
+> registrazione è nuova: prima di una lezione importante fai una prova breve. Se qualcosa non va, apri una
 > [segnalazione](https://github.com/TheCoolmanX/calam/issues). Nelle Impostazioni c'è un **rapporto di prova** (tempi,
 > velocità ed errori, mai audio, testi o nomi di file) da salvare e mandare a mano, o da far partire da solo se lo accendi. La 1.0 è prevista per fine
 > febbraio 2027.
 
 <p align="center">
-  <img src="docs/immagini/coda.png" width="100%" alt="La schermata Coda mentre Calam trascrive. In alto l'ora in cui finisce e il riepilogo: 5 file, 5 ore e 24 minuti di audio. Sotto, la linea del tempo dei file e l'onda del file in corso, scritta in nero fino al pennino al 62 per cento. Poi la tabella dei file con lingua, durata e stato: uno fatto, uno in corso, due in attesa, uno che non si apre. A destra il testo che si scrive man mano, con l'orario di ogni paragrafo.">
+  <img src="docs/immagini/coda.png" width="100%" alt="La schermata Coda mentre Calam trascrive. In alto l'ora in cui finisce e il riepilogo: 5 file, 5 ore e 24 minuti di audio. Sotto, la linea del tempo dei file e l'onda del file in corso, scritta in nero fino al pennino al 62 per cento. Poi le scelte Cosa salvare e la tabella dei file con lingua, durata e stato: uno fatto, uno in corso, due in attesa, uno che non si apre. A destra il testo che si scrive man mano, con l'orario di ogni paragrafo.">
 </p>
 
 ## Come funziona
 
 <p align="center">
-  <img src="docs/immagini/come-funziona.png" width="100%" alt="Come funziona, in tre passi. Uno: trascini i file, audio, video o cartelle intere, che aspettano in coda. Due: Calam scrive in qualsiasi sua lingua; il modello riconosce da solo la lingua, e Calam misura quanto era sicuro: sotto l'onda due tratti segnati, con l'avviso Audio difficile: ricontrolla 21:00 e 52:00. Tre: trovi il testo accanto all'audio, con lo stesso nome, e se vuoi anche orari e sottotitoli; niente viene sovrascritto.">
+  <img src="docs/immagini/come-funziona.png" width="100%" alt="Come funziona, in tre passi. Uno: trascini i file, audio, video o cartelle intere, oppure registri con Calam; aspettano in coda. Due: Calam scrive in qualsiasi sua lingua; il modello riconosce da solo la lingua, e Calam misura quanto era sicuro: sotto l'onda due tratti segnati, con l'avviso Audio difficile: ricontrolla 21:00 e 52:00. Tre: trovi il testo accanto all'audio, con lo stesso nome, e se vuoi anche orari e sottotitoli; niente viene sovrascritto.">
 </p>
+
+## Novità della 0.6
+
+- **Registrazioni.** Registri una lezione o una riunione dal microfono, o dal microfono e dall'audio del PC insieme
+  (Teams, Zoom, una lezione online). Quando fermi, Calam la trascrive da solo.
+- **Il testo si rivede in Calam.** Cerchi e sostituisci una parola, correggi un paragrafo, riascolti l'audio da un
+  punto, vai ai tratti incerti. Calam riscrive il testo, gli orari e i sottotitoli.
+- **«Trascrivi con Calam» nel tasto destro** di Esplora file, su audio, video e cartelle.
+- **Meno memoria e apertura più rapida.** Preparare un'ora di audio per Cohere richiede circa 0,9 GB di memoria del PC
+  invece di quasi 4, con lo stesso testo.
+- Il PC non va in sospensione mentre Calam lavora, i file incompleti vengono segnalati e l'app si muove in modo più fluido.
+
+Tutte le versioni sono nelle [Release](https://github.com/TheCoolmanX/calam/releases).
+
+## Registrare
+
+<p align="center">
+  <img src="docs/immagini/registrazioni.png" width="100%" alt="La schermata Registrazioni mentre Calam registra. A sinistra il registratore: Sto registrando, microfono e audio del PC, il tempo 45:17, l'onda della voce, i livelli del microfono e dell'audio del PC, i pulsanti Pausa e Ferma e trascrivi. A destra l'elenco Registrate con Calam: sei registrazioni con data, durata e stato (in registrazione, trascritta, si trascrive al 42 per cento, in coda) e i pulsanti per aprire il testo, ascoltare e aprire la cartella.">
+</p>
+
+- Scegli cosa registrare: **il microfono**, oppure **il microfono e l'audio del PC** insieme. Con le cuffie viene
+  meglio, perché con le casse il microfono riprende anche l'audio del PC.
+- Il microfono si accende solo quando registri o premi «Prova», che mostra se ti sente senza registrare.
+- Mentre registri vedi il tempo, l'onda e i livelli, e puoi mettere in pausa. Il tempo resta visibile in alto da ogni
+  schermata.
+- Quando premi «Ferma e trascrivi», la registrazione entra in coda e si trascrive da sola. Resta nell'elenco
+  «Registrate con Calam», da cui riapri il testo quando vuoi.
+- L'audio si salva in `Documenti\Calam\Registrazioni` (si può cambiare) mentre registri: se Calam si chiude di colpo,
+  alla riapertura lo recupera. Non c'è un limite di durata. Se la tua cartella Documenti è sincronizzata con OneDrive,
+  lo sono anche le registrazioni: per tenerle solo sul PC scegli un'altra cartella.
+
+Prima di registrare altre persone, avvisale.
+
+## Rivedere il testo
+
+<p align="center">
+  <img src="docs/immagini/testo.png" width="100%" alt="Il pannello Testo allargato, con una lezione trascritta. In alto i pulsanti Cerca e Correggi e l'avviso 2 tratti incerti, con le frecce per andarci. Nella ricerca c'è Ferrari, 1 di 3, con Sostituisci con. Nel testo le parole trovate sono evidenziate; il paragrafo delle 3:40 si sta ascoltando ed è evidenziato, con sotto il lettore: pausa, posizione, durata e velocità. Un tratto incerto è segnato in giallo.">
+</p>
+
+- **Tratti incerti**: i punti in cui il modello era poco sicuro sono evidenziati, con le frecce per passare dall'uno
+  all'altro.
+- **Ascolta da qui**: l'orario di ogni paragrafo fa partire l'audio da lì, con pausa e velocità.
+- **Cerca** (Ctrl+F) e sostituisci, una volta o ovunque: comodo per un nome scritto male in tutta la lezione.
+- **Correggi**: clicchi un paragrafo, lo riscrivi e salvi, e c'è «Annulla». Cambiano insieme il testo, gli orari e i
+  sottotitoli già salvati.
+
+Si correggono i file trascritti dalla 0.5 in poi; quelli di prima si possono cercare e ascoltare.
 
 ## Cosa fa
 
@@ -40,21 +87,22 @@
   greco, olandese, polacco, cinese, giapponese, coreano, vietnamita, arabo) e **Whisper** per le altre (circa 100).
   Senza scheda video usa **Cohere nano** (la versione piccola) per le stesse 14 lingue, o Cohere intero se scegli
   «Il più preciso» e il PC ha almeno 16 GB di memoria.
-- Salva accanto all'audio, con lo stesso nome, il testo semplice (`lezione.txt`), il testo con un orario per ogni
-  blocco di parlato (`lezione - orari.txt`) e i sottotitoli (`lezione.srt`). Se un file esiste già, scrive
-  `lezione (2).txt`.
-- **Riconosce chi parla** (dalla 0.4, se lo attivi): fino a quattro persone, con il nome davanti a
+- Salva accanto all'audio, con lo stesso nome, il testo semplice (`lezione.txt`) e, se li accendi, il testo con un
+  orario per ogni blocco di parlato (`lezione - orari.txt`) e i sottotitoli (`lezione.srt`). Se un file esiste già,
+  scrive `lezione (2).txt`.
+- **Riconosce chi parla** (se lo attivi): fino a quattro persone, con il nome davanti a
   quello che dicono («Persona 1: …») nel testo, negli orari e nei sottotitoli. Poi dai i nomi veri, unisci due
   persone che sono la stessa (per esempio chi ha cambiato microfono a metà) e correggi a mano chi dice un paragrafo
   quando il riconoscimento sbaglia (succede con due voci al telefono): Calam riscrive i file. Usa Sortformer di
   NVIDIA (471 MB): per un'ora di riunione circa 10 secondi con la scheda video, un minuto e mezzo con il processore.
-- Si adatta alla memoria libera della scheda video. Se un file è rovinato, lo segnala e passa al successivo.
+- Si adatta alla memoria libera della scheda video. Se un file è rovinato, lo segnala e passa al successivo; se è
+  incompleto, trascrive quello che c'è e te lo dice.
 - Gestisce i modelli: dice quali servono al tuo PC, li scarica (un download interrotto riparte da dove era), li
   verifica, li cancella. Quelli già scaricati da Buzz o nella cache di Hugging Face li sposta dentro Calam senza
   riscaricarli.
 
 <p align="center">
-  <img src="docs/immagini/persone.png" width="100%" alt="La Coda con «Chi parla». Sopra la tabella dei file la riga Cosa scrivere: Testo, Con orari, Sottotitoli, Chi parla (acceso), Pulito o Parola per parola. A destra il pannello delle persone di una riunione: la terza persona si chiama Sara e parla 2 minuti, con la sua prima frase per riconoscerla e la scelta È la stessa di; sotto, il pulsante Salva e riscrivi i file. Poi Chi dice cosa: ogni paragrafo con l'orario e una tendina con il nome di chi lo dice, Marta o Luca, da cambiare se il riconoscimento ha sbagliato.">
+  <img src="docs/immagini/persone.png" width="100%" alt="La Coda con «Chi parla». Sopra la tabella dei file la riga Cosa salvare: Orari, Sottotitoli, Chi parla (acceso) e la levetta Testo pulito (accesa). A destra il pannello delle persone di una riunione: la terza persona si chiama Sara e parla 2 minuti, con la sua prima frase per riconoscerla e la scelta È la stessa di; sotto, il pulsante Salva e riscrivi i file. Poi Chi dice cosa: ogni paragrafo con l'orario e una tendina con il nome di chi lo dice, Marta o Luca, da cambiare se il riconoscimento ha sbagliato.">
 </p>
 
 ## Cosa lo rende diverso
@@ -67,7 +115,7 @@
   per il tuo PC: scheda video, memoria, modelli già scaricati. I modelli per le altre lingue si scaricano solo se
   servono.
 - **Ti dice dove ricontrollare.** Calam misura quanto il modello era sicuro di ogni parola. Se l'audio è difficile
-  indica i minuti da riascoltare; se la trascrizione sembra sbagliata, per esempio perché la lingua non è tra quelle
+  indica i minuti da riascoltare e segna i tratti incerti nel testo; se la trascrizione sembra sbagliata, per esempio perché la lingua non è tra quelle
   di Cohere, lo dice e propone di scegliere la lingua o un altro modello.
 - **Tempi e punteggi del tuo PC, non di un laboratorio.** Per ogni modello mostra precisione, velocità e peso. La
   velocità all'inizio è una stima, e dopo la prima trascrizione diventa quella misurata sul tuo computer.
@@ -111,14 +159,15 @@ Trascrivi.
 </p>
 <p align="center">
   <img src="docs/immagini/impostazioni.png" width="49%" alt="La schermata Impostazioni: velocità e qualità, tipo di testo (pulito o parola per parola), cosa salvare (testo, testo con orari, sottotitoli), dove salvare (accanto all'audio o in una cartella) e l'avviso a fine coda.">
-  <img src="docs/immagini/scuro.png" width="49%" alt="La Coda nel tema scuro e in modalità Esperto: fondo di legno scuro, testo color carta. Tre file fatti: uno senza avvisi, con lo 0,4% di parole incerte; uno con l'avviso Audio difficile; uno con l'avviso Forse è un'altra lingua, che si rifà scegliendo la lingua nella riga. Per ogni file la tabella mostra anche il modello.">
+  <img src="docs/immagini/scuro.png" width="49%" alt="La Coda nel tema scuro e in modalità Esperto: fondo di legno scuro, testo color carta. Quattro file fatti: uno senza avvisi, uno con l'avviso Audio difficile, uno con Forse è un'altra lingua, che si rifà scegliendo la lingua nella riga, e uno con File incompleto. Un video senza audio non è riuscito. La tabella mostra anche il modello. A destra il testo, con due tratti incerti evidenziati.">
 </p>
 
 - **Coda**: l'ora in cui finisce, una linea del tempo, la forma d'onda del file in corso e, a destra, il testo che
   si scrive mentre Calam trascrive. Puoi mettere in pausa, annullare un file, cambiare l'ordine trascinando le
-  righe, scegliere la lingua di un file. Sopra i file, «Cosa scrivere»: testo, orari, sottotitoli, chi parla, testo
-  pulito o parola per parola. Se un testo va ricontrollato, la riga lo dice. Se chiudi Calam la coda resta e la ritrovi alla riapertura. A fine coda
+  righe, scegliere la lingua di un file. Sopra i file, «Cosa salvare»: orari, sottotitoli, chi parla e testo pulito
+  (spento, scrive parola per parola). Il testo si salva sempre. Se un testo va ricontrollato, la riga lo dice. Se chiudi Calam la coda resta e la ritrovi alla riapertura. A fine coda
   arriva una notifica di Windows.
+- **Registrazioni**: il registratore e l'elenco di quello che hai registrato con Calam.
 - **Modelli**: come trascrive Calam su questo PC (senza scheda video, il più veloce o il più preciso), con il tempo
   per un'ora di audio. In
   Esperto anche i singoli modelli: quanto pesano, a cosa servono; scarica, verifica, cancella, porta in Calam quelli
@@ -141,8 +190,13 @@ Un interruttore in alto cambia quanto si vede. La disposizione resta la stessa.
 
 L'installer per Windows (`Calam-<versione>-installa.exe`, circa 55 MB) è nelle
 [Release](https://github.com/TheCoolmanX/calam/releases/latest). Installa Calam per il solo utente, senza diritti
-di amministratore. Chiede anche se aggiungere il comando `calam` al terminale (casella già spuntata): serve per la
-[riga di comando](#dalla-riga-di-comando) e per gli [assistenti AI](#pronto-per-lai-claude-chatgpt-codex).
+di amministratore. Due caselle sono già spuntate:
+
+- **«Trascrivi con Calam» nel tasto destro** di Esplora file (su Windows 11 sotto «Mostra altre opzioni»);
+- **il comando `calam` nel terminale**, per la [riga di comando](#dalla-riga-di-comando) e per gli
+  [assistenti AI](#pronto-per-lai-claude-chatgpt-codex).
+
+Poi:
 
 1. **Primo avvio.** Calam scarica il suo motore di trascrizione, una volta sola: circa 2,8 GB con una scheda video
    NVIDIA (5 GB sul disco), circa 400 MB senza. Lo dice prima e aspetta la conferma. Sui PC di prova ci è voluto
@@ -152,15 +206,18 @@ di amministratore. Chiede anche se aggiungere il comando `calam` al terminale (c
    serve più.
 
 Si disinstalla dalle App di Windows. L'installer delle Release lo costruisce GitHub Actions dal codice di questo repository
-([il workflow](.github/workflows/installer.yml)). Le versioni di prova (pre-release, per esempio 0.3.0b1) le
+([il workflow](.github/workflows/installer.yml)). Le versioni di prova (pre-release, per esempio 0.6.0b3) le
 propone il pulsante Aggiorna solo a chi accende Impostazioni › Calam › «Versioni di prova» (Esperto). Come costruire l'installer: [installer/LEGGIMI.md](installer/LEGGIMI.md).
 
 ### «Windows ha protetto il PC»
 
-L'installer non ha una firma digitale (costa diverse centinaia di euro l'anno e Calam è gratuito), quindi la prima
+L'installer non ha ancora una firma digitale, quindi la prima
 volta Windows SmartScreen può mostrare l'avviso «Windows ha protetto il PC». Per installare premi **Ulteriori
 informazioni** e poi **Esegui comunque**. Per controllare il file, confronta la sua impronta SHA-256
 (`Get-FileHash Calam-<versione>-installa.exe` in PowerShell) con quella scritta nella Release.
+
+Su alcuni PC con Windows 11 è acceso il **Controllo intelligente delle app**, che blocca i programmi senza firma e non
+lascia scegliere: finché è acceso, lì Calam non si installa.
 
 ## Pronto per l'AI: Claude, ChatGPT, Codex
 
@@ -240,7 +297,7 @@ Le immagini di questa pagina sono pagine HTML in [docs/immagini/sorgenti](docs/i
 
 ## Riservatezza
 
-Calam non manda a nessuno l'audio, i testi o i nomi dei file, e non chiede un account. Va su internet solo per:
+Calam non manda a nessuno l'audio, le registrazioni, i testi o i nomi dei file, e non chiede un account. Va su internet solo per:
 
 - **controllare se c'è una versione nuova**, all'avvio, chiedendo a GitHub l'ultima Release (senza dati tuoi). Si
   spegne in Impostazioni › Calam › «Controlla da sola all'avvio» (Esperto);
@@ -269,4 +326,5 @@ Calam non manda a nessuno l'audio, i testi o i nomi dei file, e non chiede un ac
   [IM Fell English](https://fonts.google.com/specimen/IM+Fell+English) di Igino Marini (titoli) e
   [Atkinson Hyperlegible Next](https://fonts.google.com/specimen/Atkinson+Hyperlegible+Next) del Braille Institute
   (testo).
-- La finestra usa [pywebview](https://pywebview.flowrl.com) (BSD-3-Clause).
+- La finestra usa [pywebview](https://pywebview.flowrl.com) (BSD-3-Clause); la registrazione usa
+  [SoundCard](https://github.com/bastibe/SoundCard) (BSD-3-Clause).

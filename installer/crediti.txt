@@ -15,7 +15,7 @@ Scaricati al primo avvio, nella cartella del programma:
 - Python (Python Software Foundation License): https://www.python.org
 - PyTorch (licenza BSD): https://pytorch.org
 - I pacchetti Python di Calam elencati in pyproject.toml, ognuno con la sua licenza (Transformers, faster-whisper,
-  CTranslate2, ONNX Runtime, pywebview e le loro dipendenze).
+  CTranslate2, ONNX Runtime, pywebview, SoundCard e le loro dipendenze).
 
 Calam contiene codice derivato da NVIDIA NeMo (licenza Apache-2.0, https://github.com/NVIDIA/NeMo): il riconoscimento
 di chi parla con Sortformer (calam/sortformer.py), riscritto per funzionare senza NeMo. I modelli (Cohere, Whisper,

@@ -169,7 +169,7 @@ Resta da provare:
 
 > ### «Windows ha protetto il PC»
 >
-> L'installer di Calam non ha una firma digitale (costa diverse centinaia di euro l'anno e Calam è gratuito), quindi
+> L'installer di Calam non ha ancora una firma digitale, quindi
 > la prima volta Windows SmartScreen potrebbe mostrare l'avviso «Windows ha protetto il PC». Per installare Calam
 > premi **Ulteriori informazioni** e poi **Esegui comunque**.
 >

@@ -25,7 +25,7 @@
   const q = location.search || "?prova=1";
   const alto = new URLSearchParams(q).get("alto");
   if (alto) document.documentElement.style.setProperty("--a", alto + "px");
-  document.getElementById("app").src = "../../../src/calam/interfaccia/index.html" + q;
+  document.getElementById("app").src = "../../../src/calam/interfaccia/index.html" + q + "&foto=1";
 </script>
 </body>
 </html>
