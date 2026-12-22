@@ -594,7 +594,7 @@ function ondaDi(nome, n) {  // finché l'audio non è stato letto: una forma fis
 }
 
 function motivo(v) {
-  const noti = { illeggibile: "err.illeggibile", senza_audio: "err.senza_audio", memoria: "err.memoria", modello_mancante: "err.modello", nessun_modello: "err.lingua_sconosciuta" };
+  const noti = { illeggibile: "err.illeggibile", senza_audio: "err.senza_audio", memoria: "err.memoria", memoria_pc: "err.memoria_pc", modello_mancante: "err.modello", nessun_modello: "err.lingua_sconosciuta" };
   if (noti[v.codice]) return t(noti[v.codice], { lingua: lingua(v.lingua) });
   return v.messaggio || "";
 }
@@ -2417,6 +2417,7 @@ window.calam = {
     } else if (e.tipo === "pausa") stato.pausa = e.si;
     else if (e.tipo === "aggiorno") return eventoAggiornamento(e);
     else if (e.tipo === "prova_pc") return eventoProva(e);
+    else if (e.tipo === "pc") return pcCambiato();
     else if (e.tipo === "finito") { stato.lavora = false; stato.pausa = false; stato.fermando = false; }
     else if (e.tipo === "modello") {
       const riga = stato.modelli?.righe.find((x) => x.nome === e.nome);
@@ -2429,6 +2430,17 @@ window.calam = {
     if (stato.schermo === "registrazioni") disegnaElencoRegistrazioni();  // lo stato delle righe segue la coda
   },
 };
+
+/* La scheda video non è più quella dell'ultima volta, o non risponde: cambiano dispositivo, consigli e stime. */
+async function pcCambiato() {
+  if (!stato.info) return;   // la pagina non ha ancora chiesto niente: lo saprà da sola
+  const { scheda, memoria_scheda_gb, dispositivo, profilo, profilo_di_base, voci } = await api.stato_iniziale();
+  Object.assign(stato.info, { scheda, memoria_scheda_gb, dispositivo, profilo, profilo_di_base });
+  stato.voci = voci;
+  impostazioniFatte = false;   // alcune righe dipendono dal dispositivo
+  disegna();
+  aggiornaModelli();
+}
 
 function collega() {
   $$("[data-vai]").forEach((b) => b.addEventListener("click", () => vai(b.dataset.vai)));

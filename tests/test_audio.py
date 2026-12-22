@@ -1,8 +1,12 @@
+import io
 import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
+
+import numpy as np
 
 from calam import audio
 
@@ -32,6 +36,28 @@ class LeggiAudio(unittest.TestCase):
     def test_solo_un_tratto(self):
         a = audio.carica(self.suono, inizio=1.0, lunghezza=1.5)
         self.assertAlmostEqual(a.size / audio.FREQUENZA, 1.5, delta=0.05)
+
+    def test_uguale_a_quello_che_scrive_ffmpeg(self):
+        diretto = subprocess.run(["ffmpeg", "-v", "error", "-i", str(self.suono), "-vn", "-ac", "1", "-ar", "16000",
+                                  "-f", "f32le", "-"], capture_output=True, check=True).stdout
+        np.testing.assert_array_equal(audio.carica(self.suono), np.frombuffer(diretto, dtype=np.float32))
+
+    def test_durata_sconosciuta(self):
+        with mock.patch.object(audio, "durata", side_effect=audio.AudioIllegibile("boh")):
+            self.assertAlmostEqual(audio.carica(self.suono).size / audio.FREQUENZA, 3.0, delta=0.1)
+
+    def test_senza_memoria_ffmpeg_si_ferma(self):
+        avviati, vero = [], subprocess.Popen
+
+        def avvia(*a, **k):
+            avviati.append(vero(*a, **k))
+            return avviati[-1]
+
+        with mock.patch.object(audio, "_leggi_campioni", side_effect=MemoryError), \
+                mock.patch.object(audio, "durata", return_value=3.0), mock.patch.object(subprocess, "Popen", avvia):
+            with self.assertRaises(MemoryError):
+                audio.carica(self.suono)
+        self.assertIsNotNone(avviati[-1].poll())
 
     def test_file_rotto(self):
         rotto = self.dir / "rotto.mp4"
@@ -87,6 +113,41 @@ class LeggiAudio(unittest.TestCase):
             testo = cartella / "a.txt"
             testo.write_text("trascrizione")
             self.assertEqual(audio.raccogli([cartella, suono, self.suono, testo]), [suono, self.suono])
+
+
+class Goccia(io.RawIOBase):
+    """Un flusso che dà pochi byte alla volta, non a multipli di un campione, come può fare ffmpeg."""
+
+    def __init__(self, dati, passo):
+        self.dati, self.passo, self.qui = dati, passo, 0
+
+    def readinto(self, dove):
+        pezzo = self.dati[self.qui:self.qui + min(self.passo, len(dove))]
+        dove[:len(pezzo)] = pezzo
+        self.qui += len(pezzo)
+        return len(pezzo)
+
+
+class LeggiCampioni(unittest.TestCase):
+    def test_a_pezzi_e_piu_lungo_del_previsto(self):
+        veri = np.arange(500_000, dtype=np.float32)   # 31 secondi
+        for attesi in (0, 1000, 500_000 - 160_000, 500_000, 900_000):   # il terzo riempie lo spazio esatto
+            with self.subTest(attesi):
+                np.testing.assert_array_equal(audio._leggi_campioni(Goccia(veri.tobytes(), 65_537), attesi), veri)
+
+    def test_vuoto(self):
+        self.assertEqual(audio._leggi_campioni(Goccia(b"", 10), 100).size, 0)
+
+    def test_durata_assurda(self):
+        vera = np.empty
+
+        def finta(n, **k):
+            if n > 10**9:
+                raise MemoryError
+            return vera(n, **k)
+
+        with mock.patch.object(np, "empty", finta):
+            self.assertEqual(audio._leggi_campioni(Goccia(b"\0" * 400, 64), 10**12).size, 100)
 
 
 class Estensioni(unittest.TestCase):

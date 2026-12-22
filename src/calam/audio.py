@@ -6,6 +6,7 @@ import json
 import shutil
 import struct
 import subprocess
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -124,15 +125,50 @@ def carica(file: Path, inizio: float = 0.0, lunghezza: float | None = None) -> n
     if lunghezza is not None:
         comando += ["-t", f"{lunghezza:.3f}"]
     comando += ["-vn", "-ac", "1", "-ar", str(FREQUENZA), "-f", "f32le", "-"]
-    esito = subprocess.run(comando, capture_output=True, creationflags=SENZA_FINESTRA)
-    if b"does not contain any stream" in esito.stderr:
+    if lunghezza is None:
+        try:
+            lunghezza = durata(file) - inizio
+        except (AudioIllegibile, subprocess.SubprocessError):
+            lunghezza = 0.0   # se il file è rotto lo dice ffmpeg, qui sotto
+    with tempfile.TemporaryFile() as errori:   # in un file: così ffmpeg non si ferma ad aspettare che si leggano
+        with subprocess.Popen(comando, stdout=subprocess.PIPE, stderr=errori, bufsize=0,
+                              creationflags=SENZA_FINESTRA) as p:
+            try:
+                audio = _leggi_campioni(p.stdout, int(lunghezza * FREQUENZA))
+            except BaseException:
+                p.kill()
+                raise
+        errori.seek(0)
+        stderr = errori.read()
+    if b"does not contain any stream" in stderr:
         raise SenzaAudio(f"{file.name} è un video senza audio.")
-    if esito.returncode != 0:
-        raise AudioIllegibile(f"Non riesco a leggere {file.name}: {_motivo(esito.stderr.decode('utf-8', 'replace'))}")
-    audio = np.frombuffer(esito.stdout, dtype=np.float32)
+    if p.returncode != 0:
+        raise AudioIllegibile(f"Non riesco a leggere {file.name}: {_motivo(stderr.decode('utf-8', 'replace'))}")
     if audio.size == 0:
         raise AudioIllegibile(f"{file.name} non contiene audio.")
     return audio
+
+
+PEZZO = 256 * 1024   # byte per lettura: chiedendo tutto lo spazio ogni volta, Windows ci mette dieci volte tanto
+
+
+def _leggi_campioni(flusso, attesi: int) -> np.ndarray:
+    """I campioni float32 che arrivano da ffmpeg, scritti subito nel loro posto. Raccoglierli e poi unirli voleva il
+    doppio della memoria (460 MB per un'ora di audio), e con il PC pieno la lettura falliva (22/12). `attesi` è una
+    stima: se l'audio è più lungo lo spazio cresce."""
+    minimo = 10 * FREQUENZA
+    try:
+        audio = np.empty(max(attesi, 0) + minimo, dtype=np.float32)
+    except MemoryError:   # un file rovinato può dichiarare una durata assurda
+        audio = np.empty(60 * minimo, dtype=np.float32)
+    letti = 0   # in byte
+    while True:
+        if letti == audio.nbytes:
+            audio = np.concatenate([audio, np.empty(max(audio.size // 4, minimo), dtype=np.float32)])
+        n = flusso.readinto(memoryview(audio).cast("B")[letti:letti + PEZZO])
+        if not n:
+            return audio[: letti // audio.itemsize]
+        letti += n
 
 
 def pezzo_mp3(file: Path, inizio: float, lunghezza: float) -> bytes:

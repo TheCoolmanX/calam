@@ -6,6 +6,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from calam import pc
 from calam.coda import Coda
@@ -43,6 +44,70 @@ def crea_coda(dispositivo, profilo):
 PC_FINTO = pc.PC((pc.SchedaVideo("NVIDIA GeForce RTX 4060 Laptop GPU", 8188, "1"),), 16000, 50000)
 
 
+class SchedeRicordate(unittest.TestCase):
+    """All'apertura valgono le schede dell'ultima volta; quelle vere si guardano in sottofondo."""
+
+    RTX = pc.SchedaVideo("NVIDIA GeForce RTX 4060", 8188, "1")
+
+    def setUp(self):
+        cartella = tempfile.TemporaryDirectory()
+        self.addCleanup(cartella.cleanup)
+        for modifica in (mock.patch.dict(os.environ, {"CALAM_HOME": cartella.name}),
+                         mock.patch("calam.interfaccia.ponte.ATTESE_SCHEDE", (0.0, 0.0))):
+            modifica.start()
+            self.addCleanup(modifica.stop)
+
+    def _apri(self, *risposte):
+        """Una finestra con `nvidia-smi` che dà queste risposte, trattenute finché lo stato iniziale non è uscito."""
+        via, resto = threading.Event(), list(risposte)
+
+        def chiedi():
+            via.wait(5)
+            return resto.pop(0)
+
+        finto = mock.patch.object(pc, "chiedi_schede", chiedi)
+        finto.start()
+        self.addCleanup(finto.stop)
+        p = Ponte(crea_coda=crea_coda, durata=lambda f: 60.0)
+        finestra = Finestra()
+        p._collega(finestra)
+        subito = p.stato_iniziale()["dispositivo"]
+        controllo = [t for t in threading.enumerate() if t.name == "calam-schede"]
+        via.set()
+        for t in controllo:
+            t.join(5)
+        self.assertEqual(resto, [])
+        return subito, p.stato_iniziale()["dispositivo"], [e for e in finestra.eventi if '"pc"' in e]
+
+    def test_la_prima_volta_le_chiede_e_le_ricorda(self):
+        with mock.patch.object(pc, "chiedi_schede", return_value=(self.RTX,)) as chiedi:
+            self.assertEqual(Ponte(crea_coda=crea_coda).stato_iniziale()["dispositivo"], "cuda")
+        self.assertEqual(chiedi.call_count, 1)
+        self.assertEqual(pc.schede_ricordate(), (self.RTX,))
+
+    def test_uguale_non_cambia_niente(self):
+        pc.ricorda_schede((self.RTX,))
+        self.assertEqual(self._apri((self.RTX,)), ("cuda", "cuda", []))
+
+    def test_una_risposta_mancata_non_spegne_la_scheda(self):
+        pc.ricorda_schede((self.RTX,))
+        self.assertEqual(self._apri(None, (self.RTX,)), ("cuda", "cuda", []))
+
+    def test_se_non_risponde_mai_usa_il_processore_ma_la_ricorda(self):
+        pc.ricorda_schede((self.RTX,))
+        subito, dopo, eventi = self._apri(None, None, None)
+        self.assertEqual((subito, dopo), ("cuda", "cpu"))
+        self.assertTrue(eventi)
+        self.assertEqual(pc.schede_ricordate(), (self.RTX,))
+
+    def test_scheda_tolta(self):
+        pc.ricorda_schede((self.RTX,))
+        subito, dopo, eventi = self._apri(())
+        self.assertEqual((subito, dopo), ("cuda", "cpu"))
+        self.assertTrue(eventi)
+        self.assertEqual(pc.schede_ricordate(), ())
+
+
 class TestPonte(unittest.TestCase):
     def setUp(self):
         self.cartella = tempfile.TemporaryDirectory()
@@ -62,7 +127,6 @@ class TestPonte(unittest.TestCase):
         self.ponte._collega(self.finestra)
 
     def test_la_prova_del_pc_aggiorna_il_consiglio(self):
-        from unittest import mock
         with mock.patch("calam.prova_pc.fattore", side_effect=lambda d, avanza, ferma: (avanza(0.5), avanza(1.0), 0.8)[-1]):
             self.assertEqual(self.ponte.prova_pc()["codice"], "partita")
             self.ponte._prova_filo.join(5)
@@ -229,7 +293,6 @@ class TestPonte(unittest.TestCase):
 
 class TestTelemetriaPonte(unittest.TestCase):
     def setUp(self):
-        from unittest import mock
         from calam import prova, telemetria
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

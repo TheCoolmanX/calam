@@ -1,4 +1,8 @@
+import os
+import subprocess
+import tempfile
 import unittest
+from unittest import mock
 
 from calam import catalogo, pc
 
@@ -12,6 +16,32 @@ class NvidiaSmi(unittest.TestCase):
 
     def test_righe_strane_ignorate(self):
         self.assertEqual(pc.leggi_nvidia_smi("No devices were found\n"), ())
+
+
+    def test_se_non_risponde_non_vuol_dire_che_non_c_e(self):
+        def esito(codice, testo=""):
+            return mock.patch.object(pc.subprocess, "run",
+                                     return_value=subprocess.CompletedProcess([], codice, testo, ""))
+
+        with esito(9):
+            self.assertIsNone(pc.chiedi_schede())
+            self.assertEqual(pc.schede_nvidia(), ())
+        with esito(0, "RTX, 8188, 1\n"):
+            self.assertEqual(pc.chiedi_schede(), (pc.SchedaVideo("RTX", 8188, "1"),))
+        with mock.patch.object(pc.subprocess, "run", side_effect=FileNotFoundError):
+            self.assertEqual(pc.chiedi_schede(), ())
+        with mock.patch.object(pc.subprocess, "run", side_effect=subprocess.TimeoutExpired("nvidia-smi", 15)):
+            self.assertIsNone(pc.chiedi_schede())
+
+    def test_si_ricordano(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"CALAM_HOME": d}):
+            self.assertEqual(pc.schede_ricordate(), ())
+            schede = (pc.SchedaVideo("RTX", 8188, "1"),)
+            pc.ricorda_schede(schede)
+            self.assertEqual(pc.schede_ricordate(), schede)
+            for rovinato in ("{", '[{"nome": "x"}]', "3"):
+                pc._file_schede().write_text(rovinato, encoding="utf-8")
+                self.assertEqual(pc.schede_ricordate(), ())
 
 
 class Consigli(unittest.TestCase):

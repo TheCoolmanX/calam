@@ -91,6 +91,22 @@ class CodaTest(unittest.TestCase):
         self.assertEqual([v.mancano for v in voci[:2]], [0.0, 20.0])  # il testo c'è, con l'avviso
         self.assertEqual(voci[2].tipo_errore, "senza_audio")
 
+    def test_memoria_del_pc_o_della_scheda(self):
+        from calam.cohere import MemoriaEsaurita
+
+        for errore, codice in ((MemoryError(), "memoria_pc"), (MemoriaEsaurita("piena"), "memoria"),
+                               (RuntimeError("[enforce fail] DefaultCPUAllocator: not enough memory"), "memoria_pc"),
+                               (RuntimeError("CUDA out of memory"), "memoria"), (RuntimeError("altro"), None)):
+            with self.subTest(repr(errore)):
+                coda = self.coda()
+
+                def carica(f, errore=errore):
+                    raise errore
+
+                coda.carica = carica
+                voce = coda.esegui(self.file("a.mp4"))[0]
+                self.assertEqual((voce.stato, voce.tipo_errore), (Stato.ERRORE, codice))
+
     def test_il_glossario_va_solo_a_chi_lo_accetta(self):
         ricevuti = []
 

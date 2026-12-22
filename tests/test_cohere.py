@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from calam.cohere import INCERTO, MemoriaEsaurita, _registro, a_gruppi, blocchi, gruppo_per_memoria, memoria_finita, unisci
+from calam.cohere import INCERTO, MemoriaEsaurita, _registro, a_gruppi, blocchi, gruppo_per_memoria, memoria_finita, porzioni, unisci
 
 
 class Finita(Exception):
@@ -95,6 +95,31 @@ class Blocchi(unittest.TestCase):
         self.assertTrue(all(len(x) <= 16000 * 100 for x in parti))
         self.assertTrue(95 <= len(parti[0]) / 16000 <= 96)   # taglio dentro la pausa
         self.assertTrue(np.array_equal(np.concatenate(parti), audio))
+
+
+class Porzioni(unittest.TestCase):
+    """Preparare il blocco a porzioni deve dare gli stessi pezzi che preparandolo intero."""
+
+    def test_gli_stessi_pezzi_del_blocco_intero(self):
+        import torch
+        from transformers import CohereAsrFeatureExtractor
+
+        estrattore = CohereAsrFeatureExtractor()
+        caso = np.random.default_rng(7)
+        for secondi in (3, 34, 36, 69, 200, 305):
+            with self.subTest(secondi):
+                volume = np.repeat(caso.random(secondi * 10), 1600)
+                audio = (caso.standard_normal(secondi * 16000) * 0.1 * volume).astype(np.float32)
+                interi = estrattore._split_audio_chunks_energy(torch.from_numpy(audio))
+                parti = porzioni(torch, estrattore, audio, pezzi=2)
+                self.assertTrue(np.array_equal(np.concatenate(parti), audio))
+                self.assertEqual(len(parti), -(-len(interi) // 2))
+                a_porzioni = [x for p in parti for x in estrattore._split_audio_chunks_energy(torch.from_numpy(p))]
+                self.assertEqual([len(x) for x in a_porzioni], [len(x) for x in interi])
+
+    def test_un_processore_diverso_prepara_tutto_insieme(self):
+        audio = np.ones(100, dtype=np.float32)
+        self.assertEqual(len(porzioni(None, object(), audio)), 1)
 
 
 class Unisci(unittest.TestCase):

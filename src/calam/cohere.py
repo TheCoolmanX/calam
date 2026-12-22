@@ -33,9 +33,13 @@ INCERTO = -1.0
 MEMORIA_PEZZO = 0.13 * 2**30  # misurato 0,11 GB a pezzo su RTX 4060, più un po' di scorta
 MARGINE = 1.0 * 2**30  # memoria da lasciare libera per cuBLAS e il resto del sistema
 # Il processore di Cohere prepara l'audio tutto insieme: oltre le 2h35 circa torch.stft si chiudeva di colpo
-# (access violation su una riunione di 2h39, 15/12), e con lui Calam. Quindi l'audio lungo si prepara un'ora alla
-# volta, tagliando nel punto più silenzioso dell'ultimo minuto.
+# (access violation su una riunione di 2h39, 15/12), e con lui Calam. Quindi l'audio lungo si divide in blocchi da
+# un'ora, tagliando nel punto più silenzioso dell'ultimo minuto.
 BLOCCO = 3600.0
+# Mentre prepara, il processore usa 64 MB di memoria per ogni minuto (22/12): quasi 4 GB per un blocco. Ogni blocco si
+# prepara quindi a porzioni di questi pezzi (circa 9 minuti, 0,6 GB). Blocchi più corti non andavano bene: spostavano
+# i tagli tra i pezzi e cambiava il 4% delle parole.
+PEZZI_PORZIONE = 16
 
 
 def gruppo_per_memoria(libera: float, massimo: int = GRUPPO) -> int:
@@ -52,6 +56,7 @@ def memoria_finita(e: BaseException) -> bool:
 
 class MemoriaEsaurita(Exception):
     """La scheda video non ha memoria nemmeno per un pezzo alla volta."""
+    codice = "memoria"
 
 
 def _parole(allineato: dict, inizio: float) -> tuple[Parola, ...]:
@@ -132,6 +137,16 @@ def blocchi(audio: np.ndarray, frequenza: int, blocco: float = BLOCCO, cerca: fl
         inizio = taglio
     parti.append(audio[inizio:])
     return parti
+
+
+def porzioni(torch, estrattore, blocco: np.ndarray, pezzi: int = PEZZI_PORZIONE) -> list[np.ndarray]:
+    """Il blocco diviso dove lo taglia comunque il processore, ogni `pezzi` pezzi. Lui sceglie ogni taglio guardando solo
+    l'audio dopo il taglio prima: preparando una porzione alla volta i pezzi escono identici."""
+    dividi = getattr(estrattore, "_split_audio_chunks_energy", None)
+    if dividi is None:   # un transformers diverso: si prepara il blocco intero, con più memoria
+        return [blocco]
+    fini = np.cumsum([len(x) for x in dividi(torch.from_numpy(blocco))])[pezzi - 1::pezzi]
+    return [x for x in np.split(blocco, fini) if len(x)]
 
 
 def unisci(torch, parti: list[dict], vuoto: float = 0.0) -> dict:
@@ -231,8 +246,9 @@ class MotoreCohere:
         p = self._processore
         estrattore = p.feature_extractor
         ingressi = unisci(torch, [
-            p.apply_transcription_request(b, language=lingua, transcript_mode="clean" if pulita else "verbatim")
-            for b in blocchi(audio, estrattore.sampling_rate)], estrattore.padding_value)
+            p.apply_transcription_request(x, language=lingua, transcript_mode="clean" if pulita else "verbatim")
+            for b in blocchi(audio, estrattore.sampling_rate) for x in porzioni(torch, estrattore, b)],
+            estrattore.padding_value)
         n = ingressi["input_features"].shape[0]
         maschera = ingressi["attention_mask"]
         passo = estrattore.hop_length / estrattore.sampling_rate

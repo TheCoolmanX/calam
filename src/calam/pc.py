@@ -1,20 +1,22 @@
 """Com'è fatto il PC (scheda video, memoria, spazio libero) e quali modelli conviene scaricare.
 
 La scheda video si legge con `nvidia-smi`, che c'è con il driver NVIDIA: così Calam la riconosce anche prima di avere
-PyTorch, e può scegliere quale PyTorch installare.
+PyTorch, e può scegliere quale PyTorch installare. Con la scheda a riposo `nvidia-smi` impiega oltre due secondi: la
+finestra parte dalle schede dell'ultima volta (`~/.calam/schede.json`) e le ricontrolla in sottofondo.
 """
 
 from __future__ import annotations
 
 import ctypes
+import json
 import os
 import shutil
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from calam import catalogo
+from calam import catalogo, impostazioni
 from calam.catalogo import Modello
 
 # Cohere occupa 4 GB della scheda video e lavora a gruppi di pezzi: sotto i 6 GB resterebbe troppo poco spazio.
@@ -53,15 +55,47 @@ def leggi_nvidia_smi(testo: str) -> tuple[SchedaVideo, ...]:
     return tuple(schede)
 
 
-def schede_nvidia() -> tuple[SchedaVideo, ...]:
+def chiedi_schede() -> tuple[SchedaVideo, ...] | None:
+    """Le schede NVIDIA; None se `nvidia-smi` c'è ma non ha risposto bene: allora non vuol dire che la scheda non
+    c'è (il 18/12 è capitato, e Calam ha lavorato con il processore)."""
     try:
         uscita = subprocess.run(
             ["nvidia-smi", "--query-gpu=name,memory.total,driver_version", "--format=csv,noheader,nounits"],
             capture_output=True, text=True, timeout=15,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    except (OSError, subprocess.SubprocessError):
+    except FileNotFoundError:   # niente driver NVIDIA
         return ()
-    return leggi_nvidia_smi(uscita.stdout) if uscita.returncode == 0 else ()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return leggi_nvidia_smi(uscita.stdout) if uscita.returncode == 0 else None
+
+
+def schede_nvidia() -> tuple[SchedaVideo, ...]:
+    return chiedi_schede() or ()
+
+
+def _file_schede() -> Path:
+    return impostazioni.cartella_utente() / "schede.json"
+
+
+def schede_ricordate() -> tuple[SchedaVideo, ...]:
+    """Le schede viste l'ultima volta; vuoto se non si sa o non ce n'erano."""
+    try:
+        return tuple(SchedaVideo(str(s["nome"]), int(s["memoria_mb"]), str(s["driver"]))
+                     for s in json.loads(_file_schede().read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError, KeyError):
+        return ()
+
+
+def ricorda_schede(schede: tuple[SchedaVideo, ...]) -> None:
+    file = _file_schede()
+    try:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        temporaneo = file.with_suffix(".parziale")
+        temporaneo.write_text(json.dumps([asdict(s) for s in schede], ensure_ascii=False), encoding="utf-8")
+        os.replace(temporaneo, file)
+    except OSError:
+        pass   # la prossima apertura le chiede di nuovo
 
 
 def ram_mb() -> int:
@@ -87,8 +121,9 @@ def libero_mb(cartella: Path) -> int:
     return shutil.disk_usage(cartella).free // 2**20
 
 
-def riconosci(cartella_modelli: Path) -> PC:
-    return PC(schede_nvidia(), ram_mb(), libero_mb(cartella_modelli))
+def riconosci(cartella_modelli: Path, schede: tuple[SchedaVideo, ...] | None = None) -> PC:
+    """`schede`: quelle già note; senza, le chiede a `nvidia-smi`."""
+    return PC(schede_nvidia() if schede is None else schede, ram_mb(), libero_mb(cartella_modelli))
 
 
 def consigliati(pc: PC, lingue: list[str] | tuple[str, ...] = (), profilo: str | None = None,

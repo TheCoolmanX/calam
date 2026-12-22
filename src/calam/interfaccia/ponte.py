@@ -59,6 +59,7 @@ SCELTE: dict[str, tuple] = {
     "fonte_registrazione": (registra.FONTI, "microfono"),   # solo il microfono, o anche l'audio del PC
 }
 LINGUE_MAX = 20  # quante lingue si possono segnare nel benvenuto («Che lingue trascrivi?»)
+ATTESE_SCHEDE = (3.0, 10.0)  # secondi prima di richiedere le schede video, se nvidia-smi non risponde
 RIPOSO = 600.0  # secondi senza lavorare dopo i quali il modello tenuto caricato si lascia (libera la scheda video)
 FORMATI_BASE = ("txt",)
 GLOSSARIO_MAX = 600  # caratteri: Whisper ne usa comunque al massimo metà della sua finestra di suggerimento
@@ -177,7 +178,7 @@ class Ponte(Registrazioni):
         self._riposo: threading.Timer | None = None
         self._da_lasciare = False            # un errore nel giro: meglio ricaricare il modello la prossima volta
         self._durata = durata
-        self._riconosci = riconosci or (lambda: pc.riconosci(modelli.cartella_calam()))
+        self._riconosci = riconosci or self._riconosci_pc
         self._scaricatore = scaricatore
         self._pesa = pesa
         self._notifica = notifica
@@ -190,6 +191,8 @@ class Ponte(Registrazioni):
         self._voci: dict[str, dict] = {}
         self._numeri = count(1)
         self._pc: pc.PC | None = None
+        self._schede: tuple[pc.SchedaVideo, ...] | None = None   # quelle di questo PC, appena si sanno
+        self._blocco_pc = threading.Lock()   # la finestra e la preparazione lo chiedono insieme all'avvio
         self._blocco = threading.RLock()     # protegge _voci e il file della coda
         self._lavora = threading.Lock()      # preso mentre la coda trascrive
         self._ferma = threading.Event()
@@ -241,12 +244,51 @@ class Ponte(Registrazioni):
         return messaggio
 
     def _computer(self) -> pc.PC:
-        if self._pc is None:
-            self._pc = self._riconosci()
-            telemetria.pc(memoria_gb=round(self._pc.ram_mb / 1024),
-                          schede=[{"nome": s.nome, "memoria_mb": s.memoria_mb, "driver": s.driver}
-                                  for s in self._pc.schede])
-        return self._pc
+        with self._blocco_pc:
+            computer = self._pc
+            if computer is None:
+                computer = self._pc = self._riconosci()
+                telemetria.pc(memoria_gb=round(computer.ram_mb / 1024),
+                              schede=[{"nome": s.nome, "memoria_mb": s.memoria_mb, "driver": s.driver}
+                                      for s in computer.schede])
+            return computer
+
+    def _riconosci_pc(self) -> pc.PC:
+        """Il PC, senza far aspettare la finestra: all'apertura valgono le schede dell'ultima volta, e un filo a parte
+        controlla che siano ancora quelle."""
+        if self._schede is None:
+            self._schede = pc.schede_ricordate()
+            if self._schede:
+                threading.Thread(target=self._ricontrolla_schede, daemon=True, name="calam-schede").start()
+            else:
+                self._schede = pc.chiedi_schede() or ()
+                if self._schede:
+                    pc.ricorda_schede(self._schede)
+        return pc.riconosci(modelli.cartella_calam(), self._schede)
+
+    def _ricontrolla_schede(self) -> None:
+        """Se `nvidia-smi` non risponde riprova. Se continua, adesso la scheda non si può usare, ma resta ricordata
+        per la prossima apertura."""
+        viste = pc.chiedi_schede()
+        for attesa in ATTESE_SCHEDE:
+            if viste is not None:
+                break
+            time.sleep(attesa)
+            viste = pc.chiedi_schede()
+        if viste == self._schede:
+            return
+        if viste is not None:
+            pc.ricorda_schede(viste)
+        prima = self._dispositivo()
+        with self._blocco_pc:
+            self._schede, self._pc = viste or (), None
+        self._manda({"tipo": "pc"})
+        if self._dispositivo() != prima:   # il modello già caricato sta sull'altro dispositivo
+            self._coda_pronta = None
+            self._lascia_i_modelli()   # se sta trascrivendo aspetta che finisca
+            with self._blocco:
+                self._ristima()
+            self._manda({"tipo": "pc"})
 
     def _dispositivo(self) -> str:
         """Dove lavora davvero: la scheda video solo se regge Cohere e il PyTorch installato sa usarla."""

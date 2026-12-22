@@ -73,7 +73,8 @@ class Voce:
     uscite: list[Path] = field(default_factory=list)
     messaggio: str = ""
     secondi: float = 0.0
-    tipo_errore: str | None = None  # "illeggibile", "senza_audio" o "memoria", quando si sa: la finestra lo spiega
+    # "illeggibile", "senza_audio", "memoria" (della scheda video) o "memoria_pc", quando si sa: la finestra lo spiega
+    tipo_errore: str | None = None
     mancano: float = 0.0  # secondi che il file dichiara ma non si leggono: è rovinato o troncato (vedi audio.mancano)
     giudizio: fiducia.Giudizio | None = None  # quanto il modello era sicuro (solo per i modelli che lo dicono)
     persone: int = 0  # quante persone parlano, se Calam le ha riconosciute
@@ -261,11 +262,12 @@ def _chiudi_voce(v: Voce, stato: Stato, messaggio: str, a: Ascoltatore) -> None:
 
 
 def _tipo(e: Exception) -> str | None:
-    if isinstance(e, _audio.AudioIllegibile):
-        return e.codice
-    if isinstance(e, MemoryError) or "out of memory" in str(e).lower():
-        return "memoria"
-    return None
+    if codice := getattr(e, "codice", None):   # gli errori di Calam lo dicono da soli
+        return codice
+    testo = str(e).lower()
+    if isinstance(e, MemoryError) or "defaultcpuallocator" in testo:   # la seconda è di PyTorch, sul processore
+        return "memoria_pc"
+    return "memoria" if "out of memory" in testo else None
 
 
 def _spiega(e: Exception) -> str:
