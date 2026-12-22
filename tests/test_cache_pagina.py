@@ -1,7 +1,10 @@
+import re
 import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
 
+from calam import interfaccia
 from calam.interfaccia import svuota_cache_se_cambiata
 
 
@@ -26,6 +29,16 @@ class TestCachePagina(unittest.TestCase):
             (cartella / "pagina.txt").write_text("0.1.7 0", encoding="utf-8")  # aggiornamento
             self.assertTrue(svuota_cache_se_cambiata(cartella))
             self.assertFalse(cache.exists())
+
+
+class TestPagina(unittest.TestCase):
+    def test_nessuna_funzione_con_lo_stesso_nome(self):
+        """In JavaScript la seconda copre la prima senza errori: così era sparita l'onda della Coda."""
+        pagina = Path(interfaccia.__file__).parent
+        for nome in ("app.js", "parole.js"):
+            testo = (pagina / nome).read_text(encoding="utf-8")
+            quante = Counter(re.findall(r"^(?:async )?function\*? *([\w$]+)", testo, re.MULTILINE))
+            self.assertEqual([f for f, n in quante.items() if n > 1], [], nome)
 
 
 if __name__ == "__main__":

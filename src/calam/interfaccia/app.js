@@ -552,7 +552,7 @@ function scegli(id) {
 const BARRE = 110;
 let ondaDi_ = null;  // "id:vera" del file di cui è disegnata l'onda
 function disegnaOnda() {
-  const v = inVista() || stato.voci.find((x) => x.stato === "attesa") || stato.voci[0];
+  const v = voceDelTesto() || stato.voci.find((x) => x.stato === "attesa") || stato.voci[0];
   const onda = $("#onda");
   const chiave = `${v.id}:${v.onda ? "vera" : "stimata"}`;
   if (ondaDi_ !== chiave) {
@@ -582,6 +582,7 @@ function disegnaOnda() {
   $("#dida").replaceChildren(el("b", {}, senzaEstensione(v.nome)), el("span", { class: "tenue" }, parti.filter(Boolean).join(" · ")),
     altro ? el("button", { class: "collegamento piccolo", onclick: () => scegli(stato.scelta) }, t("onda.torna")) : "");
 }
+const minuscola = (x) => x.charAt(0).toLowerCase() + x.slice(1);  // «microfono e audio del PC»
 function ondaDi(nome, n) {  // finché l'audio non è stato letto: una forma fissa per ogni file, ricavata dal nome
   let h = 2166136261;
   for (const c of nome) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
@@ -1605,7 +1606,7 @@ function studioAcceso(c) {
   return el("div", { class: "reg-acceso" + (c.stato === "pausa" ? " in-pausa" : "") },
     el("div", { class: "reg-stato-alto", role: "status" }, el("span", { class: "reg-puntino" }),
       t(salvo ? "reg.salvo" : c.stato === "pausa" ? "reg.in_pausa" : "reg.registro"),
-      el("span", { class: "tenue" }, ` · ${t(due ? "reg.fonte.entrambi" : "reg.fonte.microfono").toLowerCase()}`)),
+      el("span", { class: "tenue" }, ` · ${minuscola(t(due ? "reg.fonte.entrambi" : "reg.fonte.microfono"))}`)),
     cifre, onda,
     el("div", { class: "reg-livelli" }, barra("microfono", "reg.tu"), due && barra("schermo", "reg.pc")),
     el("div", { class: "reg-comandi" },
@@ -1624,7 +1625,7 @@ function aggiornaRegistra() {
   if (tempo) cifreCheScorrono(tempo, orologio(c.secondi));
   aggiornaTempoRiga();
   for (const b of $$("[data-livello]")) b.style.transform = `scaleX(${Math.max(0.02, c.livelli?.[b.dataset.livello] || 0)})`;
-  if (!ondaGira) ondaGira = requestAnimationFrame(disegnaOnda);
+  if (!ondaGira) ondaGira = requestAnimationFrame(disegnaOndaRegistra);
 }
 function cifreCheScorrono(nodo, testo) {
   if (nodo.dataset.testo === testo) return;
@@ -1639,7 +1640,7 @@ function cifreCheScorrono(nodo, testo) {
     if (!calmo()) { s.classList.remove("gira"); void s.offsetWidth; s.classList.add("gira"); }
   });
 }
-function disegnaOnda() {
+function disegnaOndaRegistra() {
   ondaGira = 0;
   const tela = $("#reg-onda");
   if (!tela || !reg.corso || stato.schermo !== "registrazioni") return;
@@ -1664,7 +1665,7 @@ function disegnaOnda() {
     g.roundRect(x, meta - h / 2, 3.5, h, 2);
     g.fill();
   });
-  if (!ferma) ondaGira = requestAnimationFrame(disegnaOnda);
+  if (!ferma) ondaGira = requestAnimationFrame(disegnaOndaRegistra);
 }
 
 async function avviaRegistrazione() {
@@ -1728,7 +1729,7 @@ function rigaRegistrazione(r) {
   const oggi = new Date().toDateString() === quando.toDateString();
   const data = oggi ? t("reg.oggi", { ora: quando.toLocaleTimeString(linguaApp(), { hour: "2-digit", minute: "2-digit" }) })
     : quando.toLocaleString(linguaApp(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-  const sotto = [data, r.fonte === "entrambi" ? t("reg.fonte.entrambi").toLowerCase() : null, r.recuperata ? t("reg.recuperata") : null].filter(Boolean).join(" · ");
+  const sotto = [data, r.fonte === "entrambi" ? minuscola(t("reg.fonte.entrambi")) : null, r.recuperata ? t("reg.recuperata") : null].filter(Boolean).join(" · ");
   const pastiglia = {
     registra: ["rec", t("reg.registro")], pausa: ["rec", t("reg.in_pausa")], salvo: ["attesa", t("reg.salvo_breve")], da_salvare: ["errore", t("reg.da_salvare")],
     attesa: ["attesa", t("reg.in_coda")], corso: ["corso", t("reg.si_trascrive", { n: Math.round((r.parte || 0) * 100) })],
@@ -2514,6 +2515,8 @@ async function avvia(ponte) {
 
 const parametri = new URLSearchParams(location.search);
 if (location.protocol === "file:" || parametri.has("prova")) {
+  // per le foto del README: niente passaggi graduali, che si fotograferebbero a metà
+  if (parametri.has("foto")) document.head.append(el("style", {}, "*, *::before, *::after { transition: none !important; }"));
   avvia(provaApi(parametri)).then(() => {
     if (parametri.get("schermo")) vai(parametri.get("schermo"));
     if (parametri.get("allargato")) allarga(true);
@@ -2521,6 +2524,9 @@ if (location.protocol === "file:" || parametri.has("prova")) {
       apriPersone(stato.voci[0].id);
       setTimeout(() => { const s = $("#scritto"), c = $(".chi-dice"); if (c) s.scrollTop = c.offsetTop - s.offsetTop - 330; }, 200);
     }
+    if (parametri.get("pannello") === "testo") setTimeout(() => {  // foto del README: cerca aperta, un paragrafo che si ascolta
+      apriCerca(); rev.cerca = "Ferrari"; ascolta(3);
+    }, 200);
   });
 } else {
   window.addEventListener("pywebviewready", () => avvia(window.pywebview.api));
@@ -2547,6 +2553,9 @@ function provaApi(p) {
     { ...base, id: "v4", nome: "Lezione di storia 3 dicembre.mp4", durata: 5280, stato: "attesa", stima: 70 },
     { ...base, id: "v5", nome: "Intervista registrata male.wav", durata: 0, stato: "errore", codice: "illeggibile", messaggio: "Non riesco a leggere Intervista registrata male.wav: Invalid data found when processing input" },
   ];
+  const inglese = p.get("lingua") === "en";
+  if (p.get("pannello") === "testo") voci[0] = { ...voci[0], nome: "Lezione sugli impianti antincendio.m4a", durata: 5400, secondi: 62,
+    uscite: ["C:\\Registrazioni\\Lezione sugli impianti antincendio.txt"] };
   if (prova === "vuota" || prova === "benvenuto" || prova === "benvenuto-vuoto") voci = [];
   if (prova === "avvisi") {  // due file fatti con l'avviso: audio difficile in due tratti, e lingua che Cohere non conosce
     voci[1] = { ...voci[1], stato: "fatto", secondi: 61, incerte: 0.021, avviso: "difficile", tratti: [[1260, 1500], [3120, 3300]], uscite: ["C:\\Registrazioni\\Seminario sulla sostenibilità 26 novembre.txt"] };
@@ -2561,9 +2570,17 @@ function provaApi(p) {
     voci[1] = p.get("pannello") === "persone" ? { ...voci[1], stato: "attesa", fatti: 0, pezzi: 0 } : { ...voci[1], fase: "persone", fatti: 41, pezzi: 100 };
   }
   if (prova === "pronta") voci = voci.slice(2, 4).concat({ ...base, id: "v6", nome: "Colloquio tesi 2 dicembre.m4a", durata: 2640, stato: "attesa", stima: 35, lingua: "it", lingua_scelta: true });
+  if (inglese) {
+    const nomi = [["Nota vocale 9 dicembre", "Voice note 9 December"], ["Seminario sulla sostenibilità 26 novembre", "Sustainability seminar 26 November"],
+      ["Riunione di progetto 4 dicembre", "Project meeting 4 December"], ["Lezione di storia 3 dicembre", "History lecture 3 December"],
+      ["Intervista registrata male", "Badly recorded interview"], ["Presentazione muta", "Silent presentation"], ["Colloquio tesi 2 dicembre", "Thesis meeting 2 December"],
+      ["Lezione sugli impianti antincendio", "Fire safety lecture"], ["C:\\Registrazioni", "C:\\Recordings"]];
+    const traduci = (x) => nomi.reduce((y, [it, en]) => y.replace(it, en), x);
+    voci = voci.map((v) => ({ ...v, nome: traduci(v.nome), uscite: v.uscite.map(traduci) }));
+  }
   const pcSenza = p.get("pc") === "processore";
   const stabile = p.has("stabile");  // per le foto del README: niente sezione Prova
-  const info = { versione: stabile ? "0.3.0" : "0.3.0b1", prova: !stabile, telemetria_disponibile: !stabile && !p.has("senzatelemetria"), telemetria: false, telemetria_chiesta: Number(p.get("chiesta")) || 0, scheda: pcSenza ? null : "RTX 4060 Laptop GPU", memoria_scheda_gb: pcSenza ? null : 8, ram_gb: Number(p.get("ram")) || 16,
+  const info = { versione: stabile ? "0.6.0" : "0.6.0b3", prova: !stabile, telemetria_disponibile: !stabile && !p.has("senzatelemetria"), telemetria: false, telemetria_chiesta: Number(p.get("chiesta")) || 0, scheda: pcSenza ? null : "RTX 4060 Laptop GPU", memoria_scheda_gb: pcSenza ? null : 8, ram_gb: Number(p.get("ram")) || 16,
     dispositivo: pcSenza ? "cpu" : "cuda", profilo: pcSenza ? "veloce" : "preciso", profili: ["veloce", "preciso"],
     lingue: p.get("lingue") ? p.get("lingue").split(",") : [], lingue_cohere: ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"],
     tema: p.get("tema") || "chiaro", modalita: p.get("modalita") || "facile", lingua_app: p.get("lingua") || "it", lingua_sistema: "it",
@@ -2623,21 +2640,28 @@ function provaApi(p) {
     { persona: 1, secondi: 830, inizio: 42, esempio: "Poi la parte sui costi, che rivediamo la settimana prossima con i numeri veri." },
     { persona: 2, secondi: 95, inizio: 611, esempio: "Scusate, mi sentite adesso? Avevo le cuffie che non andavano." }] };
   persone.cambi = 0;
+  const frasiEn = inglese && ["Let's start with the delivery dates: the plan is to finish by the end of January with a first version for three people to try.",
+    "Then the costs, which we will go over next week with the real figures.", "Sorry, can you hear me now? My headphones were not working.",
+    "Yes, we can hear you fine now.", "Great. Then let me explain the project from the start, so we agree on the costs.",
+    "All right, I will take notes and send them to everyone."];
+  if (inglese) persone.righe.forEach((x, k) => { x.esempio = frasiEn[k]; });
   if (p.get("pannello") === "persone") persone.nomi = { 0: "Marta", 1: "Luca", 2: "Sara" };
   persone.paragrafi = [[0, 0, "Allora, partiamo dai tempi di consegna: la proposta è chiudere entro fine gennaio con una prima versione da far provare a tre persone."],
     [42, 1, "Poi la parte sui costi, che rivediamo la settimana prossima con i numeri veri."], [611, 2, "Scusate, mi sentite adesso? Avevo le cuffie che non andavano."],
     [618, 0, "Sì, adesso ti sentiamo bene."], [624, 2, "Perfetto. Allora vi spiego il progetto dall'inizio, così ci capiamo sui costi."],
-    [655, 1, "Va bene, intanto io prendo appunti e poi li giro a tutti."]].map(([inizio, persona, testo]) => ({ inizio, fine: inizio + 5, persona, testo }));
+    [655, 1, "Va bene, intanto io prendo appunti e poi li giro a tutti."]].map(([inizio, persona, testo], k) => ({ inizio, fine: inizio + 5, persona, testo: frasiEn ? frasiEn[k] : testo }));
   const storiaCambi = [];
   // le registrazioni finte: un elenco, un microfono che sente, una registrazione che parte e si ferma davvero
   function registrazioniFinte() {
     const en = info.lingua_app === "en";
     const ora = new Date(), giorni = (g, h, m) => { const d = new Date(ora); d.setDate(d.getDate() - g); d.setHours(h, m, 0, 0); return d.toISOString(); };
-    const nomi = en ? ["Recording 19 December 15.30", "Project meeting", "Chemistry lecture", "Voice note", "Sustainability seminar"]
-      : ["Registrazione 19 dicembre 15.30", "Riunione di progetto", "Lezione di chimica", "Nota vocale", "Seminario sulla sostenibilità"];
+    const nomeDel = (d) => `${en ? "Recording" : "Registrazione"} ${d.toLocaleDateString(en ? "en-GB" : "it-IT", { day: "numeric", month: "long" })} ${String(d.getHours()).padStart(2, "0")}.${String(d.getMinutes()).padStart(2, "0")}`;
+    const ieri = giorni(1, 15, 30);
+    const nomi = en ? [nomeDel(new Date(ieri)), "Project meeting", "Chemistry lecture", "Voice note", "Sustainability seminar"]
+      : [nomeDel(new Date(ieri)), "Riunione di progetto", "Lezione di chimica", "Nota vocale", "Seminario sulla sostenibilità"];
     const cartella = "C:\\Users\\tu\\Documents\\Calam\\Registrazioni";
     let elenco = [
-      { id: "r1", nome: nomi[0], inizio: giorni(0, 15, 30), secondi: 4320, fonte: "microfono", stato: "fatto" },
+      { id: "r1", nome: nomi[0], inizio: ieri, secondi: 4320, fonte: "microfono", stato: "fatto" },
       { id: "r2", nome: nomi[1], inizio: giorni(1, 10, 2), secondi: 2820, fonte: "entrambi", stato: "corso", parte: 0.42 },
       { id: "r3", nome: nomi[2], inizio: giorni(2, 14, 15), secondi: 5460, fonte: "microfono", stato: "attesa" },
       { id: "r4", nome: nomi[3], inizio: giorni(3, 19, 40), secondi: 185, fonte: "microfono", stato: "fatto" },
@@ -2649,7 +2673,8 @@ function provaApi(p) {
     let giro = null, anteprima = null, secondi = 0, pausa = false;
     const voce = (k) => Math.max(0, Math.min(1, 0.42 + 0.3 * Math.sin(k / 3.1) * Math.sin(k / 7.3) + (Math.random() - 0.5) * 0.28));
     const avvia = (fonte) => {
-      const riga = { id: `r${Date.now()}`, nome: en ? "Recording 19 December 16.48" : "Registrazione 19 dicembre 16.48", inizio: new Date().toISOString(),
+      const partita = new Date(Date.now() - 1000 * Number(p.get("secondi") || 0));
+      const riga = { id: `r${Date.now()}`, nome: nomeDel(partita), inizio: partita.toISOString(),
         secondi: 0, fonte, stato: "registra", file: `${cartella}\\nuova.m4a` };
       elenco.unshift(riga);
       secondi = Number(p.get("secondi") || 0); pausa = false;
