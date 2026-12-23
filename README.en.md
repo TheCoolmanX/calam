@@ -5,26 +5,41 @@
 </p>
 
 <p align="center">
-  Calam records and transcribes lectures and meetings, even hours long, right on your Windows PC.<br>
-  It uses the graphics card when there is one, picks the best model for each language and sends nothing online.
+  <b>Local recording and transcription of lectures and meetings, on Windows.</b><br>
+  Free and open source. No account, no subscription.
 </p>
 
 <p align="center">
   <a href="https://github.com/TheCoolmanX/calam/releases/latest"><img src="docs/immagini/en-scarica.png" width="350" alt="Download for Windows (Windows 10 and 11, free)"></a>
 </p>
 
-> [!NOTE]
-> **Version 0.6.0, preview.** The window already has every screen planned for 1.0 (welcome, queue, recordings, models,
-> settings, Italian and English). Transcription has been tested thoroughly on a PC with an NVIDIA graphics card; on a
-> PC without one it is being tested, and it has not yet been tried with small graphics cards. Recording is new: make a
-> short test before an important lecture. If something goes wrong, please open an
-> [issue](https://github.com/TheCoolmanX/calam/issues). Settings has a **test report** (times, speeds and errors,
-> never audio, transcripts or file names) to save and send by hand, or to send by itself if you turn it on. Version 1.0 is planned for the end of February
-> 2027.
+<p align="center">
+  <a href="#installation">Installation</a> ·
+  <a href="#performance">Performance</a> ·
+  <a href="#languages-and-models">Languages and models</a> ·
+  <a href="#privacy-and-telemetry">Privacy</a> ·
+  <a href="#troubleshooting">Troubleshooting</a> ·
+  <a href="#development">Development</a>
+</p>
 
 <p align="center">
   <img src="docs/immagini/en-coda.png" width="100%" alt="The Queue screen while Calam transcribes. At the top the time it will be done and a summary: 5 files, 5 hours 24 minutes of audio. Below, the timeline of the files and the waveform of the current file, inked up to the pen nib at 62 percent. Then the What to save choices and the table of files with language, length and status: one done, one in progress, two waiting, one that cannot be opened. On the right the text being written, with the time of each paragraph.">
 </p>
+
+> [!NOTE]
+> **Project status: preview (0.6.0).** Version 1.0 is planned for the end of February 2027. Recording was added in 0.6:
+> make a short test before using it for an important lecture.
+
+## Features
+
+- **Local transcription** of audio and video files, on an NVIDIA graphics card or on the processor.
+- **Automatic model selection** based on the PC and the language, with about 100 languages supported.
+- **Recording** from the microphone and the PC audio, transcribed automatically when you stop.
+- **Text review**: search, correction, playback and highlighted unsure passages.
+- **Speaker recognition**, up to four people.
+- **Export** to plain text, text with timestamps and `.srt` subtitles.
+- **File queue** with pause, reordering and resume when the app reopens.
+- **Command line**, which AI assistants can use too.
 
 ## How it works
 
@@ -32,18 +47,72 @@
   <img src="docs/immagini/en-come-funziona.png" width="100%" alt="How it works, in three steps. One: drop in audio, video or whole folders, or record with Calam; they wait in a queue. Two: Calam writes in any of its languages; the model finds the language on its own, and Calam measures how sure it was: under the waveform two marked stretches, with the warning Hard audio: check 21:00 and 52:00. Three: the text is next to the audio, with the same name, plus timestamps and subtitles if you want them; nothing is overwritten.">
 </p>
 
-## New in 0.6
+1. Drop audio files, video files or whole folders into the Queue, or record with Calam.
+2. Press **Transcribe**. Calam detects the language and processes one file after another.
+3. Find the transcript next to the original file, with the same name.
 
-- **Recordings.** Record a lecture or a meeting from the microphone, or from the microphone and the PC audio together
-  (Teams, Zoom, an online lecture). When you stop, Calam transcribes it on its own.
-- **Review the text in Calam.** Search and replace a word, correct a paragraph, listen again from any point, jump to the
-  unsure passages. Calam rewrites the text, the timestamps and the subtitles.
-- **"Transcribe with Calam" in the right-click menu** of File Explorer, for audio, video and folders.
-- **Less memory and a faster start.** Preparing one hour of audio for Cohere takes about 0.9 GB of the PC's memory
-  instead of almost 4, with the same text.
-- The PC does not go to sleep while Calam works, incomplete files are flagged and the app moves more smoothly.
+## Installation
 
-Every version is in the [Releases](https://github.com/TheCoolmanX/calam/releases).
+### Requirements
+
+- Windows 10 or 11.
+- Recommended: an NVIDIA graphics card with at least 6 GB of memory. Without one, Calam uses the processor.
+- An internet connection for the first launch:
+
+| Setup | Initial download |
+|---|---|
+| With an NVIDIA graphics card | about 7 GB (engine 2.8 GB, model 4.3 GB), with 10 GB free on disk |
+| Processor only | about 1.3 GB (engine 0.4 GB, model 0.9 GB) |
+
+### Steps
+
+1. Download `Calam-<version>-installa.exe` (about 55 MB) from the [latest
+   release](https://github.com/TheCoolmanX/calam/releases/latest) and run it. Administrator rights are not required.
+2. On first launch, confirm the engine download, choose the languages to transcribe and download the recommended model.
+3. Once setup is complete, transcription also works offline.
+
+To uninstall Calam, use Windows Apps.
+
+### Windows warnings
+
+The installer has no digital signature yet, so Windows may flag it:
+
+- **"Windows protected your PC"** (SmartScreen): click **More info**, then **Run anyway**.
+- **Smart App Control** (Windows 11): blocks unsigned programs and allows no exceptions. While it is on, Calam cannot be
+  installed.
+
+<details>
+<summary>File verification, installer options and updates</summary>
+
+- **File verification.** Compare the SHA-256 hash (`Get-FileHash Calam-<version>-installa.exe` in PowerShell) with the one
+  published in the [release](https://github.com/TheCoolmanX/calam/releases). The installer is built by GitHub Actions
+  from this repository ([workflow](.github/workflows/installer.yml)).
+- **Installer options**, on by default: the "Transcribe with Calam" entry in the right-click menu (on Windows 11 under
+  "Show more options") and the `calam` command in the terminal.
+- **Updates.** The Update button downloads the new version, verifies its hash and installs it. Pre-releases are offered
+  only if you turn on Settings › Calam › "Test versions" (Expert mode).
+- **Building the installer**: see [installer/LEGGIMI.md](installer/LEGGIMI.md) (in Italian).
+
+</details>
+
+## Performance
+
+Time needed to transcribe one hour of audio:
+
+| Setup | Model | Time |
+|---|---|---|
+| NVIDIA graphics card | Cohere | **about 1 minute** |
+| Processor, "The fastest" profile (default) | Cohere nano | **about 5 minutes** |
+| Processor, "The most accurate" profile (16 GB of RAM) | Cohere | **about 12 minutes** |
+
+Graphics card times were measured on an RTX 4060 Laptop with 8 GB, where a lecture of 2 hours 33 minutes takes 1 minute 40
+seconds. The estimates shown in the app adapt to your PC after the first transcription.
+
+AMD and Intel graphics cards are not supported yet: on those PCs Calam uses the processor.
+
+<p align="center">
+  <img src="docs/immagini/en-promesse.png" width="100%" alt="Three promises, none traded away for the others. One, private and reliable: no account, your audio and texts never leave your PC, telemetry runs only if you turn it on. Two, the most accurate: the best model for each language. Three, very fast: with an NVIDIA graphics card one hour of audio in about a minute. The chart shows the time for one hour of audio: about 1 minute with a graphics card, always with the best model; with the processor only about 5 minutes with The fastest and 12 with The most accurate.">
+</p>
 
 ## Recording
 
@@ -51,18 +120,16 @@ Every version is in the [Releases](https://github.com/TheCoolmanX/calam/releases
   <img src="docs/immagini/en-registrazioni.png" width="100%" alt="The Recordings screen while Calam records. On the left the recorder: Recording, microphone and PC audio, the time 45:17, the waveform of the voice, the levels of the microphone and of the PC audio, the buttons Pause and Stop and transcribe. On the right the list Recorded with Calam: six recordings with date, length and status (recording, transcribed, transcribing at 42 percent, in the queue) and the buttons to open the text, listen and open the folder.">
 </p>
 
-- Choose what to record: **the microphone**, or **the microphone and the PC audio** together. It works better with
-  headphones, because with speakers the microphone also picks up the PC audio.
-- The microphone turns on only when you record or press "Test", which shows whether it hears you without recording.
-- While recording you see the time, the waveform and the levels, and you can pause. The time stays visible at the top
-  from every screen.
-- When you press "Stop and transcribe", the recording joins the queue and is transcribed on its own. It stays in the
-  "Recorded with Calam" list, where you can open its text again at any time.
-- The audio is saved in `Documents\Calam\Registrazioni` (you can change it) while you record: if Calam closes
-  suddenly, it recovers it at the next start. There is no length limit. If your Documents folder syncs with OneDrive, so
-  do the recordings: to keep them only on the PC choose another folder.
+Calam records from the microphone alone (for example a lecture in class) or from the microphone and the PC audio together
+(for example a meeting on Teams or Zoom). With **"Stop and transcribe"** the recording joins the queue and is transcribed.
 
-Before recording other people, let them know.
+- When recording the PC audio too, use headphones: with speakers the microphone picks it up a second time.
+- The microphone is active only while recording or testing the level ("Test" button).
+- Audio is saved while recording. If the app closes unexpectedly, it recovers the recording at the next start.
+- The default folder is `Documents\Calam\Registrazioni` and can be changed. If Documents syncs with OneDrive, so do the
+  recordings.
+
+Let other people know before recording them.
 
 ## Reviewing the text
 
@@ -70,150 +137,117 @@ Before recording other people, let them know.
   <img src="docs/immagini/en-testo.png" width="100%" alt="The Text panel, enlarged, with a transcribed lecture. At the top the buttons Search and Correct and the note 2 unsure passages, with arrows to reach them. The search shows Ferrari, 1 of 3, with Replace with. In the text the words found are highlighted; the paragraph at 3:40 is playing and highlighted, with the player below it: pause, position, length and speed. An unsure passage is marked in yellow.">
 </p>
 
-- **Unsure passages**: the points where the model was not very sure are highlighted, with arrows to go from one to the
-  next.
-- **Listen from here**: the time of each paragraph starts the audio from there, with pause and speed.
-- **Search** (Ctrl+F) and replace, once or everywhere: handy for a name misspelled through a whole lecture.
-- **Correct**: click a paragraph, rewrite it and save, and there is an undo. The saved text, timestamps and subtitles
-  change together.
+- **Unsure passages**: the points where the model was not confident are highlighted and reachable with the arrows.
+- **Playback**: the time of each paragraph starts the audio from that point.
+- **Search and replace** (Ctrl+F), for a single match or the whole text.
+- **Correction** of paragraphs: the change is applied to the text, timestamps and subtitles already saved.
 
-You can correct files transcribed from 0.5 onwards; older ones can be searched and listened to.
+Correction is available for files transcribed with version 0.5 or later.
 
-## What it does
-
-- Transcribes audio and video files (mp3, m4a, wav, mp4, mkv, …), one at a time, whole folders too.
-- Finds the language on its own, while it transcribes. If needed, you choose it for each file.
-- Uses **Cohere Transcribe 2.0** for its 14 languages (Italian, English, French, German, Spanish, Portuguese,
-  Greek, Dutch, Polish, Chinese, Japanese, Korean, Vietnamese, Arabic) and **Whisper** for the others (about 100).
-  Without a graphics card it uses **Cohere nano** (the small version) for the same 14 languages, or the full Cohere
-  if you choose "The most accurate" and the PC has at least 16 GB of memory.
-- Saves next to the audio, with the same name, the plain text (`lecture.txt`) and, if you turn them on, the text with a
-  timestamp for each block of speech (`lecture - orari.txt`) and subtitles (`lecture.srt`). If a file already exists it
-  writes `lecture (2).txt`.
-- **Tells who is speaking** (if you turn it on): up to four people, with the name in front of
-  what they say ("Speaker 1: …") in the text, the timestamps and the subtitles. Then you give the real names, merge
-  two speakers who are the same person (for example someone who switched microphone halfway) and fix by hand who says
-  a paragraph when the recognition gets it wrong (it happens with two voices on the phone): Calam rewrites the
-  files. It uses NVIDIA's Sortformer (471 MB): for an hour of meeting about 10 seconds with the graphics card, a minute
-  and a half on the processor.
-- Adapts to the free memory on the graphics card. If a file is damaged, it says so and moves on to the next; if
-  it is incomplete, it transcribes what is there and tells you.
-- Manages the models: tells you which ones your PC needs, downloads them (an interrupted download resumes), checks
-  and deletes them. Models already downloaded by Buzz or in the Hugging Face cache are moved into Calam without
-  downloading them again.
+## Speaker recognition
 
 <p align="center">
   <img src="docs/immagini/en-persone.png" width="100%" alt="The Queue with Who speaks. Above the table of files the row What to save: Times, Subtitles, Who speaks (on) and the Clean text switch (on). On the right the speakers panel of a meeting: the third speaker is called Sara and speaks 2 minutes, with her first sentence to recognise her and the choice Same person as; below, the button Save and rewrite the files. Then Who says what: each paragraph with its time and a drop-down with the name of who says it, Marta or Luca, to change if the recognition got it wrong.">
 </p>
 
-## What sets it apart
+With **"Who speaks"** on, Calam tells up to four people apart and shows who says each paragraph ("Speaker 1: …"). After the
+transcription you can assign names, merge two voices of the same person and fix wrong attributions.
 
-- **No endless repetitions.** Models that write one word at a time sometimes get stuck and repeat the same word
-  dozens of times (in one test lecture, "acidic" 75 times in a row). Calam notices, redoes that piece while
-  forbidding the model to repeat itself, and removes whatever is left, for every model. A speaker's real
-  repetitions ("no, no, no") stay.
-- **The right model for each file.** The model detects the language of each file by itself, and Calam uses the most
-  accurate one for your PC: graphics card, memory, models already downloaded. Models for other languages are
-  downloaded only when needed.
-- **It tells you where to check.** Calam measures how sure the model was of each word. If the audio is hard it
-  points out the minutes to listen to again and marks the unsure passages in the text; if the transcription looks wrong, for example because the language is
-  not one of Cohere's, it says so and suggests choosing the language or another model.
-- **Times and scores from your PC, not a lab.** Each model shows accuracy, speed and size. Speed starts as an
-  estimate and becomes the one measured on your computer after the first transcription.
-- **Safe updates.** With one click Calam downloads the new version, checks the file's fingerprint (SHA-256) before
-  installing it and reopens. Never while it is transcribing.
-- **A test report with no secrets.** If something goes wrong, the report holds times, speeds and errors, never audio,
-  text or file names, and you send it yourself.
+One hour of audio takes about 10 seconds more with a graphics card and a minute and a half more with the processor.
 
-## Three promises
+## Languages and models
 
-<p align="center">
-  <img src="docs/immagini/en-promesse.png" width="100%" alt="Three promises, none traded away for the others. One, private and reliable: no account, your audio and texts never leave your PC, telemetry runs only if you turn it on. Two, the most accurate: the best model for each language. Three, very fast: with an NVIDIA graphics card one hour of audio in about a minute. The chart shows the time for one hour of audio: about 1 minute with a graphics card, always with the best model; with the processor only about 5 minutes with The fastest and 12 with The most accurate.">
-</p>
+The language is detected automatically and can be set by hand for each file. The model depends on the language and the PC:
 
-On an RTX 4060 (8 GB) with Cohere, one hour of audio is transcribed in under a minute, timestamps included (a
-2h33 lecture in 1 minute 40 seconds). With a graphics card Calam always uses the best model; without one, you
-choose between the fastest and the most accurate:
+| Languages | NVIDIA graphics card | Processor |
+|---|---|---|
+| Italian, English, French, German, Spanish, Portuguese, Greek, Dutch, Polish, Chinese, Japanese, Korean, Vietnamese, Arabic | Cohere Transcribe 2.0 | Cohere nano, or Cohere with "The most accurate" |
+| Most other European languages | Whisper Large V3 | Parakeet |
+| Other languages (about 100 in total) | Whisper Large V3 | Whisper Turbo |
 
-| One hour of audio | Time |
+For languages Cohere does not support, one hour of audio takes about 6 minutes with a graphics card and up to 15 with the
+processor. Additional models are downloaded only when needed.
+
+To make the result more reliable, Calam:
+
+- **fixes abnormal repetitions**, a known flaw of these models, which sometimes repeat the same word dozens of times. A
+  speaker's real repetitions are kept;
+- **flags difficult audio**, pointing out the minutes to check, and warns you if the detected language looks wrong;
+- **handles damaged files**: it moves on if a file cannot be opened and transcribes the readable part if it is incomplete.
+
+## Output files
+
+| File | Content |
 |---|---|
-| With a graphics card: Cohere | about 1 minute (6 for languages Cohere does not know, with Whisper Large V3) |
-| Without, the fastest (default): Cohere nano | about 5 minutes |
-| Without, the most accurate: Cohere, with at least 16 GB of memory | about 12 minutes |
+| `lecture.txt` | transcript (always) |
+| `lecture - orari.txt` | transcript with timestamps (optional) |
+| `lecture.srt` | subtitles (optional) |
 
-Without a graphics card the European languages Cohere does not know go to Parakeet, all the others to Whisper Turbo
-(about 15 minutes).
+Files are saved next to the original or in a folder of your choice, and existing ones are never overwritten: if
+`lecture.txt` already exists, Calam creates `lecture (2).txt`. By default hesitations and repetitions are removed from the
+text; with "Clean text" off the transcript is word for word.
 
-These were measured on one PC. On yours the times will differ: after the first transcription Calam corrects them
-with the real speed of your PC. "Without" also applies to PCs with an AMD Radeon or Intel graphics card: for now
-Calam only uses NVIDIA cards and works on the processor on the others.
-
-## Screens
+## Interface
 
 <p align="center">
   <img src="docs/immagini/en-modelli.png" width="49%" alt="The Models screen on a PC without a graphics card, How to transcribe: two choices, The fastest (recommended, about 5 minutes for one hour of audio, ready) and The most accurate (about 12 minutes, 4.3 GB to download), each with a line on what changes and quality and speed ratings.">
   <img src="docs/immagini/en-scuro.png" width="49%" alt="The Queue in the dark theme and in Expert mode: dark wood background, paper-coloured text. Four files done: one without warnings, one with the warning Hard audio, one with Maybe another language, which you redo by choosing the language in its row, and one with Incomplete file. A video without audio has failed. The table also shows the model. On the right the text, with two unsure passages highlighted.">
 </p>
 
-- **Queue**: when it will be done, a timeline, the waveform of the current file and, on the right, the text as it is
-  written. Pause, cancel a file, drag rows to reorder, choose the language of a file. Above the files, "What to
-  save": timestamps, subtitles, who speaks and clean text (off, it writes word for word). The text is always saved. If a text needs checking, its row says so. If you close Calam the queue
-  stays. A Windows notification arrives when the queue is done.
-- **Recordings**: the recorder and the list of what you recorded with Calam.
-- **Models**: how Calam transcribes on this PC (without a graphics card, the fastest or the most accurate), with the
-  time for one hour of audio. In
-  Expert also the single models: size, purpose; download, check, delete, move in models from other programs.
-- **Settings**: profile, clean text or word for word, who is speaking, what to save (text, text with timestamps, subtitles) and
-  where, notifications, light or dark theme, Italian or English, update check.
-- **Scores** (in Expert): accuracy, speed and size for each model, worked out for your PC; the speed becomes the
-  real one after the first transcription.
+The interface is available in Italian and English, with a light and a dark theme, and has two modes:
 
-**Simple and Expert.** A switch at the top changes how much you see; the layout stays the same. Simple shows the
-essentials and Calam chooses for you. Expert adds the model for each file, the share of uncertain words, the single
-models and more settings. In Expert you can also add a Whisper model from Hugging Face.
+- **Simple** (default): shows the main features and picks the model and settings automatically.
+- **Expert**: adds the choice of model for each file, the comparison between models and their management (download,
+  verification, removal, import from Buzz or the Hugging Face cache, additional Whisper models).
 
-## Installing
+## Privacy and telemetry
 
-The Windows installer (`Calam-<version>-installa.exe`, about 55 MB) is in the
-[Releases](https://github.com/TheCoolmanX/calam/releases/latest). It installs Calam for the current user, without
-administrator rights. Two boxes are already ticked:
+Transcription happens entirely on your PC. Audio, recordings, texts and file names are never sent.
 
-- **"Transcribe with Calam" in the right-click menu** of File Explorer (on Windows 11 under "Show more options");
-- **the `calam` command in the terminal**, for the [command line](#command-line) and for
-  [AI assistants](#ai-ready-claude-chatgpt-codex).
+Calam connects to the internet only for:
 
-Then:
+| Purpose | Service | When |
+|---|---|---|
+| Engine download | PyPI, pytorch.org | on first launch, after you confirm |
+| Model download | Hugging Face | after you confirm |
+| Update check and download | GitHub | check at startup (can be turned off), download after you confirm |
+| Telemetry | [Calam service](servizio/telemetria) | only if you turn it on |
 
-1. **First launch.** Calam downloads its transcription engine, once: about 2.8 GB with an NVIDIA graphics card
-   (5 GB on disk), about 400 MB without. It tells you first and waits for your OK. On the test PCs it took under a
-   minute and a half.
-2. **Welcome.** Tick the languages you transcribe and, without a graphics card, pick the fastest or the most
-   accurate, with the time for one hour of audio on your PC. Calam downloads the transcription model, and from then
-   on no internet is needed.
+### Telemetry
 
-It uninstalls from Windows Apps. The Release installer is built by GitHub Actions from this repository's source
-([the workflow](.github/workflows/installer.yml)). Test versions (pre-releases, e.g. 0.6.0b3) are offered by the
-Update button only to those who turn on Settings › Calam › "Test versions" (Expert). How to build the installer (in Italian): [installer/LEGGIMI.md](installer/LEGGIMI.md).
+Telemetry is **optional and off by default**. It helps find errors and improve the time estimates on different PCs. It will
+be removed in version 1.0.
 
-### "Windows protected your PC"
+| Data sent | Data never sent |
+|---|---|
+| Calam version, settings and models used | Audio and recordings |
+| Length and language of files, processing times | Transcripts |
+| Errors | File names and paths |
+| Windows version, processor, memory, graphics card | User name |
 
-The installer has no digital signature yet, so the first time
-Windows SmartScreen may show "Windows protected your PC". To install, click **More info** and then **Run anyway**.
-To check the file, compare its SHA-256 hash (`Get-FileHash Calam-<version>-installa.exe` in PowerShell) with the
-one written in the Release.
+Data is linked to a random identifier and the IP address is not stored. On first launch Calam asks whether you want to turn
+it on, and "See what it sends" shows the data before anything is sent. You can change your choice in Settings › Testing ›
+"Send the report by itself": turning it off deletes the identifier and the data not sent yet.
 
-On some Windows 11 PCs **Smart App Control** is on: it blocks unsigned programs and gives no choice. While it is on,
-Calam cannot be installed there.
+## Troubleshooting
 
-## AI ready: Claude, ChatGPT, Codex
+| Problem | Solution |
+|---|---|
+| Windows blocks the installation | See [Windows warnings](#windows-warnings). |
+| The NVIDIA graphics card is not used | If the top right corner says "Processor", check that the card has at least 6 GB of memory, update the NVIDIA driver and restart Calam. |
+| The text is wrong or in another language | Set the language in the file's row and transcribe it again. |
 
-AI assistants that work on your PC can transcribe with Calam: **Claude Code** (also in the Claude app), OpenAI's
-**Codex** (app, terminal or editor), **Cursor**, **Gemini CLI** and the others that use the terminal. Calam works
-locally for them too: the assistant gets the text, never the audio.
+For other problems open an [issue](https://github.com/TheCoolmanX/calam/issues) and, if possible, attach the diagnostic
+report: Settings › Testing › "Save the report" creates a text file on the Desktop. Like telemetry, it contains no audio,
+transcripts or file names; it is not sent automatically, and you can read it before attaching it.
 
-You need 0.4.1 or later, with the "calam command in the terminal" box left ticked in the installer, and Calam opened
-at least once. Then copy this into the assistant's instructions (`CLAUDE.md` for Claude Code, `AGENTS.md` for Codex)
-or send it in the chat:
+## Using Calam with AI assistants
+
+Assistants that can use the terminal, such as **Claude Code**, **Codex**, **Cursor** and **Gemini CLI**, can transcribe with
+Calam. Processing stays local: the assistant receives the text, not the audio.
+
+Start Calam at least once, then add this text to the assistant's instructions (`CLAUDE.md` for Claude Code, `AGENTS.md` for
+Codex) or paste it in the chat:
 
 ```text
 Calam is installed on my PC and transcribes audio and video locally. From now on, when something needs
@@ -222,8 +256,7 @@ The text is saved next to the file, with the same name (.txt). For timestamps an
 --formati txt,orari,srt; for a meeting add --chi-parla. Other options: calam trascrivi --help
 ```
 
-The Claude or ChatGPT chat in the browser cannot start programs on your PC: you need an assistant that works on the
-computer, like the ones above.
+Browser chats, such as those of Claude and ChatGPT, cannot start programs on your PC.
 
 ## Command line
 
@@ -258,13 +291,10 @@ Without installing: `python -m calam …` from the `src` folder.
 
 </details>
 
-## Running from the source
+## Development
 
-- Windows 10 or 11, Python 3.12 or newer, [ffmpeg](https://ffmpeg.org) in the PATH.
-- An NVIDIA graphics card with at least 6 GB for Cohere (without one it runs on the processor, much more slowly).
-- Internet only to download the models (from Hugging Face). Calam keeps them in `%USERPROFILE%\.calam\models`, or
-  in the folder set with `calam modelli cartella`; if some are missing it also looks in the Hugging Face and Buzz
-  caches.
+Requirements: Windows 10 or 11, Python 3.12 or later, [uv](https://github.com/astral-sh/uv) and
+[ffmpeg](https://ffmpeg.org) in the PATH.
 
 ```
 uv venv --python 3.13
@@ -272,22 +302,20 @@ uv pip install -e .
 python -m unittest discover -s tests -t .
 ```
 
-The tests use no personal recordings, only sounds generated on the spot. The images on this page are HTML pages in
-[docs/immagini/sorgenti](docs/immagini/sorgenti), shot with Chrome: `sh docs/immagini/sorgenti/scatta.sh` remakes them all.
+<details>
+<summary>Models, sample data and images</summary>
 
-## Privacy
+- Models are in `%USERPROFILE%\.calam\models`, or in the folder set with `calam modelli cartella`. Missing ones are also
+  looked up in the Hugging Face and Buzz caches.
+- Tests use only sounds generated on the spot, not real recordings.
+- The interface can be opened in a browser with sample data: `src/calam/interfaccia/index.html?prova=1` (parameters:
+  `schermo=modelli`, `tema=scuro`, `modalita=esperto`, `lingua=en`).
+- The images on this page are generated from the HTML pages in [docs/immagini/sorgenti](docs/immagini/sorgenti) with
+  `sh docs/immagini/sorgenti/scatta.sh` (requires Chrome).
 
-Calam sends nobody your audio, your recordings, your texts or your file names, and asks for no account. It goes online only to:
+</details>
 
-- **check for a new version**, at start-up, asking GitHub for the latest Release (with no data of yours). It can be
-  turned off in Settings › Calam › "Check by itself at startup" (Expert);
-- **download what you ask for**: the components at first start (Python and PyTorch, from PyPI and pytorch.org), the
-  models (from Hugging Face) and the updates (from GitHub), always after you confirm;
-- **send telemetry, only if you turn it on** (until 1.0; it is off by default, and Calam asks you at the start). It sends the
-  test report (times, speeds, models and errors) and a short description of the PC (Windows, processor, memory,
-  graphics card), with a random number instead of your name. "See what it sends" shows the real lines before you
-  say yes. They go to a Calam service ([the code](servizio/telemetria)) that does not keep the IP address. Turn it
-  off in Settings › Testing › "Send the report by itself", and turning it off deletes the number.
+The changes in each version are described in the [releases](https://github.com/TheCoolmanX/calam/releases).
 
 ## Models, licences and credits
 
