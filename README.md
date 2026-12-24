@@ -196,7 +196,7 @@ disattivando «Testo pulito» la trascrizione è parola per parola.
   <img src="docs/immagini/modelli.png" width="49%" alt="La schermata Modelli su un PC senza scheda video, nel foglio Come trascrivere: due scelte, Il più veloce (consigliata, circa 5 minuti per un'ora di audio, pronta) e Il più preciso (circa 12 minuti, da scaricare 4,3 GB), ognuna con una riga che dice cosa cambia e i voti di qualità e velocità.">
 </p>
 <p align="center">
-  <img src="docs/immagini/impostazioni.png" width="49%" alt="La schermata Impostazioni: velocità e qualità, tipo di testo (pulito o parola per parola), cosa salvare (testo, testo con orari, sottotitoli), dove salvare (accanto all'audio o in una cartella) e l'avviso a fine coda.">
+  <img src="docs/immagini/impostazioni.png" width="49%" alt="La schermata Impostazioni: il modello, il tipo di testo (pulito o parola per parola), Chi parla, cosa salvare (testo, testo con orari, sottotitoli) e dove salvare (accanto all'audio o in una cartella).">
   <img src="docs/immagini/scuro.png" width="49%" alt="La Coda nel tema scuro e in modalità Esperto: fondo di legno scuro, testo color carta. Quattro file fatti: uno senza avvisi, uno con l'avviso Audio difficile, uno con Forse è un'altra lingua, che si rifà scegliendo la lingua nella riga, e uno con File incompleto. Un video senza audio non è riuscito. La tabella mostra anche il modello. A destra il testo, con due tratti incerti evidenziati.">
 </p>
 
