@@ -11,6 +11,8 @@ from pathlib import Path
 
 import numpy as np
 
+from calam import pc
+
 FREQUENZA = 16_000
 
 ESTENSIONI = frozenset(
@@ -34,6 +36,18 @@ class AudioIllegibile(Exception):
     codice = "illeggibile"
 
 
+class MemoriaPcFinita(AudioIllegibile):
+    """Il file non c'entra: ffmpeg non è riuscito a lavorare perché la memoria del PC è finita."""
+    codice = "memoria_pc"
+
+
+# Windows che non ha più memoria da dare: gli errori quando un programma non parte (OSError.winerror) e i codici con cui
+# si chiude se gli manca mentre lavora. In quel caso ffmpeg di solito non fa in tempo a scrivere niente.
+ERRORI_MEMORIA = frozenset({8, 14, 1450, 1455})
+USCITE_MEMORIA = frozenset({0xC0000017, 0xC000009A, 0xC000012D, 0xC0000142})
+POCA_MEMORIA_MB = 1024   # sotto, una chiusura senza spiegazioni è la memoria
+
+
 class SenzaAudio(AudioIllegibile):
     """Un video che si apre ma non ha una traccia audio: non c'è niente da trascrivere."""
     codice = "senza_audio"
@@ -49,11 +63,16 @@ def programma(nome: str) -> str:
 def durata(file: Path) -> float:
     """Durata in secondi della traccia audio, letta senza decodificare il file: quella che il file dichiara.
     Se il file è un video senza audio solleva `SenzaAudio`."""
-    esito = subprocess.run(
-        [programma("ffprobe"), "-v", "error", "-show_entries", "stream=codec_type,duration:format=duration",
-         "-of", "json", str(file)],
-        capture_output=True, text=True, timeout=60, creationflags=SENZA_FINESTRA,
-    )
+    try:
+        esito = subprocess.run(
+            [programma("ffprobe"), "-v", "error", "-show_entries", "stream=codec_type,duration:format=duration",
+             "-of", "json", str(file)],
+            capture_output=True, text=True, timeout=60, creationflags=SENZA_FINESTRA,
+        )
+    except OSError as e:
+        raise _non_parte(file, e) from e
+    if esito.returncode != 0 and _finita_la_memoria(esito.returncode, esito.stderr):
+        raise MemoriaPcFinita(_senza_memoria(file))
     try:
         info = json.loads(esito.stdout or "{}")
     except ValueError:
@@ -78,6 +97,49 @@ def mancano(dichiarati: float, letti: float) -> float:
     """Quanti secondi di audio il file dichiara ma non si leggono (0 se i conti tornano)."""
     differenza = dichiarati - letti
     return round(differenza, 1) if differenza > max(MANCA_SECONDI, MANCA_PARTE * dichiarati) else 0.0
+
+
+def mancano_davvero(file: Path, dichiarati: float, letti: float) -> float:
+    """Come `mancano`, ma 0 se il file è un video intero la cui traccia audio finisce prima delle immagini. Certe
+    riunioni registrate dichiarano per l'audio la durata del video anche se negli ultimi minuti l'audio non c'è (28/12):
+    non manca niente da leggere. Guarda dentro il file solo quando i conti non tornano."""
+    differenza = mancano(dichiarati, letti)
+    if not differenza:
+        return 0.0
+    fine = _fine_tracce(file)
+    if fine is None:
+        return differenza
+    video, sonora = fine
+    video_intero = video >= dichiarati - 1.0
+    audio_tutto_letto = abs(sonora - letti) <= 1.0   # se in mezzo c'è audio rovinato, se ne legge meno di così
+    return 0.0 if video_intero and audio_tutto_letto else differenza
+
+
+def _fine_tracce(file: Path) -> tuple[float, float] | None:
+    """A che secondo finiscono davvero le immagini e l'audio, guardando ogni pacchetto senza decodificarlo. None se non
+    si può dire o se il file non è un video (la copertina di un mp3 non conta)."""
+    try:
+        esito = subprocess.run(
+            [programma("ffprobe"), "-v", "error", "-show_entries",
+             "stream=index,codec_type:stream_disposition=attached_pic:packet=stream_index,pts_time,duration_time",
+             "-of", "json=c=1", str(file)],
+            capture_output=True, text=True, timeout=120, creationflags=SENZA_FINESTRA)
+        info = json.loads(esito.stdout or "{}")
+    except (OSError, ValueError, MemoryError, subprocess.SubprocessError, AudioIllegibile):
+        return None
+    tipi: dict[str, int] = {}
+    for t in info.get("streams") or []:
+        if not (t.get("disposition") or {}).get("attached_pic"):
+            tipi.setdefault(t.get("codec_type"), t.get("index"))   # la prima traccia di ogni tipo, come `durata`
+    if "video" not in tipi or "audio" not in tipi:
+        return None
+    fine = {tipi["video"]: 0.0, tipi["audio"]: 0.0}
+    for p in info.get("packets") or []:
+        quando = _numero(p.get("pts_time"))
+        if quando is not None and p.get("stream_index") in fine:
+            traccia = p["stream_index"]
+            fine[traccia] = max(fine[traccia], quando + (_numero(p.get("duration_time")) or 0.0))
+    return fine[tipi["video"]], fine[tipi["audio"]]
 
 
 def _numero(valore) -> float | None:
@@ -131,8 +193,12 @@ def carica(file: Path, inizio: float = 0.0, lunghezza: float | None = None) -> n
         except (AudioIllegibile, subprocess.SubprocessError):
             lunghezza = 0.0   # se il file è rotto lo dice ffmpeg, qui sotto
     with tempfile.TemporaryFile() as errori:   # in un file: così ffmpeg non si ferma ad aspettare che si leggano
-        with subprocess.Popen(comando, stdout=subprocess.PIPE, stderr=errori, bufsize=0,
-                              creationflags=SENZA_FINESTRA) as p:
+        try:
+            avviato = subprocess.Popen(comando, stdout=subprocess.PIPE, stderr=errori, bufsize=0,
+                                       creationflags=SENZA_FINESTRA)
+        except OSError as e:
+            raise _non_parte(file, e) from e
+        with avviato as p:
             try:
                 audio = _leggi_campioni(p.stdout, int(lunghezza * FREQUENZA))
             except BaseException:
@@ -143,7 +209,10 @@ def carica(file: Path, inizio: float = 0.0, lunghezza: float | None = None) -> n
     if b"does not contain any stream" in stderr:
         raise SenzaAudio(f"{file.name} è un video senza audio.")
     if p.returncode != 0:
-        raise AudioIllegibile(f"Non riesco a leggere {file.name}: {_motivo(stderr.decode('utf-8', 'replace'))}")
+        testo = stderr.decode("utf-8", "replace")
+        if _finita_la_memoria(p.returncode, testo):
+            raise MemoriaPcFinita(_senza_memoria(file))
+        raise AudioIllegibile(f"Non riesco a leggere {file.name}: {_motivo(testo, p.returncode)}")
     if audio.size == 0:
         raise AudioIllegibile(f"{file.name} non contiene audio.")
     return audio
@@ -202,6 +271,24 @@ def raccogli(percorsi: list[Path]) -> list[Path]:
     return unici
 
 
-def _motivo(stderr: str) -> str:
+def _motivo(stderr: str, uscita: int = 0) -> str:
     righe = [r.strip() for r in stderr.strip().splitlines() if r.strip()]
-    return righe[-1] if righe else "formato non riconosciuto"
+    if righe:
+        return righe[-1]
+    return f"ffmpeg si è chiuso senza dire perché (codice {uscita & 0xFFFFFFFF:#x})" if uscita else "formato non riconosciuto"
+
+
+def _finita_la_memoria(uscita: int, stderr: str) -> bool:
+    if "cannot allocate memory" in stderr.lower() or uscita & 0xFFFFFFFF in USCITE_MEMORIA:
+        return True
+    return not stderr.strip() and 0 < pc.memoria_libera_mb() < POCA_MEMORIA_MB   # 0: non si sa
+
+
+def _non_parte(file: Path, e: OSError) -> AudioIllegibile:
+    if getattr(e, "winerror", None) in ERRORI_MEMORIA:
+        return MemoriaPcFinita(_senza_memoria(file))
+    return AudioIllegibile(f"Non riesco a leggere {file.name}: {e}")
+
+
+def _senza_memoria(file: Path) -> str:
+    return f"Non riesco a leggere {file.name}: la memoria del PC è finita."

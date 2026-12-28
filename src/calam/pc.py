@@ -99,6 +99,16 @@ def ricorda_schede(schede: tuple[SchedaVideo, ...]) -> None:
 
 
 def ram_mb() -> int:
+    return _memoria()[0]
+
+
+def memoria_libera_mb() -> int:
+    """Quanta memoria Windows può ancora dare ai programmi, contando anche il file di paging."""
+    return _memoria()[1]
+
+
+def _memoria() -> tuple[int, int]:
+    """Memoria del PC e memoria ancora disponibile (con il file di paging), in MB."""
     if sys.platform == "win32":
         class Memoria(ctypes.Structure):
             _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
@@ -109,9 +119,10 @@ def ram_mb() -> int:
         m = Memoria()
         m.dwLength = ctypes.sizeof(Memoria)
         if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
-            return m.ullTotalPhys // 2**20
-        return 0
-    return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") // 2**20
+            return m.ullTotalPhys // 2**20, m.ullAvailPageFile // 2**20
+        return 0, 0
+    pagina = os.sysconf("SC_PAGE_SIZE")
+    return pagina * os.sysconf("SC_PHYS_PAGES") // 2**20, pagina * os.sysconf("SC_AVPHYS_PAGES") // 2**20
 
 
 def libero_mb(cartella: Path) -> int:

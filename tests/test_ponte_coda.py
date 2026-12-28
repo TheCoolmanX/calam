@@ -69,10 +69,16 @@ class Base(unittest.TestCase):
         os.environ["CALAM_MODELLI"] = str(self.base / "modelli")
         self.addCleanup(lambda: [os.environ.__setitem__(k, v) if v else os.environ.pop(k, None)
                                  for k, v in vecchi.items()])
+        self.addCleanup(self.ferma_fili)   # prima di rimettere CALAM_HOME: chi finisce tardi scriveva nel registro vero
         self.audio = np.zeros(16000, dtype=np.float32)
         self.notifiche = []
         modulo_ponte.INTERVALLO_TESTO, self._vecchio = 0.0, modulo_ponte.INTERVALLO_TESTO
         self.addCleanup(lambda: setattr(modulo_ponte, "INTERVALLO_TESTO", self._vecchio))
+
+    def ferma_fili(self):
+        for filo in threading.enumerate():
+            if filo.name in ("calam-coda", "calam-prepara"):
+                filo.join(timeout=5)
 
     def file(self, *nomi):
         creati = []

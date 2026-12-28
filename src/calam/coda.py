@@ -198,7 +198,7 @@ class Coda:
                     try:
                         audio = self.carica(v.file)
                         if isinstance(audio, np.ndarray):
-                            v.mancano = _audio.mancano(v.durata, audio.size / _audio.FREQUENZA)
+                            v.mancano = _audio.mancano_davvero(v.file, v.durata, audio.size / _audio.FREQUENZA)
                         if hasattr(a, "audio_caricato"):
                             a.audio_caricato(v, audio)
                         if "parziale" in in_piu:
@@ -266,6 +266,8 @@ def _tipo(e: Exception) -> str | None:
         return codice
     testo = str(e).lower()
     if isinstance(e, MemoryError) or "defaultcpuallocator" in testo:   # la seconda è di PyTorch, sul processore
+        return "memoria_pc"
+    if getattr(e, "winerror", None) in _audio.ERRORI_MEMORIA:   # «il file di paging è troppo piccolo»
         return "memoria_pc"
     return "memoria" if "out of memory" in testo else None
 

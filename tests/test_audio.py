@@ -99,6 +99,60 @@ class LeggiAudio(unittest.TestCase):
                 letti = audio.carica(corto).size / audio.FREQUENZA
                 self.assertAlmostEqual(audio.mancano(audio.durata(corto), letti), 15, delta=1.5)
 
+    def test_video_con_l_audio_piu_corto(self):
+        """L'audio finisce prima delle immagini: se il video è intero non manca niente, se è tagliato sì."""
+        video = self._crea("riunione.mp4", "-f", "lavfi", "-i", "testsrc=d=30:s=64x48:r=5", "-f", "lavfi", "-i",
+                           "sine=f=440:d=20", "-c:v", "libx264", "-g", "5", "-c:a", "aac",
+                           "-movflags", "+faststart")
+        letti = audio.carica(video).size / audio.FREQUENZA
+        self.assertAlmostEqual(letti, 20, delta=0.2)
+        self.assertEqual(audio.mancano(30, letti), 10.0)
+        self.assertEqual(audio.mancano_davvero(video, 30, letti), 0.0)
+        self.assertGreater(audio.mancano_davvero(video, 30, letti - 4), 0)   # audio rovinato in mezzo
+        corto = self._tronca(video, "riunione-corta.mp4")
+        letti = audio.carica(corto).size / audio.FREQUENZA
+        self.assertGreater(audio.mancano_davvero(corto, 30, letti), 10)
+
+    def test_copertina_non_e_un_video(self):
+        suono = self._crea("copertina.mp3", "-f", "lavfi", "-i", "sine=d=20", "-f", "lavfi", "-i",
+                           "testsrc=d=1:s=64x48:r=1", "-map", "0", "-map", "1", "-c:v", "mjpeg",
+                           "-disposition:v", "attached_pic")
+        self.assertIsNone(audio._fine_tracce(suono))
+        self.assertEqual(audio.mancano_davvero(suono, 40, 20), 20.0)
+
+    def _ffmpeg_finto(self, uscita, scritto=b""):
+        """Al posto di ffmpeg, un programma che si chiude subito con quel codice."""
+        class Finto:
+            returncode = uscita
+            stdout = io.BytesIO()
+            __enter__ = lambda self: self
+            __exit__ = lambda self, *a: None
+
+        def avvia(comando, stdout, stderr, **k):
+            stderr.write(scritto)
+            return Finto()
+        return mock.patch.object(subprocess, "Popen", avvia)
+
+    def test_memoria_finita_non_e_un_file_rotto(self):
+        casi = [(0xC0000017, b"", 8000, "memoria_pc"), (1, b"x: Cannot allocate memory", 8000, "memoria_pc"),
+                (1, b"", 200, "memoria_pc"), (1, b"", 8000, "illeggibile"),
+                (1, b"Invalid data found", 200, "illeggibile")]
+        for uscita, scritto, libera, codice in casi:
+            with self.subTest(uscita=uscita, scritto=scritto, libera=libera), self._ffmpeg_finto(uscita, scritto), \
+                    mock.patch.object(audio, "durata", return_value=3.0), \
+                    mock.patch.object(audio.pc, "memoria_libera_mb", return_value=libera):
+                with self.assertRaises(audio.AudioIllegibile) as e:
+                    audio.carica(self.suono)
+                self.assertEqual(e.exception.codice, codice)
+
+    def test_ffmpeg_non_parte_per_la_memoria(self):
+        errore = OSError(22, "Il file di paging è troppo piccolo", None, 1455)
+        with mock.patch.object(subprocess, "run", side_effect=errore), self.assertRaises(audio.MemoriaPcFinita):
+            audio.durata(self.suono)
+        with mock.patch.object(audio, "durata", return_value=3.0), \
+                mock.patch.object(subprocess, "Popen", side_effect=errore), self.assertRaises(audio.MemoriaPcFinita):
+            audio.carica(self.suono)
+
     def test_mancano_soglia(self):
         self.assertEqual(audio.mancano(3600, 3600 - 60), 0.0)   # meno del 2%: arrotondamenti
         self.assertEqual(audio.mancano(60, 56), 0.0)             # meno di 5 secondi

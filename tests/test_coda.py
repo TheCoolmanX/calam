@@ -95,6 +95,7 @@ class CodaTest(unittest.TestCase):
         from calam.cohere import MemoriaEsaurita
 
         for errore, codice in ((MemoryError(), "memoria_pc"), (MemoriaEsaurita("piena"), "memoria"),
+                               (OSError(22, "file di paging troppo piccolo", None, 1455), "memoria_pc"),
                                (RuntimeError("[enforce fail] DefaultCPUAllocator: not enough memory"), "memoria_pc"),
                                (RuntimeError("CUDA out of memory"), "memoria"), (RuntimeError("altro"), None)):
             with self.subTest(repr(errore)):
