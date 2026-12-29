@@ -9,4 +9,4 @@ import os
 # Calam i conti pesanti li fa con PyTorch, che non la usa. Va detto prima di importare numpy.
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
-__version__ = "0.6.1"
+__version__ = "0.6.2"
