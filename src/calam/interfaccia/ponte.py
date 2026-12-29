@@ -47,6 +47,7 @@ SCELTE: dict[str, tuple] = {
     "modello": (("auto",) + scelta.TRASCRITTORI, "auto"),
     "pulita": (bool, True),
     "intestazione": (bool, False),
+    "segna_incerti": (bool, False),  # segna nel testo i tratti da ricontrollare
     "notifica_file": (bool, False),
     "notifica_coda": (bool, True),
     "aggiornamenti": (bool, True),
@@ -353,7 +354,8 @@ class Ponte(Registrazioni):
         return Opzioni(pulita=v["pulita"], intestazione=v["intestazione"], lingua_breve=self._lingua_breve(),
                        cartella_uscita=Path(v["cartella_uscita"]) if v["cartella_uscita"] else None,
                        formati=tuple(v["formati"]), glossario=v["glossario"], chi_parla=v["chi_parla"],
-                       parola_persona=self._parola_persona(), archivio=self._cartella_persone())
+                       parola_persona=self._parola_persona(),
+                       segna_incerti=self._lingua_app() if v["segna_incerti"] else "", archivio=self._cartella_persone())
 
     def _parola_persona(self) -> str:
         return "Persona" if self._lingua_app() == "it" else "Speaker"
@@ -847,7 +849,8 @@ class Ponte(Registrazioni):
         nuovo = archivio.with_name(archivio.stem + ".nuovo.json")
         try:
             segmenti_, lingua, testa = persone.leggi_archivio(archivio)
-            persone.salva_archivio(nuovo, revisione.correggi_tutti(segmenti_, lingua, list(modifiche or [])), lingua, testa)
+            persone.salva_archivio(nuovo, revisione.correggi_tutti(segmenti_, lingua, list(modifiche or [])), lingua, testa,
+                                   persone.leggi_segni(archivio))
             r = self._riscrivi_persone(id, scelte, nuovo)
             if r["ok"]:
                 prima_della_correzione(archivio).write_bytes(archivio.read_bytes())   # per «Annulla»: una indietro

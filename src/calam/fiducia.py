@@ -36,6 +36,17 @@ class Giudizio:
     incerte: float  # quota sul file intero, da 0 a 1
     tratti: tuple[tuple[float, float], ...] = ()  # (inizio, fine) in secondi dei tratti da ricontrollare
 
+    @property
+    def sul_file(self) -> bool:
+        """Incerto nel complesso, e non solo in qualche tratto."""
+        return self.incerte >= SOGLIA_DIFFICILE
+
+
+def ancora_incerti(segmenti: list[Segmento], tratti) -> list[tuple[float, float]]:
+    """I tratti che hanno ancora parole incerte: quelli corretti a mano non ne hanno più."""
+    return [(a, b) for a, b in tratti
+            if any((s.incerte or 0.0) >= SOGLIA_TRATTO and min(s.fine, b) > max(s.inizio, a) for s in segmenti)]
+
 
 def giudica(segmenti: list[Segmento]) -> Giudizio | None:
     """None se il modello non dice quanto era sicuro (Whisper, Parakeet) o se il testo è troppo poco."""

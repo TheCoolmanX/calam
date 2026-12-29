@@ -59,6 +59,20 @@ class Testo(unittest.TestCase):
         self.assertTrue(testo.startswith("Trascritto con Calam · Cohere Transcribe 2.0 · lingua it · 11/12/2026 23:05"))
         self.assertTrue(testo.endswith("\n\nCiao.\n"))
 
+    def test_segni_sui_tratti_incerti(self):
+        segmenti = [Segmento(0, 20, "Prima.", incerte=0.0), Segmento(30, 100, "Forse.", incerte=0.4),
+                    Segmento(110, 130, "Dopo.", incerte=0.0)]
+        segni = uscite.Segni(((30, 100),))
+        riga = "[Da 00:00:30 a 00:01:40 audio poco chiaro: testo da ricontrollare]"
+        self.assertEqual(uscite.testo_semplice(segmenti, segni=segni),
+                         f"Prima.\n\n{riga}\n\nForse.\n\n[Fine del tratto poco chiaro]\n\nDopo.\n")
+        self.assertIn(f"{riga}\n\n[00:00:30] Forse.\n\n[Fine", uscite.testo_orari(segmenti, segni=segni))
+        self.assertIn("[From 00:00:30 to 00:01:40", uscite.testo_semplice(segmenti, segni=uscite.Segni(((30, 100),), "en")))
+        self.assertEqual(uscite.testo_srt(segmenti, segni=segni), uscite.testo_srt(segmenti))
+        # corretto a mano: non è più incerto, e le righe spariscono
+        segmenti[1] = Segmento(30, 100, "Certo.")
+        self.assertEqual(uscite.testo_semplice(segmenti, segni=segni), "Prima.\n\nCerto.\n\nDopo.\n")
+
     def test_scrivi_senza_lasciare_file_parziali(self):
         with tempfile.TemporaryDirectory() as d:
             p = uscite.scrivi(Path(d) / "sotto" / "a.txt", "testo è\n")

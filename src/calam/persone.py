@@ -194,12 +194,15 @@ def riassunto(segmenti: list[Segmento], prima: list[Segmento] | None = None) -> 
 
 # --- archivio: le parole con orari, persone e sicurezza, per riscrivere i file quando cambiano nomi, unioni o testo --
 
-def salva_archivio(percorso: Path, segmenti: list[Segmento], lingua: str, intestazione: dict | None) -> Path:
+def salva_archivio(percorso: Path, segmenti: list[Segmento], lingua: str, intestazione: dict | None,
+                   segni: uscite.Segni | None = None) -> Path:
     """Le parole con orario e persona (e quanto il modello era sicuro, per segmento), in JSON compatto, accanto alle
-    impostazioni di Calam (non accanto all'audio)."""
+    impostazioni di Calam (non accanto all'audio). `segni`: i tratti da ricontrollare, se il testo li segna."""
     dati = {"versione": 2, "lingua": lingua, "intestazione": intestazione,
             "segmenti": [[s.inizio, s.fine, s.testo, [[p.inizio, p.fine, p.testo, p.persona] for p in s.parole],
                           s.incerte, [list(f) for f in s.frasi]] for s in segmenti]}
+    if segni is not None:
+        dati["segni"] = {"tratti": [list(t) for t in segni.tratti], "lingua": segni.lingua}
     percorso.parent.mkdir(parents=True, exist_ok=True)
     temporaneo = percorso.with_name(percorso.name + ".parziale")
     temporaneo.write_text(json.dumps(dati, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -217,6 +220,14 @@ def leggi_archivio(percorso: Path) -> tuple[list[Segmento], str, dict | None]:
     return segmenti, dati.get("lingua") or "", dati.get("intestazione")
 
 
+def leggi_segni(percorso: Path) -> uscite.Segni | None:
+    """I tratti che il testo di questo archivio segna; None se non li segna."""
+    from calam import uscite
+
+    dati = json.loads(percorso.read_text(encoding="utf-8")).get("segni")
+    return uscite.Segni(tuple((float(a), float(b)) for a, b in dati["tratti"]), dati["lingua"]) if dati else None
+
+
 def formato_di(percorso: Path) -> str:
     """Quale formato di Calam è un file che Calam ha scritto, dal nome: `… - orari.txt`, `….srt`, `….txt`."""
     if percorso.suffix.lower() == ".srt":
@@ -230,12 +241,13 @@ def riscrivi(archivio: Path, file: list[Path], scelte: Persone, parola: str = "P
     from calam import uscite
 
     segmenti, lingua, intestazione = leggi_archivio(archivio)
+    segni = leggi_segni(archivio)
     segmenti = scelte.applica(segmenti)
     testa = None
     if intestazione:
         testa = uscite.Intestazione(intestazione["modello"], intestazione.get("lingua"),
                                     datetime.fromisoformat(intestazione["quando"]), intestazione["file"])
     uscite.scrivi_tutti([(f, uscite.FORMATI[formato_di(f)].scrivi_testo(segmenti, lingua, testa,
-                                                                         lambda p: scelte.etichetta(p, parola)))
+                                                                         lambda p: scelte.etichetta(p, parola), segni))
                          for f in file])
     return list(file)

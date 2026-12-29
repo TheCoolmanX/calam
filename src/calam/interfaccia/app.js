@@ -599,11 +599,20 @@ function motivo(v) {
   if (noti[v.codice]) return t(noti[v.codice], { lingua: lingua(v.lingua) });
   return v.messaggio || "";
 }
+const SOGLIA_DIFFICILE = 0.03;  // come in fiducia.py: da qui in su è incerto il file nel complesso, non solo qualche tratto
+const orariTratti = (v) => (v.tratti || []).map(([a, b]) => `${orarioTesto(a)}–${orarioTesto(b)}`);
+const soloTratti = (v) => v.avviso === "difficile" && v.incerte < SOGLIA_DIFFICILE && (v.tratti || []).length > 0;
+function nomeAvviso(v) {  // «Ricontrolla 1 min»; se il tratto è uno solo la riga sotto dice qual è
+  if (!soloTratti(v)) return t(`avviso.${v.avviso}`);
+  const n = Math.max(1, Math.round(v.tratti.reduce((s, [a, b]) => s + b - a, 0) / 60));
+  return t("avviso.tratti", { n });
+}
 /* L'avviso su un file fatto: il modello era poco sicuro (vedi fiducia.py). «lingua»: quasi tutto incerto, forse la
    lingua non è tra le sue; «difficile»: alcuni tratti incerti. */
 function spiegaAvviso(v) {
   if (v.avviso === "lingua") return t("avviso.lingua.spiega");
-  const tratti = (v.tratti || []).map(([a, b]) => `${orarioTesto(a)}–${orarioTesto(b)}`).join(", ");
+  const tratti = orariTratti(v).join(", ");
+  if (soloTratti(v)) return t("avviso.tratti.spiega", { tratti });
   return tratti ? t("avviso.difficile.tratti", { tratti }) : t("avviso.difficile.spiega");
 }
 function cellaStato(v) {
@@ -616,7 +625,8 @@ function cellaStato(v) {
         : [el("b", {}, `${Math.round(frazione(v) * 100)}%`), el("span", { class: "tenue" }, ` · ${circa(restante(v))}`)];
     case "fatto": return [el("span", { class: "pastiglia ok" }, t("stato.fatto", { tempo: durata(v.secondi) })),
       v.mancano > 0 && el("span", { class: "motivo avviso-riga", tabindex: 0, "data-spiega": t("avviso.mancano.spiega", { manca: durata(v.mancano), tutto: durata(v.durata) }) }, icona("avviso"), t("avviso.mancano")),
-      v.avviso && el("span", { class: "motivo avviso-riga", tabindex: 0, "data-spiega": spiegaAvviso(v) }, icona("avviso"), t(`avviso.${v.avviso}`)),
+      v.avviso && el("span", { class: "motivo avviso-riga", tabindex: 0, "data-spiega": spiegaAvviso(v) }, icona("avviso"),
+        soloTratti(v) && v.tratti.length === 1 ? el("span", {}, nomeAvviso(v), el("br"), orariTratti(v)[0]) : nomeAvviso(v)),
       v.avviso_persone && el("span", { class: "motivo avviso-riga", tabindex: 0, "data-spiega": t("persone.non_riuscito.spiega", { motivo: v.avviso_persone }) }, icona("avviso"), t("persone.non_riuscito"))].filter(Boolean);
     case "errore": return [el("span", { class: "pastiglia errore" }, t("stato.errore")), el("span", { class: "motivo" }, motivo(v))];
     case "saltato": return [el("span", { class: "pastiglia avviso" }, t("stato.saltato")), el("span", { class: "motivo" }, motivo(v))];
@@ -2262,7 +2272,8 @@ function disegnaImpostazioni() {
         riga("formati", formati),
         riga("uscita", dove),
         el("div", { class: "impostazione riga-esempio" }, esempio),
-        riga("intestazione", levetta("intestazione"), "solo-esperto")),
+        riga("intestazione", levetta("intestazione"), "solo-esperto"),
+        riga("segna_incerti", levetta("segna_incerti"), "solo-esperto")),
       gruppo("avvisi",
         riga("notifica_coda", levetta("notifica_coda")),
         riga("notifica_file", levetta("notifica_file"), "solo-esperto")),
@@ -2395,7 +2406,7 @@ window.calam = {
         if (e.voce.stato !== "corso") parziali.delete(e.voce.id);
         if (e.voce.stato === "fatto" && prima !== "fatto") { dimentica(e.voce.id); annuncia(t("annuncio.trascritto", { nome: e.voce.nome })); }
         if (e.voce.stato === "errore" && prima !== "errore") annuncia(`${e.voce.nome}: ${motivo(e.voce)}`);
-        if (e.voce.stato === "fatto" && e.voce.avviso) annuncia(`${e.voce.nome}: ${t(`avviso.${e.voce.avviso}`)}`);
+        if (e.voce.stato === "fatto" && e.voce.avviso) annuncia(`${e.voce.nome}: ${nomeAvviso(e.voce)}`);
       }
     } else if (e.tipo === "avanzamento") {
       const v = stato.voci.find((x) => x.id === e.id);
@@ -2584,7 +2595,7 @@ function provaApi(p) {
     dispositivo: pcSenza ? "cpu" : "cuda", profilo: pcSenza ? "veloce" : "preciso", profili: ["veloce", "preciso"],
     lingue: p.get("lingue") ? p.get("lingue").split(",") : [], lingue_cohere: ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"],
     tema: p.get("tema") || "chiaro", modalita: p.get("modalita") || "facile", lingua_app: p.get("lingua") || "it", lingua_sistema: "it",
-    modello: "auto", fonte_registrazione: p.get("fonte") || "microfono", pulita: true, intestazione: false, chi_parla: prova === "persone", notifica_file: false, notifica_coda: true, aggiornamenti: true, prepara: true,
+    modello: "auto", fonte_registrazione: p.get("fonte") || "microfono", pulita: true, intestazione: false, segna_incerti: false, chi_parla: prova === "persone", notifica_file: false, notifica_coda: true, aggiornamenti: true, prepara: true,
     benvenuto_fatto: !prova.startsWith("benvenuto"), formati: ["txt"], cartella_uscita: null,
     cartella_modelli: "C:\\Users\\tu\\.calam\\models", lavora: voci.some((v) => v.stato === "corso"), in_pausa: prova === "pausa", voci };
   const m = (nome, titolo, lingue, qualita, licenza, mega, gpu, cpu, dove, altro = {}) => ({ nome, titolo, uso: "", lingue, qualita, licenza, mega, repo: `autore/${nome}`,

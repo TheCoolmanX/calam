@@ -166,6 +166,20 @@ class CodaTest(unittest.TestCase):
         self.trascrittore = FintoTrascrittore("Finto", self.registro)   # chi non dice quanto era sicuro: niente
         self.assertIsNone(self.coda().esegui(self.file("b.mp4"))[0].giudizio)
 
+    def test_segna_i_tratti_incerti_solo_se_chiesto(self):
+        from calam import persone
+
+        self.trascrittore = FintoTrascrittore("Finto", self.registro, [0.0] * 40 + [0.3, 0.3] + [0.0] * 40)
+        voce = self.coda().esegui(self.file("a.mp4"), Opzioni())[0]
+        self.assertEqual((voce.giudizio.avviso, voce.giudizio.sul_file), ("difficile", False))
+        self.assertNotIn("[", voce.uscite[0].read_text(encoding="utf-8"))
+        voce = self.coda().esegui(self.file("b.mp4"), Opzioni(segna_incerti="it", archivio=self.dir / "archivio"))[0]
+        testo = voce.uscite[0].read_text(encoding="utf-8")
+        self.assertEqual((testo.count("[Da 00:23:20 a 00:24:30 "), testo.count("[Fine del tratto")), (1, 1))
+        # quando si rinomina chi parla i file si riscrivono dall'archivio: i segni restano
+        persone.riscrivi(voce.archivio, voce.uscite, persone.Persone())
+        self.assertEqual(voce.uscite[0].read_text(encoding="utf-8"), testo)
+
     def test_intestazione_e_cartella_di_uscita(self):
         uscita = self.dir / "testi"
         voce = self.coda().esegui(self.file("a.mp4"), Opzioni(intestazione=True, cartella_uscita=uscita))[0]

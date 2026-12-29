@@ -2,7 +2,7 @@
 
     calam                    (oppure calam finestra) apre la finestra
     calam trascrivi <file o cartelle> [--lingua it] [--formati txt,orari,srt] [--profilo preciso] [--modello cohere]
-                    [--parola-per-parola] [--intestazione] [--uscita CARTELLA] [--chi-parla]
+                    [--parola-per-parola] [--intestazione] [--segna-incerti] [--uscita CARTELLA] [--chi-parla]
     calam modelli [scarica|importa|cancella|riscarica|verifica] [nomi] · calam modelli cartella [NUOVA]
     calam pc
 """
@@ -84,7 +84,8 @@ class Stampa:
                       "del modello: rilancia con --lingua.")
             elif v.giudizio and v.giudizio.avviso == "difficile":
                 tratti = ", ".join(f"{_orario(a)}-{_orario(b)}" for a, b in v.giudizio.tratti)
-                print(f"      Audio difficile: ricontrolla{' i tratti ' + tratti if tratti else ' il testo'}.")
+                inizio = "Audio difficile: ricontrolla" if v.giudizio.sul_file else "Ricontrolla"
+                print(f"      {inizio}{' i tratti ' + tratti if tratti else ' il testo'}.")
         elif v.stato is Stato.ERRORE:
             print(f"      ERRORE · {v.file.name}: {v.messaggio}", file=sys.stderr)
         else:
@@ -178,6 +179,7 @@ def trascrivi(arg: argparse.Namespace) -> int:
     if arg.chi_parla:
         modelli.trova(modelli.SORTFORMER)   # se manca lo dice subito, prima di trascrivere
     opzioni = Opzioni(lingua=arg.lingua, pulita=not arg.parola_per_parola, intestazione=arg.intestazione,
+                      segna_incerti="it" if arg.segna_incerti else "",
                       cartella_uscita=Path(arg.uscita) if arg.uscita else None, formati=arg.formati,
                       chi_parla=arg.chi_parla)
     print(f"{len(file)} file da trascrivere, profilo {profilo}.")
@@ -436,6 +438,8 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("--parola-per-parola", action="store_true",
                    help="tiene esitazioni e ripetizioni (di base la trascrizione è pulita)")
     t.add_argument("--intestazione", action="store_true", help="aggiunge modello, lingua, data e ora in cima")
+    t.add_argument("--segna-incerti", action="store_true",
+                   help="segna nel testo, con una riga prima e una dopo, i tratti da ricontrollare (solo con Cohere)")
     t.add_argument("--uscita", help="cartella dove salvare i testi (di base accanto all'audio)")
     t.add_argument("--cpu", action="store_true", help="usa il processore anche se c'è una scheda video")
     t.set_defaults(esegui=trascrivi)

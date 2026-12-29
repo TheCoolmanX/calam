@@ -93,6 +93,7 @@ class Opzioni:
     glossario: str = ""  # parole da scrivere giuste (nomi, termini tecnici): la usa solo chi la accetta (Whisper)
     chi_parla: bool = False  # riconosce chi parla e lo scrive nei testi («Persona 1: …»)
     parola_persona: str = "Persona"  # «Persona 1»; in inglese «Speaker 1»
+    segna_incerti: str = ""  # segna nei testi i tratti da ricontrollare, in questa lingua (it, en); vuoto: no
     archivio: Path | None = None  # cartella dove tenere le parole di ogni file (per correggerle o rinominare chi parla)
 
 
@@ -216,16 +217,18 @@ class Coda:
                                                            v.file.name) if opzioni.intestazione else None
                         scelte = persone.Persone()
                         etichette = (lambda p: scelte.etichetta(p, opzioni.parola_persona)) if v.persone else None
+                        segni = uscite.Segni(v.giudizio.tratti, opzioni.segna_incerti) \
+                            if opzioni.segna_incerti and v.giudizio and v.giudizio.tratti else None
                         for f in formati:
                             percorso = uscite.percorso_libero(v.file, f.estensione, opzioni.cartella_uscita, f.suffisso)
                             v.uscite.append(uscite.scrivi(percorso, f.scrivi_testo(segmenti, v.lingua or "",
-                                                                                   intestazione, etichette)))
+                                                                                   intestazione, etichette, segni)))
                         if opzioni.archivio is not None:   # per tutti: serve anche a correggere e riascoltare
                             testa = None if intestazione is None else {
                                 "modello": intestazione.modello, "lingua": intestazione.lingua,
                                 "quando": intestazione.quando.isoformat(), "file": intestazione.file}
                             v.archivio = persone.salva_archivio(opzioni.archivio / f"{uuid.uuid4().hex}.json",
-                                                                segmenti, v.lingua or "", testa)
+                                                                segmenti, v.lingua or "", testa, segni)
                         v.secondi = time.monotonic() - inizio
                         _chiudi_voce(v, Stato.FATTO, "", a)
                     except Annullata:
